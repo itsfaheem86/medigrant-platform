@@ -1,16 +1,17 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarCheck, ChevronDown, Clock } from 'lucide-react';
-import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
+import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { API_URL } from '@/lib/api';
@@ -31,112 +32,109 @@ function localDateString(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-// Choose a time and book. Times are listed in the viewer's timezone, and the clinic's timezone is shown too.
+// Reads the slot list for one day. Errors carry the API message, so the UI can show it.
+async function fetchSlots(doctorId: string, day: string, timezone: string): Promise<Slot[]> {
+  const res = await fetch(
+    `${API_URL}/patient/doctors/${doctorId}/slots?from=${day}&to=${day}&timezone=${encodeURIComponent(timezone)}`,
+    { cache: 'no-store' },
+  );
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.message ?? 'Could not load times');
+  return body.slots as Slot[];
+}
+
+class BookingError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function createBooking(payload: Record<string, unknown>) {
+  const res = await fetch(`${API_URL}/patient/bookings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new BookingError(body.message ?? 'Booking failed. Please try again.', res.status);
+  return body;
+}
+
+// Choose a day, choose a time, and book. Only days with open slots can be picked.
+// `availableDates` comes from the server with the page, so the calendar is ready on first paint.
 export function BookingPanel({
   doctorId,
   durationMinutes,
   hospitalTimezone,
+  availableDates,
 }: {
   doctorId: string;
   durationMinutes: number;
   hospitalTimezone: string;
+  availableDates: string[];
 }) {
   const viewerTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const [date, setDate] = useState(() => localDateString(new Date()));
+  const queryClient = useQueryClient();
+  const available = useMemo(() => new Set(availableDates), [availableDates]);
+  const [date, setDate] = useState(() => availableDates[0] ?? localDateString(new Date()));
   const [dayOpen, setDayOpen] = useState(false);
-  // Clinic days with at least one open slot. null while loading, so every day stays disabled.
-  const [availableDates, setAvailableDates] = useState<Set<string> | null>(null);
+  const [result, setResult] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const draft = useBookingDraft();
+
   // date is a YYYY-MM-DD string; build a local Date from its parts so it never shifts by timezone.
   const [y, m, d] = date.split('-').map(Number);
   const selectedDay = new Date(y, m - 1, d);
-  const [slots, setSlots] = useState<Slot[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
-  const draft = useBookingDraft();
+
+  const slotsQuery = useQuery({
+    queryKey: ['slots', doctorId, date, viewerTimezone],
+    queryFn: () => fetchSlots(doctorId, date, viewerTimezone),
+    enabled: available.has(date),
+  });
+
+  const booking = useMutation({
+    mutationFn: createBooking,
+    onSuccess: (_data, variables) => {
+      setResult({ kind: 'ok', text: `Booked for ${draft.localLabel}. A confirmation will go to ${variables.patientEmail}.` });
+      draft.clear();
+      form.reset();
+      // The booked time drops off the list, so every cached day for this doctor is stale.
+      queryClient.invalidateQueries({ queryKey: ['slots', doctorId] });
+    },
+    onError: (error) => {
+      setResult({ kind: 'error', text: error.message });
+      if (error instanceof BookingError && error.status === 409) {
+        // Someone else took the slot first. Refresh so the patient can pick another.
+        draft.clear();
+        queryClient.invalidateQueries({ queryKey: ['slots', doctorId] });
+      }
+    },
+  });
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { patientName: '', patientEmail: '', patientPhone: '', reason: '' },
   });
 
-  useEffect(() => {
-    let cancelled = false;
-    fetch(`${API_URL}/patient/doctors/${doctorId}/availability`, { cache: 'no-store' })
-      .then((res) => res.json())
-      .then((body: { dates: string[] }) => {
-        if (cancelled) return;
-        const set = new Set(body.dates);
-        setAvailableDates(set);
-        // Open on the first bookable day if the default day has no times.
-        setDate((current) => (set.has(current) || set.size === 0 ? current : [...set][0]));
-      })
-      .catch(() => {
-        if (!cancelled) setAvailableDates(new Set());
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [doctorId]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setSlots(null);
-    setLoadError(null);
-    fetch(
-      `${API_URL}/patient/doctors/${doctorId}/slots?from=${date}&to=${date}&timezone=${encodeURIComponent(viewerTimezone)}`,
-      { cache: 'no-store' },
-    )
-      .then(async (res) => {
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.message ?? 'Could not load times');
-        return body as { slots: Slot[] };
-      })
-      .then((body) => {
-        if (!cancelled) setSlots(body.slots);
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setLoadError(err.message);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [doctorId, date, viewerTimezone, reloadKey]);
-
-  async function onSubmit(values: FormValues) {
+  function onSubmit(values: FormValues) {
     if (!draft.startUtc) {
       setResult({ kind: 'error', text: 'Pick a time first.' });
       return;
     }
     setResult(null);
-    const res = await fetch(`${API_URL}/patient/bookings`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        doctorId,
-        startUtc: draft.startUtc,
-        patientName: values.patientName,
-        patientEmail: values.patientEmail,
-        patientPhone: values.patientPhone || undefined,
-        reason: values.reason || undefined,
-      }),
+    booking.mutate({
+      doctorId,
+      startUtc: draft.startUtc,
+      patientName: values.patientName,
+      patientEmail: values.patientEmail,
+      patientPhone: values.patientPhone || undefined,
+      reason: values.reason || undefined,
     });
-    const body = await res.json().catch(() => ({}));
-
-    if (res.ok) {
-      setResult({ kind: 'ok', text: `Booked for ${draft.localLabel}. A confirmation will go to ${values.patientEmail}.` });
-      draft.clear();
-      form.reset();
-      setReloadKey((k) => k + 1);
-      return;
-    }
-    // 409 means someone else booked the slot first. Reload the list so the patient can pick another.
-    setResult({ kind: 'error', text: body.message ?? 'Booking failed. Please try again.' });
-    if (res.status === 409) {
-      draft.clear();
-      setReloadKey((k) => k + 1);
-    }
   }
+
+  const slots = slotsQuery.data;
 
   return (
     <Card>
@@ -164,7 +162,7 @@ export function BookingPanel({
                   mode="single"
                   selected={selectedDay}
                   defaultMonth={selectedDay}
-                  disabled={(day) => !availableDates?.has(localDateString(day))}
+                  disabled={(day) => !available.has(localDateString(day))}
                   onSelect={(day) => {
                     if (!day) return;
                     draft.clear();
@@ -176,8 +174,14 @@ export function BookingPanel({
             </Popover>
           </div>
 
-          {loadError && <p className="text-sm text-destructive">{loadError}</p>}
-          {!slots && !loadError && (
+          {availableDates.length === 0 && (
+            <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
+              No open times in the next month. Ask the booking assistant for help.
+            </p>
+          )}
+
+          {slotsQuery.isError && <p className="text-sm text-destructive">{slotsQuery.error.message}</p>}
+          {slotsQuery.isPending && available.has(date) && (
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {Array.from({ length: 8 }).map((_, i) => (
                 <Skeleton key={i} className="h-9" />
@@ -244,8 +248,8 @@ export function BookingPanel({
             </span>
           </div>
 
-          <Button type="submit" className="w-full" disabled={form.formState.isSubmitting || !draft.startUtc}>
-            {form.formState.isSubmitting ? 'Booking...' : 'Book appointment'}
+          <Button type="submit" className="w-full" disabled={booking.isPending || !draft.startUtc}>
+            {booking.isPending ? 'Booking...' : 'Book appointment'}
           </Button>
         </form>
 

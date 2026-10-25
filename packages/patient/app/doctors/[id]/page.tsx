@@ -5,7 +5,7 @@ import { BookingPanel } from '@/components/booking-panel';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
-import { API_URL, DoctorProfile, initialsOf } from '@/lib/api';
+import { API_URL, DoctorProfile, getJson, initialsOf } from '@/lib/api';
 import { toneFor } from '@/lib/tones';
 
 export default async function DoctorPage({ params }: { params: Promise<{ id: string }> }) {
@@ -14,6 +14,10 @@ export default async function DoctorPage({ params }: { params: Promise<{ id: str
   if (res.status === 404) notFound();
   if (!res.ok) throw new Error(`Could not load doctor (${res.status})`);
   const doctor = (await res.json()) as DoctorProfile;
+  // Bookable days come from the server, so the calendar is ready on first paint.
+  const availability = await getJson<{ timezone: string; dates: string[] }>(
+    `/patient/doctors/${encodeURIComponent(id)}/availability`,
+  );
 
   return (
     <div className="space-y-6">
@@ -69,6 +73,7 @@ export default async function DoctorPage({ params }: { params: Promise<{ id: str
           doctorId={doctor.id}
           durationMinutes={doctor.durationMinutes}
           hospitalTimezone={doctor.hospital.timezone}
+          availableDates={availability.dates}
         />
       </div>
     </div>
