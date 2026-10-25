@@ -5,3 +5,15 @@
   --chat-brand: #0f766e;
   --chat-brand-ink: #ffffff;
 }
+
+/*
+ * Tailwind registers --tw-border-style with @property, and Chrome ignores @property rules inside a shadow root.
+ * Without this default, the `border` utilities compute to no border. Shadows and rings set their own variables
+ * on the element, so they do not need this.
+ */
+*,
+::before,
+::after,
+::backdrop {
+  --tw-border-style: solid;
+}

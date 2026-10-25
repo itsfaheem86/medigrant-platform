@@ -18,12 +18,12 @@ export function AssistantSheet() {
           <span className="hidden sm:inline">Ask the assistant</span>
         </Button>
       </SheetTrigger>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md [--chat-brand:#0f766e] [--chat-brand-ink:#ffffff]">
         <SheetHeader className="border-b px-6 py-4">
           <SheetTitle>Booking assistant</SheetTitle>
           <SheetDescription>Describe what you need. The assistant finds a doctor and a time.</SheetDescription>
         </SheetHeader>
-        <div className="flex-1 overflow-hidden p-4">
+        <div className="min-h-0 flex-1 bg-slate-50">
           <ChatPanel apiBase={API_URL} />
         </div>
       </SheetContent>

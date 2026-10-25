@@ -2,11 +2,24 @@ import { FormEvent, useRef, useState } from 'react';
 import { ApiError, ChatMessage, confirmBooking, ConfirmDetails, Proposal, sendMessage } from './api';
 
 const GREETING = 'Hi. Tell me what is bothering you, or what kind of doctor you need, and I will help you find a time.';
+const SUGGESTIONS = ['I have stomach pain', 'I need a heart check-up', 'Book a general consultation'];
+
+// Brand colour comes from --chat-brand. The fallback keeps the patient site styled when the variable is not set.
+const BRAND_BG = 'bg-[var(--chat-brand,#0f766e)]';
+const BRAND_INK = 'text-[var(--chat-brand-ink,#ffffff)]';
 
 type Display = ChatMessage | { role: 'booked'; content: string };
 
-// The chat window. Used inside the floating widget and inline in the patient app.
-export function ChatPanel({ apiBase, hospitalKey }: { apiBase: string; hospitalKey?: string }) {
+// The chat window. `floating` is the widget bubble's card; `inline` fills a container such as the patient sheet.
+export function ChatPanel({
+  apiBase,
+  hospitalKey,
+  variant = 'inline',
+}: {
+  apiBase: string;
+  hospitalKey?: string;
+  variant?: 'floating' | 'inline';
+}) {
   const [display, setDisplay] = useState<Display[]>([{ role: 'assistant', content: GREETING }]);
   // History sent to the API. The greeting is not part of it, because the model did not write it.
   const history = useRef<ChatMessage[]>([]);
@@ -64,21 +77,29 @@ export function ChatPanel({ apiBase, hospitalKey }: { apiBase: string; hospitalK
     send(input);
   }
 
+  // Suggestions are offered only before the patient has written anything.
+  const showSuggestions = display.length === 1 && !busy;
+  const shell =
+    variant === 'floating'
+      ? 'h-[min(34rem,70vh)] rounded-2xl shadow-2xl ring-1 ring-slate-200'
+      : 'h-full';
+
   return (
-    <div className="flex h-full min-h-[24rem] flex-col rounded-2xl bg-white text-slate-900 shadow-xl ring-1 ring-slate-200">
-      <div className="max-h-[22rem] flex-1 space-y-3 overflow-y-auto p-4 text-sm">
+    <div className={`flex min-h-0 flex-col overflow-hidden bg-white text-sm text-slate-900 ${shell}`}>
+      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
         {display.map((m, i) =>
           m.role === 'booked' ? (
-            <div key={i} className="rounded-lg bg-emerald-50 p-3 text-emerald-900 ring-1 ring-emerald-200">
-              {m.content}
+            <div key={i} className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-emerald-900 ring-1 ring-emerald-200">
+              <span aria-hidden>✓</span>
+              <p>{m.content}</p>
             </div>
           ) : (
             <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
               <p
                 className={
                   m.role === 'user'
-                    ? 'max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--chat-brand)] px-3 py-2 text-[var(--chat-brand-ink)]'
-                    : 'max-w-[85%] rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2'
+                    ? `max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md px-3.5 py-2 leading-relaxed ${BRAND_BG} ${BRAND_INK}`
+                    : 'max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-bl-md bg-slate-100 px-3.5 py-2 leading-relaxed text-slate-800'
                 }
               >
                 {m.content}
@@ -87,27 +108,54 @@ export function ChatPanel({ apiBase, hospitalKey }: { apiBase: string; hospitalK
           ),
         )}
 
+        {showSuggestions && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {SUGGESTIONS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => send(s)}
+                className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 hover:border-slate-400 hover:bg-slate-50"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+
         {proposal && (
           <ConfirmCard proposal={proposal} busy={busy} onConfirm={confirm} onCancel={() => setProposal(null)} />
         )}
 
-        {busy && <p className="text-slate-500">Thinking...</p>}
-        {error && <p className="text-rose-700" role="alert">{error}</p>}
+        {busy && (
+          <div className="flex justify-start">
+            <span className="inline-flex gap-1 rounded-2xl rounded-bl-md bg-slate-100 px-3.5 py-3" aria-label="Assistant is typing">
+              <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:-0.3s]" />
+              <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:-0.15s]" />
+              <span className="size-1.5 animate-bounce rounded-full bg-slate-400" />
+            </span>
+          </div>
+        )}
+        {error && (
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-rose-800 ring-1 ring-rose-200" role="alert">
+            {error}
+          </p>
+        )}
       </div>
 
-      <form onSubmit={onSubmit} className="flex gap-2 border-t border-slate-200 p-3">
+      <form onSubmit={onSubmit} className="flex items-center gap-2 border-t border-slate-200 bg-white p-3">
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Describe what you need"
           maxLength={2000}
-          className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[var(--chat-brand)]"
+          className="min-w-0 flex-1 rounded-full border border-slate-300 bg-slate-50 px-4 py-2 outline-none transition focus:border-[var(--chat-brand,#0f766e)] focus:bg-white"
           aria-label="Message"
         />
         <button
           type="submit"
           disabled={busy || !input.trim()}
-          className="rounded-lg bg-[var(--chat-brand)] px-4 py-2 text-sm font-medium text-[var(--chat-brand-ink)] disabled:opacity-50"
+          className={`rounded-full px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${BRAND_BG} ${BRAND_INK}`}
         >
           Send
         </button>
@@ -137,42 +185,49 @@ function ConfirmCard({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-2 rounded-xl border border-slate-200 p-3">
-      <p className="font-medium">
-        {proposal.doctorName}, {proposal.hospitalName}
-      </p>
-      <p className="text-slate-600">{formatLocal(proposal.startUtc)}</p>
-      <input
-        required
-        minLength={2}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="Your full name"
-        className="w-full rounded-lg border border-slate-300 px-3 py-2"
-      />
-      <input
-        required
-        type="email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        placeholder="Email for confirmation"
-        className="w-full rounded-lg border border-slate-300 px-3 py-2"
-      />
-      <input
-        value={phone}
-        onChange={(e) => setPhone(e.target.value)}
-        placeholder="Phone (optional)"
-        className="w-full rounded-lg border border-slate-300 px-3 py-2"
-      />
+    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Proposed appointment</p>
+        <p className="mt-1 font-semibold text-slate-900">{proposal.doctorName}</p>
+        <p className="text-slate-600">{proposal.hospitalName}</p>
+        <p className="mt-1 text-slate-700">{formatLocal(proposal.startUtc)}</p>
+      </div>
+      <div className="space-y-2">
+        <input
+          required
+          minLength={2}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Full name"
+          aria-label="Full name"
+          className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-[var(--chat-brand,#0f766e)]"
+        />
+        <input
+          required
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="Email for confirmation"
+          aria-label="Email"
+          className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-[var(--chat-brand,#0f766e)]"
+        />
+        <input
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="Phone (optional)"
+          aria-label="Phone"
+          className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-[var(--chat-brand,#0f766e)]"
+        />
+      </div>
       <div className="flex gap-2">
         <button
           type="submit"
           disabled={busy}
-          className="flex-1 rounded-lg bg-[var(--chat-brand)] px-3 py-2 font-medium text-[var(--chat-brand-ink)] disabled:opacity-50"
+          className={`flex-1 rounded-lg px-3 py-2 font-medium disabled:opacity-50 ${BRAND_BG} ${BRAND_INK}`}
         >
           Confirm booking
         </button>
-        <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-slate-600">
+        <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100">
           Not now
         </button>
       </div>
