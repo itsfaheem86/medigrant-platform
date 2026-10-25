@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { DoctorCard } from '@/components/doctor-card';
-import { SpecialtyHero } from '@/components/specialty-hero';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { DoctorCard as DoctorCardData, getJson, Specialty } from '@/lib/api';
@@ -35,21 +34,13 @@ export default async function DoctorsPage({
 
   return (
     <div className="space-y-8">
-      {specialty ? (
-        <SpecialtyHero
-          slug={specialty}
-          name={specialties.find((s) => s.slug === specialty)?.name ?? specialty}
-          doctorCount={visible.length}
-          clearHref={filterHref(undefined)}
-        />
-      ) : (
-        <div className="space-y-2">
-          <h1 className="text-3xl font-semibold tracking-tight">Doctors</h1>
-          <p className="text-muted-foreground">
-            {visible.length} {visible.length === 1 ? 'doctor' : 'doctors'} taking appointments
-          </p>
-        </div>
-      )}
+      <div className="space-y-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Doctors</h1>
+        <p className="text-muted-foreground">
+          {visible.length} {visible.length === 1 ? 'doctor' : 'doctors'} taking appointments
+          {specialty && ` in ${specialties.find((s) => s.slug === specialty)?.name ?? specialty}`}
+        </p>
+      </div>
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <aside className="w-full shrink-0 space-y-4 lg:w-60">
