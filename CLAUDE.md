@@ -8,61 +8,89 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this project is
 
-Medigrant is a multi-hospital appointment booking platform. Hospitals self-register on a Free or Pro plan, manage their own doctors and staff, and accept bookings. Patients book across all hospitals through a web marketplace or an AI chatbot. The chatbot also ships as an embeddable script-tag widget that a hospital adds to its own site. It's built as a demo for a Legacy Health LLC technical interview (Nov 4, 2026), and it will be deployed live on AWS with Cloudflare in front.
+Medigrant is a multi-hospital appointment booking platform. Hospitals self-register on a Free or Pro plan, manage their own doctors and staff, and accept bookings. Patients book across all hospitals through a web marketplace or an AI chatbot. The chatbot also ships as an embeddable script-tag widget that a hospital adds to its own site. It's built as a demo for a Legacy Health LLC technical interview (Nov 4, 2026), and it is meant to run live on AWS (EKS, RDS) with Cloudflare in front.
 
 ## Tenancy rules
 
-- The hospital is the tenant. Every tenant table has `hospital_id`. Isolation is enforced by Postgres row-level security (RLS) on top of service-level filters.
-- Policies compare `hospital_id` to `app.hospital_id`, set per transaction. Policies are raw SQL in Prisma migrations.
-- The app connects as a role without `BYPASSRLS` that does not own the tables. Migrations run under a separate privileged role.
+- The hospital is the tenant. Every tenant table has `hospitalId`. Isolation is enforced by Postgres row-level security (RLS) on top of service-level filters.
+- Policies compare `hospitalId` to `app.hospital_id`, set per transaction. Policies are raw SQL in Prisma migrations.
+- The app connects as `medigrant_app`, a role without `BYPASSRLS` that owns no tables. Migrations run as a separate privileged role.
 - Services also filter by `hospitalId` explicitly. Don't rely on RLS alone.
 - Roles: `owner` (Medigrant, no hospital), `hospital_admin`, `manager`, `doctor`. Nurses are not part of the model.
+- Doctors log in. A doctor may edit only their own schedule and see only their own bookings.
 
 ## Architecture
 
-Monorepo with pnpm workspaces. Packages:
+pnpm workspace. Root `package.json` has scripts only. Install each package's dependencies inside that package (or with `pnpm --filter`), never at the root.
 
-- `packages/api`: NestJS, REST, Prisma, class-validator. Serves all frontends.
-- `packages/admin`: React (Vite) portal for hospital staff and the Medigrant owner.
-- `packages/patient`: Next.js (App Router) public marketplace.
-- `packages/chatbot`: React widget built as a single IIFE bundle, mounted in a shadow DOM. The patient app imports its chat UI as a library.
-- `packages/shared`: types generated from the API's OpenAPI spec.
+- `packages/api`: NestJS 12, REST under `/api`, Prisma 7, class-validator, Stripe, Anthropic SDK.
+- `packages/admin`: React + Vite portal. Hospital staff views and the owner's platform view. Redux Toolkit with RTK Query. Routes are gated by role in `src/App.tsx`, and the API enforces the same rules.
+- `packages/patient`: Next.js 16 (App Router) marketplace. Server components fetch from the API. Imports `ChatPanel` from `@medigrant/chatbot/panel`.
+- `packages/chatbot`: React widget. Builds to one IIFE script (`dist/medigrant-chat.js`). Renders in a shadow DOM, with Tailwind compiled into it. `src/main.tsx` is the entry, and `src/Widget.tsx` is the component. Do not create a lowercase `widget.tsx`: Windows treats it as the same file.
+- `packages/shared`: not created yet. Planned for types generated from the OpenAPI spec.
+- `deploy/`: Dockerfiles (`docker/`), Kubernetes manifests (`k8s/`), and Terraform (`terraform/`).
 
 Rules that span files:
 
-- Role-based column filtering is done in the Prisma `select` inside services, not in controllers after fetching. Keep this when adding endpoints.
-- Slots are computed at request time from working hours, date overrides, existing bookings, and each doctor's slot settings. They are not stored as rows. One shared `getOpenSlots` serves both the patient API and the chatbot.
-- Double-booking is blocked by a unique constraint on `(doctor_id, start_time)`. Booking creation re-checks the slot inside a transaction and returns 409 if it was taken.
-- Plan limits are enforced in services (for example, Free allows 2 doctors), not only in the UI.
+- Role-based column filtering is done in the Prisma `select` inside services, not in controllers after fetching.
+- Slots are computed at request time from working hours, date overrides, existing bookings, and each doctor's slot settings. They are not stored as rows. `SlotsService.getOpenSlots` serves the patient API, the chatbot, and the booking check.
+- Slot math runs in the hospital's timezone. The viewer's timezone only changes display. Constants live in `src/slots/slots.constants.ts`.
+- Double-booking: one active booking per `(doctorId, startUtc)`, enforced by a partial unique index (`WHERE status <> 'cancelled'`). The booking check is `SlotsService`. The index is the final guard.
+- Plan limits are enforced in the same transaction as the insert, using `assertCanAddDoctor` in `src/billing/plan-limits.ts`, which locks the hospital row.
 - Patients have no accounts and there is no patient table. Patient details are captured at booking time only.
 
 ### Chatbot
 
-- Claude is called only from the backend, so the API key never reaches a browser or the widget.
-- Tools: `find_doctors`, `get_open_slots`, `create_booking`. In embed mode the hospital is taken from the key, never from the model.
-- `create_booking` runs only after an explicit patient confirmation, and the server re-checks the slot at that point.
+- Claude is called only from the backend. The API key never reaches a browser or the widget.
+- The model has three tools: `find_doctors`, `get_open_slots`, and `propose_booking`. Each tool checks that the doctor is in scope. In embed mode the hospital comes from the key, never from the model.
+- `propose_booking` only shows the patient a slot. The booking happens only when the patient presses Confirm, which calls `POST /api/chat/confirm`. That endpoint is the only place a chat booking is created.
+- Chat is stateless. The client sends the recent turns each time.
 - The bot never gives medical advice. Emergencies get a "call emergency services" message. An unclear intent gets a clarifying question.
+- Embed mode needs a valid key, an active hospital on a plan with `chatbotEmbed`, and an `Origin` header on the hospital's allowed list. Checked by `hospital_embed_scope` in SQL.
+
+### Billing
+
+- Stripe Checkout for Pro. Free signups are active at once. Pro signups stay `pending` until the webhook confirms payment.
+- `POST /api/billing/webhook` checks the Stripe signature over the raw body. The state changes live in `apply-stripe-event.ts`, which has no Nest imports so it can be tested.
+- Endpoints that touch Stripe return 503 when it is not configured.
 
 ## Commands
 
-Run from the repo root. Copy `packages/api/.env.example` to `packages/api/.env` first.
+Run from the repo root unless noted. Copy `packages/api/.env.example` to `packages/api/.env` first.
 
 - Start Postgres: `pnpm db:up` (Docker Desktop must be running)
-- Install: `pnpm install`
-- Apply migrations: `pnpm --filter @medigrant/api prisma:deploy` (use `prisma:migrate` to create a new one)
-- Seed demo data: `pnpm --filter @medigrant/api prisma:seed`. Resets tables. Demo password is `Demo-Pass-123`.
-- Regenerate Prisma client: `pnpm --filter @medigrant/api prisma:generate`
-- API dev server: `pnpm --filter @medigrant/api dev` (port 3001, prefix `/api`, Swagger at `/api/docs`)
-- Build: `pnpm --filter @medigrant/api build`
-- Test: `pnpm --filter @medigrant/api test`. Slot-math tests are pure. Isolation tests in `test/` need the database running and seeded first.
+- Apply migrations: `pnpm --filter @medigrant/api prisma:deploy` (`prisma:migrate` creates a new one, but see the Booking note under RLS rules)
+- Seed demo data: `pnpm --filter @medigrant/api prisma:seed`. It resets the tables. The demo password for every seeded login is `Demo-Pass-123`.
+- Regenerate the Prisma client: `pnpm --filter @medigrant/api prisma:generate`
+- API: `pnpm --filter @medigrant/api dev` (port 3001, Swagger at `/api/docs`)
+- API build and tests: `pnpm --filter @medigrant/api build`, `pnpm --filter @medigrant/api test`. The slot, origin, and tool-loop tests are pure. The isolation, booking race, and webhook tests need the database running and seeded.
+- Chat widget: `pnpm --filter @medigrant/chatbot build` (type-checks, then writes `dist/medigrant-chat.js`)
+- Admin portal: `pnpm --filter @medigrant/admin dev` (port 5173), `build` for production
+- Patient site: `pnpm --filter @medigrant/patient dev` (port 4000), `build` for production
 
 Health check: `GET /api/health` runs `SELECT 1` as the app role.
 
 Two database URLs exist. `DATABASE_URL` is the superuser, for migrations and seeds only, and it bypasses RLS. `DATABASE_APP_URL` is `medigrant_app`, which the API uses and which RLS applies to.
 
+Container images (build from the repo root, `.dockerignore` excludes `node_modules`):
+
+- API: `docker build -f deploy/docker/api.Dockerfile --target api -t medigrant-api .` (`--target migrate` for the migration job)
+- Admin and patient: `docker build -f deploy/docker/web.Dockerfile --target admin --build-arg VITE_API_URL=... .` and `--target patient --build-arg NEXT_PUBLIC_API_URL=...`. Next.js and Vite inline these values at build time, so they cannot be changed at runtime.
+- pnpm 11 needs `--legacy` on `pnpm deploy`. The Dockerfiles already pass it.
+
+Deploy: `deploy/k8s/base.yaml` (replace `REGISTRY` and `TAG`), then the migrate job, then the apps. Terraform is in `deploy/terraform`. It has not been validated because Terraform is not installed on the build machine.
+
 ## RLS rules
 
 - A new tenant table needs `ENABLE ROW LEVEL SECURITY`, policies, and grants in a migration. A table without them is unprotected.
 - Set `app.role` and `app.hospital_id` per transaction through `withTenant` (`src/tenant/with-tenant.ts`). Never query tenant tables outside it. The default role is `public`.
-- Public slot lookups use `doctor_busy_intervals`. Login uses `staff_login_lookup`. Both are `SECURITY DEFINER`. Keep them narrow.
-- `Booking` has a unique `(doctorId, startUtc)` that blocks a slot even after cancellation. This is a known gap; see the comment in `schema.prisma`.
+- `SECURITY DEFINER` functions are the only narrow exceptions: `doctor_busy_intervals` (busy times, no patient data), `staff_login_lookup` (login by exact email), and `hospital_embed_scope` (embed key check). Keep them narrow.
+- `Booking` has a partial unique index, not a `@@unique`. Prisma cannot express it, so `prisma migrate dev` may try to drop it. Use `prisma migrate deploy` and hand-written SQL for changes to `Booking`.
+- Prisma created the original unique as an index, so drop it with `DROP INDEX`, not `DROP CONSTRAINT`.
+- The migration `20261025000050_app_role` creates `medigrant_app` if it is missing, with no login. The migrate job sets its password from a secret.
+- The full migration chain has been run on an empty database. All 11 tenant tables have RLS.
+
+## Gotchas
+
+- Git on Windows is case-insensitive. Two files that differ only in case cannot coexist in the working tree.
+- Shell heredocs have failed in this environment. Write files with the file tools when a heredoc errors.

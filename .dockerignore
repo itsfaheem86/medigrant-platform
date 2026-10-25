@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.next
+**/generated
+**/*.log
+.git
+.env
+.env.*
+!.env.example
+docker-compose.yml

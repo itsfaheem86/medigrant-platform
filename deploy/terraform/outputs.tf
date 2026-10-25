@@ -1,0 +1,27 @@
+output "cluster_name" {
+  value = module.eks.cluster_name
+}
+
+output "kubeconfig_command" {
+  description = "Run this to point kubectl at the cluster"
+  value       = "aws eks update-kubeconfig --region ${var.region} --name ${module.eks.cluster_name}"
+}
+
+output "db_endpoint" {
+  description = "RDS endpoint for DATABASE_URL and DATABASE_APP_URL"
+  value       = aws_db_instance.postgres.address
+}
+
+output "db_master_secret_arn" {
+  description = "Secrets Manager secret holding the RDS master password"
+  value       = aws_db_instance.postgres.master_user_secret[0].secret_arn
+}
+
+output "ecr_repositories" {
+  value = { for name, repo in aws_ecr_repository.images : name => repo.repository_url }
+}
+
+output "app_secret_name" {
+  description = "Secrets Manager secret to fill with the application values"
+  value       = aws_secretsmanager_secret.app.name
+}
