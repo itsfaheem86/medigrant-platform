@@ -42,8 +42,8 @@ async function main() {
     data: { code: 'free', name: 'Free', maxDoctors: 2, chatbotEmbed: false, priceCents: 0 },
   });
   const pro = await prisma.plan.create({
-    // Pro price is still open in plan.md, so priceCents stays 0 until it is set
-    data: { code: 'pro', name: 'Pro', maxDoctors: null, chatbotEmbed: true, priceCents: 0 },
+    // Placeholder price for the demo ($29/month). Set the real price in plan.md when decided.
+    data: { code: 'pro', name: 'Pro', maxDoctors: null, chatbotEmbed: true, priceCents: 2900 },
   });
 
   const gp = await prisma.specialty.create({ data: { name: 'General Practice', slug: 'general-practice' } });

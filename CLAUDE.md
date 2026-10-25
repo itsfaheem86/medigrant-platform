@@ -54,7 +54,7 @@ Run from the repo root. Copy `packages/api/.env.example` to `packages/api/.env` 
 - Regenerate Prisma client: `pnpm --filter @medigrant/api prisma:generate`
 - API dev server: `pnpm --filter @medigrant/api dev` (port 3001, prefix `/api`, Swagger at `/api/docs`)
 - Build: `pnpm --filter @medigrant/api build`
-- Test: `pnpm --filter @medigrant/api test` (no tests yet)
+- Test: `pnpm --filter @medigrant/api test`. Slot-math tests are pure. Isolation tests in `test/` need the database running and seeded first.
 
 Health check: `GET /api/health` runs `SELECT 1` as the app role.
 
@@ -63,6 +63,6 @@ Two database URLs exist. `DATABASE_URL` is the superuser, for migrations and see
 ## RLS rules
 
 - A new tenant table needs `ENABLE ROW LEVEL SECURITY`, policies, and grants in a migration. A table without them is unprotected.
-- Set `app.role` and `app.hospital_id` per transaction. The default role is `public`.
+- Set `app.role` and `app.hospital_id` per transaction through `withTenant` (`src/tenant/with-tenant.ts`). Never query tenant tables outside it. The default role is `public`.
 - Public slot lookups use `doctor_busy_intervals`. Login uses `staff_login_lookup`. Both are `SECURITY DEFINER`. Keep them narrow.
 - `Booking` has a unique `(doctorId, startUtc)` that blocks a slot even after cancellation. This is a known gap; see the comment in `schema.prisma`.

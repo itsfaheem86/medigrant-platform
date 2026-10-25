@@ -257,6 +257,10 @@ The job description asks for Azure, Spring Boot, and MS SQL. This demo is delibe
 
 ## Open Questions
 
-- Pro price
-- Cal.com flow screenshot, to design the doctor slot settings screen
+- Real Pro price. The seed uses a $29/month placeholder for the demo
+- Doctor slot settings UI: Cal.com screenshot received. Its event settings are title, duration, location, calendar, and the booker's timezone. Slot interval and buffer are not in that screenshot, so they stay as designed
 - Default slot length and interval for new doctors (suggest 30 minutes)
+
+Decided since the last revision:
+- Stripe is the payment provider.
+- Slot times are computed in the hospital's timezone. The viewer's timezone only changes display, so every patient sees the same availability.
