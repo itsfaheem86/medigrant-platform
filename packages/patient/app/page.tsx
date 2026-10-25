@@ -1,4 +1,4 @@
-import { Activity, ArrowRight, Baby, CalendarCheck, Eye, HeartPulse, Search, Smile, Stethoscope, type LucideIcon } from 'lucide-react';
+import { ArrowRight, CalendarCheck, Search } from 'lucide-react';
 import Link from 'next/link';
 import { AssistantSheet } from '@/components/assistant-sheet';
 import { DoctorCard } from '@/components/doctor-card';
@@ -7,17 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { DoctorCard as DoctorCardData, getJson, QaEntry, Specialty } from '@/lib/api';
+import { specialtyInfo } from '@/lib/specialties';
 import { SPECIALTY_TONE, toneFor } from '@/lib/tones';
 
-// Icons for known specialties. Anything else gets the generic stethoscope.
-const SPECIALTY_ICON: Record<string, LucideIcon> = {
-  cardiology: HeartPulse,
-  gastroenterology: Activity,
-  dermatology: Smile,
-  'general-practice': Stethoscope,
-  pediatrics: Baby,
-  ophthalmology: Eye,
-};
 
 export default async function HomePage() {
   const [specialties, doctors, qa] = await Promise.all([
@@ -81,7 +73,7 @@ export default async function HomePage() {
         </div>
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           {specialties.map((s) => {
-            const Icon = SPECIALTY_ICON[s.slug] ?? Stethoscope;
+            const { icon: Icon } = specialtyInfo(s.slug);
             const tone = SPECIALTY_TONE[s.slug] ?? toneFor(s.slug);
             return (
               <Link key={s.id} href={`/doctors?specialty=${s.slug}`} className="group">
