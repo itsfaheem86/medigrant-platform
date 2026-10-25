@@ -1,9 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { DAY_MS, MAX_RANGE_DAYS } from './slots.constants';
 import { computeOpenSlots, formatInZone, isValidTimeZone, zonedToUtc } from './slot-math';
-
-const MAX_RANGE_DAYS = 31;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class SlotsService {

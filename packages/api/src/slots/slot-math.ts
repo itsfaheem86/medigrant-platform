@@ -1,3 +1,5 @@
+import { DAY_MS, MIN_MS } from './slots.constants';
+
 // Pure slot calculation. No database and no Nest, so it can be unit-tested directly.
 // Wall-clock rules (working hours, overrides) are in the hospital's timezone.
 // Output instants are UTC Date objects.
@@ -29,8 +31,6 @@ export type SlotInput = {
   busy: Interval[];
 };
 
-const MIN_MS = 60_000;
-const DAY_MS = 24 * 60 * MIN_MS;
 
 export function isValidTimeZone(timezone: string): boolean {
   try {
