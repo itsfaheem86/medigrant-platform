@@ -8,7 +8,7 @@ export type TenantContext = {
 
 export type AuthUser = {
   sub: string;
-  role: 'owner' | 'hospital_admin' | 'manager' | 'doctor';
+  role: 'owner' | 'hospital_admin' | 'manager' | 'doctor' | 'front_desk';
   hospitalId: string | null;
 };
 

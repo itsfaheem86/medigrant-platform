@@ -3,7 +3,7 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 // Session lives in an httpOnly cookie set by the API, so every request sends credentials.
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001/api';
 
-export type Role = 'owner' | 'hospital_admin' | 'manager' | 'doctor';
+export type Role = 'owner' | 'hospital_admin' | 'manager' | 'doctor' | 'front_desk';
 export type Me = { id: string; role: Role; hospitalId: string | null; doctorId: string | null };
 
 export type DoctorDetail = DoctorSettings & {
@@ -93,7 +93,7 @@ export const api = createApi({
     staff: build.query<StaffRow[], void>({ query: () => '/admin/staff', providesTags: ['Staff'] }),
     createStaff: build.mutation<
       StaffRow,
-      { name: string; email: string; password: string; role: 'manager' | 'doctor'; displayName?: string }
+      { name: string; email: string; password: string; role: 'manager' | 'doctor' | 'front_desk'; displayName?: string }
     >({
       query: (body) => ({ url: '/admin/staff', method: 'POST', body }),
       invalidatesTags: ['Staff'],

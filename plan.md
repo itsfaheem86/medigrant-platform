@@ -13,7 +13,7 @@ Example flow: patient says "I have stomach pain", the AI finds a matching doctor
 
 - **Medigrant owner**: runs the platform. Sees all hospitals, plans, and revenue. Not tied to a hospital.
 - **Hospital**: the tenant. Self-registers, picks a plan, and manages its own data.
-- Within a hospital: `hospital_admin`, `manager`, `doctor`. Every one of them logs in with their own account.
+- Within a hospital: `hospital_admin`, `manager`, `doctor`, `front_desk` (front desk officer). Every one of them logs in with their own account.
 
 Onboarding: a hospital self-registers and picks Free or Pro. Free is active immediately. Pro goes through Stripe Checkout and stays pending until the webhook confirms payment.
 

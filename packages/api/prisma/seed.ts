@@ -123,6 +123,17 @@ async function main() {
     passwordHash,
   });
 
+  // Front desk officer: sees all bookings and Q&A, cannot edit schedules or staff.
+  await prisma.staff.create({
+    data: {
+      hospitalId: riverside.id,
+      role: 'front_desk',
+      name: 'Riverside Front Desk',
+      email: 'frontdesk@riverside.test',
+      passwordHash,
+    },
+  });
+
   await addStaff({
     hospitalId: northgate.id,
     staff: { name: 'Northgate Admin', email: 'admin@northgate.test', role: 'hospital_admin' },

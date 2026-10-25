@@ -1,8 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { toast } from 'sonner';
 import { z } from 'zod';
-import { Button, Card, ErrorText, Input } from '../../components/ui';
-import { useCreateQaMutation, useDeleteQaMutation, useQaQuery } from '../../services/api';
+import { PageHeader } from '@/components/page-header';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
+import { getErrorMessage } from '@/lib/errors';
+import { useCreateQaMutation, useDeleteQaMutation, useQaQuery } from '@/services/api';
 
 const schema = z.object({
   question: z.string().trim().min(3, 'Enter a question').max(300),
@@ -12,50 +23,105 @@ type FormValues = z.infer<typeof schema>;
 
 // Q&A the hospital's patient-facing assistant uses to answer questions about services.
 export function QaPage({ canEdit }: { canEdit: boolean }) {
-  const { data: entries = [], isLoading, error } = useQaQuery();
+  const { data: entries = [], isLoading } = useQaQuery();
   const [createQa, createState] = useCreateQaMutation();
-  const [deleteQa, deleteState] = useDeleteQaMutation();
-  const form = useForm<FormValues>({ resolver: zodResolver(schema) });
+  const [deleteQa] = useDeleteQaMutation();
+  const [open, setOpen] = useState(false);
+  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { question: '', answer: '' } });
+
+  async function onCreate(values: FormValues) {
+    try {
+      await createQa(values).unwrap();
+      toast.success('Entry added');
+      form.reset({ question: '', answer: '' });
+      setOpen(false);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  }
+
+  async function onDelete(id: string) {
+    try {
+      await deleteQa(id).unwrap();
+      toast.success('Entry deleted');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  }
 
   return (
     <div className="space-y-6">
-      <Card title="Questions and answers">
-        {isLoading && <p className="text-slate-500">Loading...</p>}
-        {!isLoading && entries.length === 0 && <p className="text-sm text-slate-500">No entries yet.</p>}
-        <ErrorText error={error ?? deleteState.error} />
-        <ul className="divide-y divide-slate-100">
-          {entries.map((e) => (
-            <li key={e.id} className="flex items-start justify-between gap-4 py-3">
-              <div>
-                <p className="font-medium">{e.question}</p>
-                <p className="text-sm text-slate-600">{e.answer}</p>
-              </div>
-              {canEdit && (
-                <Button variant="ghost" onClick={() => deleteQa(e.id)} disabled={deleteState.isLoading}>
-                  Delete
+      <PageHeader
+        title="Q&A"
+        description="Answers the assistant can give patients about your services."
+        actions={
+          canEdit && (
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <Button>
+                  <Plus /> Add entry
                 </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Card>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>New entry</DialogTitle>
+                  <DialogDescription>Write it the way you would want a patient to read it.</DialogDescription>
+                </DialogHeader>
+                <form className="space-y-4" onSubmit={form.handleSubmit(onCreate)}>
+                  <div className="space-y-2">
+                    <Label htmlFor="question">Question</Label>
+                    <Input id="question" {...form.register('question')} />
+                    {form.formState.errors.question && <p className="text-xs text-destructive">{form.formState.errors.question.message}</p>}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="answer">Answer</Label>
+                    <Textarea id="answer" rows={4} {...form.register('answer')} />
+                    {form.formState.errors.answer && <p className="text-xs text-destructive">{form.formState.errors.answer.message}</p>}
+                  </div>
+                  <DialogFooter>
+                    <Button type="submit" disabled={createState.isLoading}>
+                      {createState.isLoading ? 'Saving...' : 'Save entry'}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+          )
+        }
+      />
 
-      {canEdit && (
-        <Card title="Add an entry">
-          <form className="space-y-4" onSubmit={form.handleSubmit(async (v) => {
-            await createQa(v).unwrap().then(() => form.reset()).catch(() => undefined);
-          })}>
-            <Input label="Question" error={form.formState.errors.question?.message} {...form.register('question')} />
-            <label className="block space-y-1 text-sm">
-              <span className="text-slate-700">Answer</span>
-              <textarea rows={3} {...form.register('answer')} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
-              {form.formState.errors.answer && <span className="text-xs text-rose-700">{form.formState.errors.answer.message}</span>}
-            </label>
-            <ErrorText error={createState.error} />
-            <Button type="submit" disabled={createState.isLoading}>Add entry</Button>
-          </form>
+      {isLoading && (
+        <div className="space-y-3">
+          <Skeleton className="h-20" />
+          <Skeleton className="h-20" />
+        </div>
+      )}
+
+      {!isLoading && entries.length === 0 && (
+        <Card>
+          <CardContent className="py-12 text-center text-sm text-muted-foreground">No entries yet.</CardContent>
         </Card>
       )}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {entries.map((e) => (
+          <Card key={e.id}>
+            <CardHeader>
+              <CardTitle className="text-base">{e.question}</CardTitle>
+              {canEdit && (
+                <CardDescription className="flex justify-end">
+                  <Button variant="ghost" size="sm" onClick={() => onDelete(e.id)} aria-label="Delete entry">
+                    <Trash2 /> Delete
+                  </Button>
+                </CardDescription>
+              )}
+            </CardHeader>
+            <CardContent>
+              <p className="whitespace-pre-line text-sm text-muted-foreground">{e.answer}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }

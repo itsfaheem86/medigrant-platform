@@ -1,9 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
+import { toast } from 'sonner';
 import { z } from 'zod';
-import { Button, Card, ErrorText, Input } from '../../components/ui';
-import { useProfileQuery, useUpdateProfileMutation } from '../../services/api';
+import { PageHeader } from '@/components/page-header';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { getErrorMessage } from '@/lib/errors';
+import { useProfileQuery, useUpdateProfileMutation } from '@/services/api';
 
 const nameSchema = z.object({ name: z.string().trim().min(2, 'Enter your name').max(120) });
 const passwordSchema = z.object({
@@ -14,48 +21,90 @@ const passwordSchema = z.object({
 export function ProfilePage() {
   const { data: profile, isLoading } = useProfileQuery();
   const [updateProfile, state] = useUpdateProfileMutation();
-  const [saved, setSaved] = useState<string | null>(null);
-  const nameForm = useForm<{ name: string }>({ resolver: zodResolver(nameSchema), values: profile ? { name: profile.name } : undefined });
-  const passwordForm = useForm<{ currentPassword: string; newPassword: string }>({ resolver: zodResolver(passwordSchema) });
+  const nameForm = useForm<{ name: string }>({ resolver: zodResolver(nameSchema), defaultValues: { name: '' } });
+  const passwordForm = useForm<{ currentPassword: string; newPassword: string }>({
+    resolver: zodResolver(passwordSchema),
+    defaultValues: { currentPassword: '', newPassword: '' },
+  });
 
-  if (isLoading || !profile) return <p className="text-slate-500">Loading...</p>;
+  useEffect(() => {
+    if (profile) nameForm.reset({ name: profile.name });
+  }, [profile, nameForm]);
+
+  async function saveName(values: { name: string }) {
+    try {
+      await updateProfile({ name: values.name }).unwrap();
+      toast.success('Name updated');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  }
+
+  async function savePassword(values: { currentPassword: string; newPassword: string }) {
+    try {
+      await updateProfile(values).unwrap();
+      passwordForm.reset({ currentPassword: '', newPassword: '' });
+      toast.success('Password changed');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  }
+
+  if (isLoading || !profile) {
+    return <Skeleton className="h-64 max-w-3xl" />;
+  }
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
-      <Card title="Your details">
-        <form
-          className="space-y-4"
-          onSubmit={nameForm.handleSubmit(async (v) => {
-            setSaved(null);
-            await updateProfile({ name: v.name }).unwrap();
-            setSaved('Name updated.');
-          })}
-        >
-          <p className="text-sm text-slate-600">{profile.email}</p>
-          <Input label="Name" error={nameForm.formState.errors.name?.message} {...nameForm.register('name')} />
-          <Button type="submit" disabled={state.isLoading}>Save name</Button>
-        </form>
-      </Card>
+    <div className="space-y-6">
+      <PageHeader title="Profile" description="Your name and sign-in details." />
 
-      <Card title="Change password">
-        <form
-          className="space-y-4"
-          onSubmit={passwordForm.handleSubmit(async (v) => {
-            setSaved(null);
-            await updateProfile(v).unwrap();
-            passwordForm.reset();
-            setSaved('Password changed.');
-          })}
-        >
-          <Input label="Current password" type="password" error={passwordForm.formState.errors.currentPassword?.message} {...passwordForm.register('currentPassword')} />
-          <Input label="New password" type="password" error={passwordForm.formState.errors.newPassword?.message} {...passwordForm.register('newPassword')} />
-          <Button type="submit" disabled={state.isLoading}>Change password</Button>
-        </form>
-      </Card>
+      <div className="grid max-w-4xl gap-6 lg:grid-cols-2">
+        <Card>
+          <form onSubmit={nameForm.handleSubmit(saveName)}>
+            <CardHeader>
+              <CardTitle>Your details</CardTitle>
+              <CardDescription>{profile.email}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Label htmlFor="name">Name</Label>
+              <Input id="name" {...nameForm.register('name')} />
+              {nameForm.formState.errors.name && (
+                <p className="text-xs text-destructive">{nameForm.formState.errors.name.message}</p>
+              )}
+            </CardContent>
+            <CardFooter className="justify-end">
+              <Button type="submit" disabled={state.isLoading}>Save name</Button>
+            </CardFooter>
+          </form>
+        </Card>
 
-      <div className="md:col-span-2 space-y-2">
-        <ErrorText error={state.error} />
-        {saved && <p className="text-sm text-emerald-800">{saved}</p>}
+        <Card>
+          <form onSubmit={passwordForm.handleSubmit(savePassword)}>
+            <CardHeader>
+              <CardTitle>Change password</CardTitle>
+              <CardDescription>Use at least 10 characters.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="currentPassword">Current password</Label>
+                <Input id="currentPassword" type="password" {...passwordForm.register('currentPassword')} />
+                {passwordForm.formState.errors.currentPassword && (
+                  <p className="text-xs text-destructive">{passwordForm.formState.errors.currentPassword.message}</p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="newPassword">New password</Label>
+                <Input id="newPassword" type="password" {...passwordForm.register('newPassword')} />
+                {passwordForm.formState.errors.newPassword && (
+                  <p className="text-xs text-destructive">{passwordForm.formState.errors.newPassword.message}</p>
+                )}
+              </div>
+            </CardContent>
+            <CardFooter className="justify-end">
+              <Button type="submit" disabled={state.isLoading}>Change password</Button>
+            </CardFooter>
+          </form>
+        </Card>
       </div>
     </div>
   );

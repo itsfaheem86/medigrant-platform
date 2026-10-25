@@ -29,8 +29,8 @@ export class CreateStaffDto {
   password!: string;
 
   // Hospital admins are created with the hospital. Nurses are not part of the model.
-  @IsIn(['manager', 'doctor'])
-  role!: 'manager' | 'doctor';
+  @IsIn(['manager', 'doctor', 'front_desk'])
+  role!: 'manager' | 'doctor' | 'front_desk';
 
   // Public name for doctors. Defaults to the staff name.
   @IsOptional()

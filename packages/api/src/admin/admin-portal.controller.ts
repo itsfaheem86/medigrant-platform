@@ -26,19 +26,19 @@ export class AdminPortalController {
   ) {}
 
   @Get('bookings')
-  @Roles('hospital_admin', 'manager', 'doctor')
+  @Roles('hospital_admin', 'manager', 'doctor', 'front_desk')
   listBookings(@CurrentUser() user: AuthUser, @Query() query: BookingQueryDto) {
     return this.bookings.list(user, query);
   }
 
   @Patch('bookings/:id')
-  @Roles('hospital_admin', 'manager', 'doctor')
+  @Roles('hospital_admin', 'manager', 'doctor', 'front_desk')
   updateBooking(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateBookingStatusDto) {
     return this.bookings.updateStatus(user, id, dto.status);
   }
 
   @Get('qa')
-  @Roles('hospital_admin', 'manager', 'doctor')
+  @Roles('hospital_admin', 'manager', 'doctor', 'front_desk')
   listQa(@CurrentUser() user: AuthUser) {
     return this.qa.list(user);
   }
@@ -63,19 +63,19 @@ export class AdminPortalController {
   }
 
   @Get('dashboard')
-  @Roles('hospital_admin', 'manager')
+  @Roles('hospital_admin', 'manager', 'front_desk')
   overview(@CurrentUser() user: AuthUser) {
     return this.dashboard.overview(user);
   }
 
   @Get('profile')
-  @Roles('hospital_admin', 'manager', 'doctor', 'owner')
+  @Roles('hospital_admin', 'manager', 'doctor', 'front_desk', 'owner')
   getProfile(@CurrentUser() user: AuthUser) {
     return this.profile.get(user);
   }
 
   @Patch('profile')
-  @Roles('hospital_admin', 'manager', 'doctor', 'owner')
+  @Roles('hospital_admin', 'manager', 'doctor', 'front_desk', 'owner')
   updateProfile(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDto) {
     return this.profile.update(user, dto);
   }

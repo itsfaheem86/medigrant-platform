@@ -1,99 +1,191 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { CalendarClock, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
+import { toast } from 'sonner';
 import { z } from 'zod';
-import { Button, Card, ErrorText, Input } from '../../components/ui';
-import { Role, useCreateStaffMutation, useStaffQuery } from '../../services/api';
+import { PageHeader } from '@/components/page-header';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { getErrorMessage } from '@/lib/errors';
+import { Role, useCreateStaffMutation, useStaffQuery } from '@/services/api';
 import { DoctorEditor } from './DoctorEditor';
 
 const schema = z.object({
   name: z.string().trim().min(2, 'Enter a name').max(120),
-  email: z.string().trim().email('Enter a valid email'),
+  email: z.email('Enter a valid email'),
   password: z.string().min(10, 'At least 10 characters'),
-  role: z.enum(['manager', 'doctor']),
+  role: z.enum(['doctor', 'manager', 'front_desk']),
   displayName: z.string().trim().max(120).optional(),
 });
 type FormValues = z.infer<typeof schema>;
 
-const ROLE_LABEL: Record<Role, string> = { hospital_admin: 'Admin', manager: 'Manager', doctor: 'Doctor', owner: 'Owner' };
+const ROLE_LABEL: Record<Role, string> = {
+  hospital_admin: 'Admin',
+  manager: 'Manager',
+  front_desk: 'Front desk',
+  doctor: 'Doctor',
+  owner: 'Owner',
+};
 
 export function StaffPage({ role }: { role: Role }) {
   const { data: staff = [], isLoading } = useStaffQuery();
   const [createStaff, createState] = useCreateStaffMutation();
+  const [addOpen, setAddOpen] = useState(false);
   const [editingDoctorId, setEditingDoctorId] = useState<string | null>(null);
   const canManage = role === 'hospital_admin';
 
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { role: 'doctor' } });
+  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { role: 'doctor', name: '', email: '', password: '' } });
   const selectedRole = form.watch('role');
+
+  async function onCreate(values: FormValues) {
+    try {
+      await createStaff(values).unwrap();
+      toast.success(`${values.name} added`);
+      form.reset({ role: 'doctor', name: '', email: '', password: '', displayName: '' });
+      setAddOpen(false);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  }
 
   return (
     <div className="space-y-6">
-      <Card title="Staff and doctors">
-        {isLoading && <p className="text-slate-500">Loading...</p>}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="text-slate-500">
-              <tr>
-                <th className="py-2 font-medium">Name</th>
-                <th className="py-2 font-medium">Email</th>
-                <th className="py-2 font-medium">Role</th>
-                <th className="py-2 font-medium">Public name</th>
-                <th className="py-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {staff.map((s) => (
-                <tr key={s.id}>
-                  <td className="py-2">{s.name}</td>
-                  <td className="py-2">{s.email}</td>
-                  <td className="py-2">{ROLE_LABEL[s.role]}</td>
-                  <td className="py-2">{s.doctor?.displayName ?? '-'}</td>
-                  <td className="py-2 text-right">
-                    {canManage && s.doctor && (
-                      <Button variant="ghost" onClick={() => setEditingDoctorId(s.doctor!.id)}>
-                        Schedule
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <PageHeader
+        title="Staff & doctors"
+        description="Everyone who signs in to your clinic. Doctors appear to patients by their public name."
+        actions={
+          canManage && (
+            <Dialog open={addOpen} onOpenChange={setAddOpen}>
+              <DialogTrigger asChild>
+                <Button>
+                  <Plus /> Add person
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Add a person</DialogTitle>
+                  <DialogDescription>They sign in with this email and the temporary password.</DialogDescription>
+                </DialogHeader>
+                <form className="space-y-4" onSubmit={form.handleSubmit(onCreate)}>
+                  <div className="space-y-2">
+                    <Label htmlFor="name">Full name</Label>
+                    <Input id="name" {...form.register('name')} />
+                    {form.formState.errors.name && <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="email">Email</Label>
+                    <Input id="email" type="email" {...form.register('email')} />
+                    {form.formState.errors.email && <p className="text-xs text-destructive">{form.formState.errors.email.message}</p>}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="password">Temporary password</Label>
+                    <Input id="password" type="password" {...form.register('password')} />
+                    {form.formState.errors.password && <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>}
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Role</Label>
+                    <Controller
+                      control={form.control}
+                      name="role"
+                      render={({ field }) => (
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="doctor">Doctor</SelectItem>
+                            <SelectItem value="manager">Manager</SelectItem>
+                            <SelectItem value="front_desk">Front desk officer</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                  </div>
+                  {selectedRole === 'doctor' && (
+                    <div className="space-y-2">
+                      <Label htmlFor="displayName">Public name</Label>
+                      <Input id="displayName" placeholder="Dr. Jane Doe" {...form.register('displayName')} />
+                    </div>
+                  )}
+                  <DialogFooter>
+                    <Button type="submit" disabled={createState.isLoading}>
+                      {createState.isLoading ? 'Adding...' : 'Add person'}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+          )
+        }
+      />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>People</CardTitle>
+          <CardDescription>{staff.length} in total</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead>Public name</TableHead>
+                  <TableHead className="text-right">Schedule</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {staff.map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell className="font-medium">{s.name}</TableCell>
+                    <TableCell className="text-muted-foreground">{s.email}</TableCell>
+                    <TableCell>
+                      <Badge variant={s.role === 'doctor' ? 'default' : 'secondary'}>{ROLE_LABEL[s.role]}</Badge>
+                    </TableCell>
+                    <TableCell>{s.doctor?.displayName ?? '-'}</TableCell>
+                    <TableCell className="text-right">
+                      {canManage && s.doctor && (
+                        <Button variant="outline" size="sm" onClick={() => setEditingDoctorId(s.doctor!.id)}>
+                          <CalendarClock /> Edit
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
       </Card>
 
-      {canManage && editingDoctorId && <DoctorEditor doctorId={editingDoctorId} />}
-
-      {canManage && (
-        <Card title="Add a staff member">
-          <form
-            className="grid gap-4 md:grid-cols-2"
-            onSubmit={form.handleSubmit(async (values) => {
-              await createStaff(values).unwrap().then(() => form.reset({ role: 'doctor' })).catch(() => undefined);
-            })}
-          >
-            <Input label="Full name" error={form.formState.errors.name?.message} {...form.register('name')} />
-            <Input label="Email" type="email" error={form.formState.errors.email?.message} {...form.register('email')} />
-            <Input label="Temporary password" type="password" error={form.formState.errors.password?.message} {...form.register('password')} />
-            <label className="block space-y-1 text-sm">
-              <span className="text-slate-700">Role</span>
-              <select {...form.register('role')} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
-                <option value="doctor">Doctor</option>
-                <option value="manager">Manager</option>
-              </select>
-            </label>
-            {selectedRole === 'doctor' && (
-              <Input label="Public name (shown to patients)" placeholder="Dr. Jane Doe" {...form.register('displayName')} />
-            )}
-            <div className="md:col-span-2 space-y-3">
-              <ErrorText error={createState.error} />
-              <Button type="submit" disabled={createState.isLoading}>
-                {createState.isLoading ? 'Adding...' : 'Add'}
-              </Button>
-            </div>
-          </form>
-        </Card>
-      )}
+      <Sheet open={editingDoctorId !== null} onOpenChange={(open) => !open && setEditingDoctorId(null)}>
+        <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Doctor schedule</SheetTitle>
+            <SheetDescription>Appointment length, slot spacing, and weekly hours.</SheetDescription>
+          </SheetHeader>
+          <div className="px-4 pb-6">
+            {editingDoctorId && <DoctorEditor doctorId={editingDoctorId} />}
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

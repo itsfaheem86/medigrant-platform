@@ -1,36 +1,66 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Stethoscope } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Button, Card, ErrorText, Input } from '../../components/ui';
-import { useLoginMutation } from '../../services/api';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { getErrorMessage } from '@/lib/errors';
+import { useLoginMutation } from '@/services/api';
 
 const schema = z.object({
-  email: z.string().trim().email('Enter a valid email'),
+  email: z.email('Enter a valid email'),
   password: z.string().min(1, 'Enter your password'),
 });
 type FormValues = z.infer<typeof schema>;
 
 export function LoginPage() {
   const [login, { isLoading, error }] = useLoginMutation();
-  const form = useForm<FormValues>({ resolver: zodResolver(schema) });
+  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { email: '', password: '' } });
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-sm">
-        <Card title="Sign in to Medigrant">
-          <form
-            className="space-y-4"
-            onSubmit={form.handleSubmit(async (values) => {
-              // The session cookie is set by the API. A successful login refreshes /auth/me in App.
-              await login(values).unwrap().catch(() => undefined);
-            })}
-          >
-            <Input label="Email" type="email" autoComplete="username" error={form.formState.errors.email?.message} {...form.register('email')} />
-            <Input label="Password" type="password" autoComplete="current-password" error={form.formState.errors.password?.message} {...form.register('password')} />
-            <ErrorText error={error} />
-            <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? 'Signing in...' : 'Sign in'}
-            </Button>
+    <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
+      <div className="w-full max-w-sm space-y-6">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <Stethoscope className="size-5" />
+          </div>
+          <h1 className="text-xl font-semibold">Medigrant</h1>
+          <p className="text-sm text-muted-foreground">Sign in to manage your clinic</p>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Sign in</CardTitle>
+            <CardDescription>Use the email and password your hospital gave you.</CardDescription>
+          </CardHeader>
+          <form onSubmit={form.handleSubmit(async (values) => {
+            // The API sets the session cookie. A successful login refreshes /auth/me in App.
+            await login(values).unwrap().catch(() => undefined);
+          })}>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input id="email" type="email" autoComplete="username" {...form.register('email')} />
+                {form.formState.errors.email && (
+                  <p className="text-xs text-destructive">{form.formState.errors.email.message}</p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">Password</Label>
+                <Input id="password" type="password" autoComplete="current-password" {...form.register('password')} />
+                {form.formState.errors.password && (
+                  <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>
+                )}
+              </div>
+              {error && <p className="text-sm text-destructive" role="alert">{getErrorMessage(error)}</p>}
+            </CardContent>
+            <CardFooter>
+              <Button type="submit" className="w-full" disabled={isLoading}>
+                {isLoading ? 'Signing in...' : 'Sign in'}
+              </Button>
+            </CardFooter>
           </form>
         </Card>
       </div>

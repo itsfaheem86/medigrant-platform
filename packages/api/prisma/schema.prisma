@@ -25,6 +25,7 @@ enum StaffRole {
   hospital_admin
   manager
   doctor
+  front_desk
 }
 
 enum SubscriptionStatus {

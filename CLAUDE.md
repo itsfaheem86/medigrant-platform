@@ -16,8 +16,9 @@ Medigrant is a multi-hospital appointment booking platform. Hospitals self-regis
 - Policies compare `hospitalId` to `app.hospital_id`, set per transaction. Policies are raw SQL in Prisma migrations.
 - The app connects as `medigrant_app`, a role without `BYPASSRLS` that owns no tables. Migrations run as a separate privileged role.
 - Services also filter by `hospitalId` explicitly. Don't rely on RLS alone.
-- Roles: `owner` (Medigrant, no hospital), `hospital_admin`, `manager`, `doctor`. Nurses are not part of the model.
+- Roles: `owner` (Medigrant, no hospital), `hospital_admin`, `manager`, `doctor`, `front_desk`. Nurses are not part of the model.
 - Doctors log in. A doctor may edit only their own schedule and see only their own bookings.
+- Front desk officers see the whole hospital's bookings and Q&A, can change booking status and see the dashboard. They cannot edit schedules, manage staff, or see billing.
 
 ## Architecture
 
