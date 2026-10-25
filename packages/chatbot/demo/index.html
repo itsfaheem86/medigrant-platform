@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Northgate Clinic (sample website)</title>
+    <style>
+      body { margin: 0; font-family: system-ui, sans-serif; color: #1f2937; background: #f8fafc; }
+      header { background: #0f4c5c; color: white; padding: 20px 32px; }
+      main { max-width: 760px; margin: 40px auto; padding: 0 24px; line-height: 1.6; }
+      h1 { margin-top: 0; }
+      .card { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    </style>
+  </head>
+  <body>
+    <header><strong>Northgate Clinic</strong> · sample hospital website</header>
+    <main>
+      <h1>Welcome</h1>
+      <div class="card">
+        <p>This page stands in for a hospital's own website. The booking assistant in the corner is Medigrant's
+        widget, loaded from one script tag with the clinic's public key.</p>
+        <p>Try: "I have stomach pain" or "I need a heart check".</p>
+      </div>
+    </main>
+
+    <!-- Exactly what a hospital pastes into its site. The key is public and identifies the clinic. -->
+    <script
+      src="../dist/medigrant-chat.js"
+      data-hospital-key="pk_demo_northgate"
+      data-api="http://localhost:3001/api"
+    ></script>
+  </body>
+</html>

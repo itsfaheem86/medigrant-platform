@@ -71,6 +71,13 @@ Run from the repo root unless noted. Copy `packages/api/.env.example` to `packag
 
 Health check: `GET /api/health` runs `SELECT 1` as the app role.
 
+End-to-end checks (run after `prisma:seed` and with the API running):
+
+- Start the stand-in model: `node packages/api/test/support/fake-anthropic.cjs` (port 4555). It is a script, not Claude.
+- Start the API with `ANTHROPIC_BASE_URL=http://localhost:4555 ANTHROPIC_API_KEY=anything`.
+- Run: `E2E_API_URL=http://localhost:3001/api pnpm --filter @medigrant/api test -- e2e`
+- Browser pass (manual): patient site on port 4000, admin portal on 5173, sample clinic page `packages/chatbot/demo/index.html` served on port 4100 (`python -m http.server 4100` from `packages/chatbot`, after `pnpm --filter @medigrant/chatbot build`).
+
 Two database URLs exist. `DATABASE_URL` is the superuser, for migrations and seeds only, and it bypasses RLS. `DATABASE_APP_URL` is `medigrant_app`, which the API uses and which RLS applies to.
 
 Container images (build from the repo root, `.dockerignore` excludes `node_modules`):

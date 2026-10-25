@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
+import cors from 'cors';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -13,6 +14,9 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  // The chat widget runs on hospital websites, so any origin may call /api/chat. Those requests carry no
+  // cookies, and the server checks the hospital key and its origin list before doing anything.
+  app.use('/api/chat', cors({ origin: true, credentials: false, methods: ['POST', 'OPTIONS'] }));
   app.enableCors({
     origin: config.get<string>('CORS_ORIGINS', '').split(',').filter(Boolean),
     credentials: true,

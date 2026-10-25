@@ -69,7 +69,7 @@ async function main() {
       timezone: 'America/New_York',
       status: 'active',
       publicKey: 'pk_demo_riverside',
-      allowedOrigins: ['http://localhost:4000'],
+      allowedOrigins: ['http://localhost:4100'],
       subscription: { create: { planId: free.id, status: 'active' } },
     },
   });
@@ -82,7 +82,7 @@ async function main() {
       timezone: 'America/New_York',
       status: 'active',
       publicKey: 'pk_demo_northgate',
-      allowedOrigins: ['http://localhost:4000'],
+      allowedOrigins: ['http://localhost:4100'],
       subscription: { create: { planId: pro.id, status: 'active' } },
     },
   });
