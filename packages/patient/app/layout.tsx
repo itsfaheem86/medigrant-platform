@@ -1,6 +1,11 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { Geist } from 'next/font/google';
 import './globals.css';
+import { SiteFooter } from '@/components/site-footer';
+import { SiteHeader } from '@/components/site-header';
+import { cn } from '@/lib/utils';
+
+const geist = Geist({ subsets: ['latin'], variable: '--font-sans' });
 
 export const metadata: Metadata = {
   title: 'Medigrant | Book a doctor',
@@ -9,20 +14,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-slate-50 font-sans text-slate-900 antialiased">
-        <header className="border-b border-slate-200 bg-white">
-          <nav className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
-            <Link href="/" className="text-lg font-semibold text-[var(--chat-brand)]">
-              Medigrant
-            </Link>
-            <div className="flex gap-5 text-sm text-slate-600">
-              <Link href="/doctors" className="hover:text-slate-900">Doctors</Link>
-              <Link href="/hospitals" className="hover:text-slate-900">Hospitals</Link>
-            </div>
-          </nav>
-        </header>
-        <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
+    <html lang="en" className={cn('font-sans', geist.variable)}>
+      <body className="min-h-screen bg-muted/30 text-foreground antialiased">
+        <SiteHeader />
+        <main className="mx-auto max-w-6xl px-4 py-8 md:py-10">{children}</main>
+        <SiteFooter />
       </body>
     </html>
   );

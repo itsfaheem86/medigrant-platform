@@ -6,7 +6,10 @@ export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001/ap
 export type Role = 'owner' | 'hospital_admin' | 'manager' | 'doctor' | 'front_desk';
 export type Me = { id: string; role: Role; hospitalId: string | null; doctorId: string | null };
 
+export type PhotoPresign = { url: string; fields: Record<string, string>; key: string; maxBytes: number };
+
 export type DoctorDetail = DoctorSettings & {
+  photoUrl: string | null;
   workingHours: WorkingWindow[];
   dateOverrides: { id: string; date: string; unavailable: boolean; startMinute: number | null; endMinute: number | null }[];
   specialties: { specialty: { id: string; name: string } }[];
@@ -128,6 +131,25 @@ export const api = createApi({
       query: (body) => ({ url: '/admin/qa', method: 'POST', body }),
       invalidatesTags: ['Qa'],
     }),
+    updateQa: build.mutation<QaRow, { id: string; question: string; answer: string }>({
+      query: ({ id, ...body }) => ({ url: `/admin/qa/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['Qa'],
+    }),
+    presignPhoto: build.mutation<PhotoPresign, { doctorId: string; contentType: string }>({
+      query: ({ doctorId, contentType }) => ({
+        url: `/admin/doctors/${doctorId}/photo/presign`,
+        method: 'POST',
+        body: { contentType },
+      }),
+    }),
+    confirmPhoto: build.mutation<{ photoUrl: string | null }, { doctorId: string; key: string }>({
+      query: ({ doctorId, key }) => ({ url: `/admin/doctors/${doctorId}/photo/confirm`, method: 'POST', body: { key } }),
+      invalidatesTags: ['Staff'],
+    }),
+    removePhoto: build.mutation<{ photoUrl: null }, string>({
+      query: (doctorId) => ({ url: `/admin/doctors/${doctorId}/photo`, method: 'DELETE' }),
+      invalidatesTags: ['Staff'],
+    }),
     deleteQa: build.mutation<{ deleted: boolean }, string>({
       query: (id) => ({ url: `/admin/qa/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Qa'],
@@ -176,7 +198,11 @@ export const {
   useUpdateBookingMutation,
   useQaQuery,
   useCreateQaMutation,
+  useUpdateQaMutation,
   useDeleteQaMutation,
+  usePresignPhotoMutation,
+  useConfirmPhotoMutation,
+  useRemovePhotoMutation,
   useProfileQuery,
   useUpdateProfileMutation,
   useCurrentPlanQuery,

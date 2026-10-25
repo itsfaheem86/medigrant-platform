@@ -3,6 +3,7 @@ import * as bcrypt from 'bcryptjs';
 import { assertCanAddDoctor } from '../billing/plan-limits';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { StorageService } from '../storage/storage.service';
 import { AuthUser } from '../tenant/tenant';
 import {
   CreateStaffDto,
@@ -16,7 +17,10 @@ type Tx = Prisma.TransactionClient;
 
 @Injectable()
 export class StaffService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
 
   private hospitalCtx(user: AuthUser) {
     return { role: 'staff' as const, hospitalId: user.hospitalId! };
@@ -80,11 +84,12 @@ export class StaffService {
   getDoctor(user: AuthUser, doctorId: string) {
     return this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
       await this.loadEditableDoctor(tx, user, doctorId);
-      return tx.doctor.findUniqueOrThrow({
+      const { photoKey, ...doctor } = await tx.doctor.findUniqueOrThrow({
         where: { id: doctorId },
         select: {
           id: true,
           displayName: true,
+          photoKey: true,
           slotIntervalMinutes: true,
           durationMinutes: true,
           bufferMinutes: true,
@@ -100,7 +105,41 @@ export class StaffService {
           specialties: { select: { specialty: { select: { id: true, name: true } } } },
         },
       });
+      return { ...doctor, photoUrl: this.storage.publicUrl(photoKey) };
     });
+  }
+
+  // Step 1 of a photo upload: a presigned POST for the browser to send the file to S3.
+  presignPhoto(user: AuthUser, doctorId: string, contentType: string) {
+    return this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
+      await this.loadEditableDoctor(tx, user, doctorId);
+      return this.storage.presignPhotoUpload(doctorId, contentType);
+    });
+  }
+
+  // Step 2: after the browser's upload succeeds, check the object and make it the doctor's photo.
+  async confirmPhoto(user: AuthUser, doctorId: string, key: string) {
+    const previousKey = await this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
+      const doctor = await this.loadEditableDoctor(tx, user, doctorId);
+      return doctor.photoKey;
+    });
+    await this.storage.verifyPhotoObject(doctorId, key);
+
+    await this.prisma.withTenant(this.hospitalCtx(user), (tx) =>
+      tx.doctor.update({ where: { id: doctorId }, data: { photoKey: key } }),
+    );
+    if (previousKey && previousKey !== key) await this.storage.deletePhoto(previousKey);
+    return { photoUrl: this.storage.publicUrl(key) };
+  }
+
+  async removePhoto(user: AuthUser, doctorId: string) {
+    const previousKey = await this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
+      const doctor = await this.loadEditableDoctor(tx, user, doctorId);
+      await tx.doctor.update({ where: { id: doctorId }, data: { photoKey: null } });
+      return doctor.photoKey;
+    });
+    await this.storage.deletePhoto(previousKey);
+    return { photoUrl: null };
   }
 
   updateDoctor(user: AuthUser, doctorId: string, dto: UpdateDoctorDto) {

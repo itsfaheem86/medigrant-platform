@@ -9,6 +9,7 @@ import { ChatModule } from './chat/chat.module';
 import { validateEnv } from './config/env.validation';
 import { HealthModule } from './health/health.module';
 import { PlatformModule } from './platform/platform.module';
+import { StorageModule } from './storage/storage.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SlotsModule } from './slots/slots.module';
 
@@ -23,6 +24,7 @@ import { SlotsModule } from './slots/slots.module';
     BillingModule,
     AdminModule,
     PlatformModule,
+    StorageModule,
     ChatModule,
     CatalogModule,
   ],

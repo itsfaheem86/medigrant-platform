@@ -1,19 +1,36 @@
+import { Building2, MapPin } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
 import { getJson, Hospital } from '@/lib/api';
 
 export default async function HospitalsPage() {
   const hospitals = await getJson<Hospital[]>('/patient/hospitals');
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Hospitals</h1>
-      <ul className="grid gap-4 sm:grid-cols-2">
+    <div className="space-y-8">
+      <div className="space-y-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Hospitals</h1>
+        <p className="text-muted-foreground">Partner hospitals where you can book online.</p>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
         {hospitals.map((h) => (
-          <li key={h.id} className="rounded-xl bg-white p-5 ring-1 ring-slate-200">
-            <p className="font-medium">{h.name}</p>
-            {h.address && <p className="text-sm text-slate-600">{h.address}</p>}
-          </li>
+          <Card key={h.id}>
+            <CardContent className="flex items-start gap-4 p-6">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Building2 className="size-5" />
+              </span>
+              <div className="space-y-1">
+                <p className="font-semibold">{h.name}</p>
+                {h.address && (
+                  <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                    <MapPin className="size-3.5" /> {h.address}
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">Clinic time: {h.timezone}</p>
+              </div>
+            </CardContent>
+          </Card>
         ))}
-      </ul>
+      </div>
     </div>
   );
 }

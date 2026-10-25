@@ -102,6 +102,17 @@ export class SpecialtiesDto {
   specialtyIds!: string[];
 }
 
+export class PhotoPresignDto {
+  @IsIn(['image/jpeg', 'image/png', 'image/webp'])
+  contentType!: 'image/jpeg' | 'image/png' | 'image/webp';
+}
+
+export class PhotoConfirmDto {
+  @IsString()
+  @Length(10, 300)
+  key!: string;
+}
+
 export class DateOverrideDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'date must be YYYY-MM-DD' })
   date!: string;

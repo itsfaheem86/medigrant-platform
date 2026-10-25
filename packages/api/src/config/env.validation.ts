@@ -25,6 +25,14 @@ class EnvironmentVariables {
   // Where Stripe sends the browser after checkout.
   @IsOptional() @IsString() APP_PUBLIC_URL?: string;
 
+  // Photo storage (S3). Optional at startup; photo endpoints return 503 until these are set.
+  @IsOptional() @IsString() S3_BUCKET?: string;
+  @IsOptional() @IsString() S3_REGION?: string;
+  @IsOptional() @IsString() S3_ENDPOINT?: string;
+  @IsOptional() @IsString() S3_ACCESS_KEY_ID?: string;
+  @IsOptional() @IsString() S3_SECRET_ACCESS_KEY?: string;
+  @IsOptional() @IsString() S3_PUBLIC_BASE_URL?: string;
+
   // The chat assistant is optional at startup. Chat endpoints return 503 without a key.
   @IsOptional() @IsString() ANTHROPIC_API_KEY?: string;
   @IsOptional() @IsString() ANTHROPIC_MODEL?: string;

@@ -2,6 +2,7 @@ import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common
 import { ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, Length } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
+import { StorageService } from '../storage/storage.service';
 
 class DoctorListQueryDto {
   @IsOptional()
@@ -19,12 +20,26 @@ class DoctorListQueryDto {
 @ApiTags('patient')
 @Controller('patient')
 export class CatalogController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
 
   @Get('specialties')
   specialties() {
     return this.prisma.withTenant({ role: 'public' }, (tx) =>
       tx.specialty.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, slug: true } }),
+    );
+  }
+
+  // Platform-wide answers plus the public answers of active hospitals. RLS applies the same rule.
+  @Get('qa')
+  qa() {
+    return this.prisma.withTenant({ role: 'public' }, (tx) =>
+      tx.qaEntry.findMany({
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, question: true, answer: true },
+      }),
     );
   }
 
@@ -39,8 +54,8 @@ export class CatalogController {
   }
 
   @Get('doctors')
-  doctors(@Query() query: DoctorListQueryDto) {
-    return this.prisma.withTenant({ role: 'public' }, (tx) =>
+  async doctors(@Query() query: DoctorListQueryDto) {
+    const rows = await this.prisma.withTenant({ role: 'public' }, (tx) =>
       tx.doctor.findMany({
         take: 50,
         orderBy: { displayName: 'asc' },
@@ -53,12 +68,14 @@ export class CatalogController {
         select: {
           id: true,
           displayName: true,
+          photoKey: true,
           durationMinutes: true,
           hospital: { select: { name: true, slug: true, address: true } },
           specialties: { select: { specialty: { select: { name: true, slug: true } } } },
         },
       }),
     );
+    return rows.map(({ photoKey, ...doctor }) => ({ ...doctor, photoUrl: this.storage.publicUrl(photoKey) }));
   }
 
   @Get('doctors/:id')
@@ -69,6 +86,7 @@ export class CatalogController {
         select: {
           id: true,
           displayName: true,
+          photoKey: true,
           durationMinutes: true,
           slotIntervalMinutes: true,
           hospital: { select: { name: true, slug: true, address: true, timezone: true } },
@@ -77,6 +95,7 @@ export class CatalogController {
       }),
     );
     if (!doctor) throw new NotFoundException('Doctor not found');
-    return doctor;
+    const { photoKey, ...rest } = doctor;
+    return { ...rest, photoUrl: this.storage.publicUrl(photoKey) };
   }
 }

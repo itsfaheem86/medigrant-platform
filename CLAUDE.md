@@ -49,6 +49,13 @@ Rules that span files:
 - The bot never gives medical advice. Emergencies get a "call emergency services" message. An unclear intent gets a clarifying question.
 - Embed mode needs a valid key, an active hospital on a plan with `chatbotEmbed`, and an `Origin` header on the hospital's allowed list. Checked by `hospital_embed_scope` in SQL.
 
+### Doctor photos
+
+- Photos go to S3 with a presigned POST. The browser uploads directly, and the API never receives the file. Flow: `POST /admin/doctors/:id/photo/presign` returns the policy, the browser posts to S3, then `POST /admin/doctors/:id/photo/confirm` checks the object and stores its key in `Doctor.photoKey`.
+- The policy caps size at 2 MB and fixes the content type. Keys are generated server-side under `doctors/<doctorId>/`.
+- Public URLs are built from `S3_PUBLIC_BASE_URL`. In production that is a CloudFront domain in front of a private bucket.
+- Env: `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_BASE_URL`, and `S3_ENDPOINT` for S3-compatible local storage. Photo endpoints return 503 until these are set.
+
 ### Billing
 
 - Stripe Checkout for Pro. Free signups are active at once. Pro signups stay `pending` until the webhook confirms payment.

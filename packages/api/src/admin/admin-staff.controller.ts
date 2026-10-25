@@ -5,7 +5,15 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { AuthUser } from '../tenant/tenant';
-import { CreateStaffDto, DateOverrideDto, SpecialtiesDto, UpdateDoctorDto, WorkingHoursDto } from './dto/staff.dto';
+import {
+  CreateStaffDto,
+  DateOverrideDto,
+  PhotoConfirmDto,
+  PhotoPresignDto,
+  SpecialtiesDto,
+  UpdateDoctorDto,
+  WorkingHoursDto,
+} from './dto/staff.dto';
 import { StaffService } from './staff.service';
 
 // Staff, doctors, and their schedules. Doctors may change only their own schedule (checked in the service).
@@ -55,6 +63,24 @@ export class AdminStaffController {
   @Roles('hospital_admin', 'doctor')
   addOverride(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: DateOverrideDto) {
     return this.staff.addDateOverride(user, id, dto);
+  }
+
+  @Post('doctors/:id/photo/presign')
+  @Roles('hospital_admin', 'doctor')
+  presignPhoto(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: PhotoPresignDto) {
+    return this.staff.presignPhoto(user, id, dto.contentType);
+  }
+
+  @Post('doctors/:id/photo/confirm')
+  @Roles('hospital_admin', 'doctor')
+  confirmPhoto(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: PhotoConfirmDto) {
+    return this.staff.confirmPhoto(user, id, dto.key);
+  }
+
+  @Delete('doctors/:id/photo')
+  @Roles('hospital_admin', 'doctor')
+  removePhoto(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.staff.removePhoto(user, id);
   }
 
   @Delete('date-overrides/:id')
