@@ -7,6 +7,24 @@ import { computeOpenSlots, formatInZone, isValidTimeZone, zonedToUtc } from './s
 export class SlotsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  // Days in the next `days` days (clinic time, starting today) that have at least one open slot.
+  // The patient calendar uses this, so only bookable days can be picked.
+  async getAvailableDates(doctorId: string, days: number) {
+    const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
+      tx.doctor.findUnique({ where: { id: doctorId }, select: { hospital: { select: { timezone: true } } } }),
+    );
+    if (!doctor) throw new NotFoundException('Doctor not found');
+
+    const tz = doctor.hospital.timezone;
+    const from = formatInZone(new Date(), tz).slice(0, 10);
+    const to = new Date(Date.parse(`${from}T00:00:00Z`) + (days - 1) * DAY_MS).toISOString().slice(0, 10);
+    const { slots } = await this.getOpenSlots(doctorId, from, to);
+
+    // Group by clinic-local day, the same day the slot list uses.
+    const dates = [...new Set(slots.map((s) => formatInZone(new Date(s.startUtc), tz).slice(0, 10)))].sort();
+    return { timezone: tz, dates };
+  }
+
   // Slots are computed in the hospital's timezone. The viewer's timezone only changes
   // how the times are displayed, so every client sees the same availability.
   async getOpenSlots(doctorId: string, from: string, to: string, viewerTimezone?: string) {

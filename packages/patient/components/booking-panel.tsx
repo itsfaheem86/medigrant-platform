@@ -31,12 +31,6 @@ function localDateString(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-// Midnight today in the viewer's timezone, so the calendar can disable earlier days.
-function startOfToday() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-}
-
 // Choose a time and book. Times are listed in the viewer's timezone, and the clinic's timezone is shown too.
 export function BookingPanel({
   doctorId,
@@ -50,6 +44,8 @@ export function BookingPanel({
   const viewerTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [date, setDate] = useState(() => localDateString(new Date()));
   const [dayOpen, setDayOpen] = useState(false);
+  // Clinic days with at least one open slot. null while loading, so every day stays disabled.
+  const [availableDates, setAvailableDates] = useState<Set<string> | null>(null);
   // date is a YYYY-MM-DD string; build a local Date from its parts so it never shifts by timezone.
   const [y, m, d] = date.split('-').map(Number);
   const selectedDay = new Date(y, m - 1, d);
@@ -63,6 +59,25 @@ export function BookingPanel({
     resolver: zodResolver(schema),
     defaultValues: { patientName: '', patientEmail: '', patientPhone: '', reason: '' },
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_URL}/patient/doctors/${doctorId}/availability`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((body: { dates: string[] }) => {
+        if (cancelled) return;
+        const set = new Set(body.dates);
+        setAvailableDates(set);
+        // Open on the first bookable day if the default day has no times.
+        setDate((current) => (set.has(current) || set.size === 0 ? current : [...set][0]));
+      })
+      .catch(() => {
+        if (!cancelled) setAvailableDates(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [doctorId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -149,7 +164,7 @@ export function BookingPanel({
                   mode="single"
                   selected={selectedDay}
                   defaultMonth={selectedDay}
-                  disabled={{ before: startOfToday() }}
+                  disabled={(day) => !availableDates?.has(localDateString(day))}
                   onSelect={(day) => {
                     if (!day) return;
                     draft.clear();

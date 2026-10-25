@@ -23,6 +23,12 @@ class SlotQueryDto {
 export class SlotsController {
   constructor(private readonly slots: SlotsService) {}
 
+  @Get(':id/availability')
+  getAvailability(@Param('id') id: string, @Query('days') days?: string) {
+    const count = Math.min(31, Math.max(1, Number(days ?? 31) || 31));
+    return this.slots.getAvailableDates(id, count);
+  }
+
   @Get(':id/slots')
   getSlots(@Param('id') id: string, @Query() query: SlotQueryDto) {
     return this.slots.getOpenSlots(id, query.from, query.to, query.timezone);

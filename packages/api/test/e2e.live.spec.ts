@@ -77,6 +77,17 @@ describeLive('Medigrant end to end (live API)', () => {
       expect(res.body.slots[0].localStart).toMatch(/\+05:30$/);
     });
 
+    it('lists only bookable days, which for a Monday to Friday doctor are weekdays', async () => {
+      const res = await call('GET', `/patient/doctors/${doctorId}/availability?days=31`);
+      expect(res.status).toBe(200);
+      expect(res.body.dates.length).toBeGreaterThan(0);
+      for (const day of res.body.dates) {
+        const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
+        expect(weekday).toBeGreaterThanOrEqual(1);
+        expect(weekday).toBeLessThanOrEqual(5);
+      }
+    });
+
     it('books a slot manually, refuses the same slot again, and refuses a time off the grid', async () => {
       const slots = await call('GET', `/patient/doctors/${doctorId}/slots?from=${DAY}&to=${DAY}`);
       const first = slots.body.slots[0].startUtc;
