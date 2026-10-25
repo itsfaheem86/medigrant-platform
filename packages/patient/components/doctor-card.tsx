@@ -9,7 +9,7 @@ import { toneFor } from '@/lib/tones';
 export function DoctorCard({ doctor }: { doctor: DoctorCardData }) {
   const tone = toneFor(doctor.id);
   return (
-    <Link href={`/doctors/${doctor.id}`} className="group block">
+    <Link href={`/doctors/${doctor.slug}`} className="group block">
       <Card className="h-full overflow-hidden transition-all group-hover:-translate-y-0.5 group-hover:shadow-lg">
         <div className={`h-1.5 bg-gradient-to-r ${tone.bg}`} />
         <CardContent className="flex gap-4 p-5">

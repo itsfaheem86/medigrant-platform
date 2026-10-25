@@ -45,12 +45,15 @@ async function login(email: string): Promise<string> {
 
 describeLive('Medigrant end to end (live API)', () => {
   let doctorId: string;
+  let doctorSlug: string;
   let riversideDoctorId: string;
   let chatProposal: any;
 
   beforeAll(async () => {
     const list = await call('GET', '/patient/doctors?specialty=gastroenterology');
-    doctorId = list.body.find((d: any) => d.displayName === 'Dr. Sara Ahmed').id;
+    const sara = list.body.find((d: any) => d.displayName === 'Dr. Sara Ahmed');
+    doctorId = sara.id;
+    doctorSlug = sara.slug;
     riversideDoctorId = doctorId;
   });
 
@@ -69,7 +72,7 @@ describeLive('Medigrant end to end (live API)', () => {
     });
 
     it('returns slots in the hospital timezone and converts them for the viewer', async () => {
-      const res = await call('GET', `/patient/doctors/${doctorId}/slots?from=${DAY}&to=${DAY}&timezone=Asia/Colombo`);
+      const res = await call('GET', `/patient/doctors/${doctorSlug}/slots?from=${DAY}&to=${DAY}&timezone=Asia/Colombo`);
       expect(res.status).toBe(200);
       expect(res.body.hospitalTimezone).toBe('America/New_York');
       expect(res.body.displayTimezone).toBe('Asia/Colombo');
@@ -78,7 +81,7 @@ describeLive('Medigrant end to end (live API)', () => {
     });
 
     it('lists only bookable days, which for a Monday to Friday doctor are weekdays', async () => {
-      const res = await call('GET', `/patient/doctors/${doctorId}/availability?days=31`);
+      const res = await call('GET', `/patient/doctors/${doctorSlug}/availability?days=31`);
       expect(res.status).toBe(200);
       expect(res.body.dates.length).toBeGreaterThan(0);
       for (const day of res.body.dates) {
@@ -89,7 +92,7 @@ describeLive('Medigrant end to end (live API)', () => {
     });
 
     it('books a slot manually, refuses the same slot again, and refuses a time off the grid', async () => {
-      const slots = await call('GET', `/patient/doctors/${doctorId}/slots?from=${DAY}&to=${DAY}`);
+      const slots = await call('GET', `/patient/doctors/${doctorSlug}/slots?from=${DAY}&to=${DAY}`);
       const first = slots.body.slots[0].startUtc;
 
       const booked = await call('POST', '/patient/bookings', {
@@ -229,6 +232,53 @@ describeLive('Medigrant end to end (live API)', () => {
       expect((await call('GET', `/admin/bookings?from=${DAY}&to=${DAY}`, { cookie: desk })).status).toBe(200);
       expect((await call('GET', '/admin/staff', { cookie: desk })).status).toBe(403);
       expect((await call('GET', '/admin/billing', { cookie: desk })).status).toBe(403);
+    });
+  });
+
+  describe('doctor profile links and confirmation', () => {
+    it('serves a doctor by slug, not by internal id', async () => {
+      expect((await call('GET', `/patient/doctors/${doctorSlug}`)).body.slug).toBe(doctorSlug);
+      expect((await call('GET', `/patient/doctors/${doctorId}`)).status).toBe(404);
+    });
+
+    it('checks slug availability and refuses a slug another doctor uses', async () => {
+      const admin = await login('admin@riverside.test');
+      const own = await call('GET', `/admin/doctors/slug-available?slug=${doctorSlug}&doctorId=${doctorId}`, { cookie: admin });
+      expect(own.body.available).toBe(true);
+      const withoutOwnId = await call('GET', `/admin/doctors/slug-available?slug=${doctorSlug}`, { cookie: admin });
+      expect(withoutOwnId.body.available).toBe(false);
+
+      // Daniel Lee is also at Riverside, so the update is refused with a clear message.
+      const lee = (await call('GET', '/patient/doctors?specialty=general-practice')).body[0];
+      const taken = await call('PATCH', `/admin/doctors/${doctorId}`, { cookie: admin, body: { slug: lee.slug } });
+      expect(taken.status).toBe(409);
+
+      const fresh = `sara-e2e-${runWeek}`;
+      const changed = await call('PATCH', `/admin/doctors/${doctorId}`, { cookie: admin, body: { slug: fresh } });
+      expect(changed.status).toBe(200);
+      expect(changed.body.slug).toBe(fresh);
+      // Put the original back so later runs and the other checks use the seeded link.
+      await call('PATCH', `/admin/doctors/${doctorId}`, { cookie: admin, body: { slug: doctorSlug } });
+    });
+
+    it('rejects a slug with capitals or spaces', async () => {
+      const admin = await login('admin@riverside.test');
+      const res = await call('PATCH', `/admin/doctors/${doctorId}`, { cookie: admin, body: { slug: 'Dr Sara' } });
+      expect(res.status).toBe(400);
+    });
+
+    it('shows the booking confirmation without any patient details', async () => {
+      const admin = await login('admin@riverside.test');
+      const bookings = await call('GET', `/admin/bookings?from=${DAY}&to=${DAY}`, { cookie: admin });
+      const any = bookings.body[0];
+      expect(any).toBeTruthy();
+      const res = await call('GET', `/patient/bookings/${any.id}/confirmation`);
+      expect(res.status).toBe(200);
+      expect(res.body.doctorName).toBeTruthy();
+      expect(res.body.hospitalName).toBeTruthy();
+      expect(res.body).not.toHaveProperty('patientName');
+      expect(res.body).not.toHaveProperty('patientEmail');
+      expect(res.body).not.toHaveProperty('patientPhone');
     });
   });
 

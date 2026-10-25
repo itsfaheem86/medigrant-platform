@@ -5,6 +5,7 @@ export type Specialty = { id: string; name: string; slug: string };
 
 export type DoctorCard = {
   id: string;
+  slug: string;
   displayName: string;
   photoUrl: string | null;
   durationMinutes: number;

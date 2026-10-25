@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -8,6 +8,7 @@ import { AuthUser } from '../tenant/tenant';
 import {
   CreateStaffDto,
   DateOverrideDto,
+  SlugCheckDto,
   PhotoConfirmDto,
   PhotoPresignDto,
   SpecialtiesDto,
@@ -33,6 +34,13 @@ export class AdminStaffController {
   @Roles('hospital_admin')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateStaffDto) {
     return this.staff.createStaff(user, dto);
+  }
+
+  // Declared before doctors/:id so "slug-available" is not read as a doctor id.
+  @Get('doctors/slug-available')
+  @Roles('hospital_admin', 'doctor')
+  slugAvailable(@CurrentUser() user: AuthUser, @Query() query: SlugCheckDto) {
+    return this.staff.slugAvailable(user, query.slug, query.doctorId);
   }
 
   @Get('doctors/:id')

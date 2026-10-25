@@ -1,8 +1,8 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, CalendarCheck, CheckCircle2, ChevronDown, Clock, Mail } from 'lucide-react';
-import Link from 'next/link';
+import { AlertCircle, CalendarCheck, ChevronDown, Clock } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -28,8 +28,6 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
-type Confirmed = { when: string; email: string };
-
 function localDateString(date: Date) {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -41,26 +39,26 @@ function Required() {
 }
 
 // Choose a day, choose a time, and book. Only days with open slots can be picked.
-// On success the panel switches to a confirmation screen. Errors stay on the form.
+// On success the patient is sent to the full confirmation page. Errors stay on the form.
 export function BookingPanel({
   doctorId,
-  doctorName,
+  doctorSlug,
   durationMinutes,
   hospitalTimezone,
   availableDates,
 }: {
   doctorId: string;
-  doctorName: string;
+  doctorSlug: string;
   durationMinutes: number;
   hospitalTimezone: string;
   availableDates: string[];
 }) {
+  const router = useRouter();
   const viewerTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const available = useMemo(() => new Set(availableDates), [availableDates]);
   const [date, setDate] = useState(() => availableDates[0] ?? localDateString(new Date()));
   const [dayOpen, setDayOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmed, setConfirmed] = useState<Confirmed | null>(null);
   const draft = useBookingDraft();
 
   // date is a YYYY-MM-DD string; build a local Date from its parts so it never shifts by timezone.
@@ -68,12 +66,12 @@ export function BookingPanel({
   const selectedDay = new Date(y, m - 1, d);
 
   const slots = useDaySlots({
-    doctorId,
+    doctorSlug,
     day: date,
     timezone: viewerTimezone,
     enabled: available.has(date),
   });
-  const booking = useCreateBooking(doctorId);
+  const booking = useCreateBooking(doctorSlug);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -85,7 +83,6 @@ export function BookingPanel({
       setError('Pick a time from the list above before booking.');
       return;
     }
-    const when = draft.localLabel ?? '';
     setError(null);
     booking.mutate(
       {
@@ -97,10 +94,11 @@ export function BookingPanel({
         reason: values.reason || undefined,
       },
       {
-        onSuccess: () => {
+        onSuccess: (created) => {
           draft.clear();
           form.reset();
-          setConfirmed({ when, email: values.patientEmail });
+          // The confirmation page reads the booking by its id. No patient details go in the URL.
+          router.push(`/booking/confirmed?ref=${encodeURIComponent(created.id)}`);
         },
         onError: (err) => {
           // Stay on the form and show the message here. A taken slot also clears the selection.
@@ -109,10 +107,6 @@ export function BookingPanel({
         },
       },
     );
-  }
-
-  if (confirmed) {
-    return <BookingConfirmation doctorName={doctorName} when={confirmed.when} email={confirmed.email} onBookAgain={() => setConfirmed(null)} />;
   }
 
   const daySlots = slots.data;
@@ -253,57 +247,6 @@ export function BookingPanel({
             {booking.isPending ? 'Booking...' : 'Book appointment'}
           </Button>
         </form>
-      </CardContent>
-    </Card>
-  );
-}
-
-// Separate screen after a successful booking. The booking form is replaced, not shown alongside it.
-function BookingConfirmation({
-  doctorName,
-  when,
-  email,
-  onBookAgain,
-}: {
-  doctorName: string;
-  when: string;
-  email: string;
-  onBookAgain: () => void;
-}) {
-  return (
-    <Card className="overflow-hidden">
-      <div className="bg-gradient-to-br from-emerald-500 to-teal-600 p-8 text-center text-white">
-        <span className="mx-auto flex size-16 items-center justify-center rounded-full bg-white/20">
-          <CheckCircle2 className="size-9" />
-        </span>
-        <h2 className="mt-4 text-2xl font-semibold">Your appointment is booked</h2>
-        <p className="mt-1 text-white/90">We look forward to seeing you.</p>
-      </div>
-      <CardContent className="space-y-5 p-6">
-        <dl className="grid gap-4 text-sm">
-          <div>
-            <dt className="text-muted-foreground">Doctor</dt>
-            <dd className="font-medium">{doctorName}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">When</dt>
-            <dd className="font-medium">{when}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Confirmation sent to</dt>
-            <dd className="flex items-center gap-2 font-medium">
-              <Mail className="size-4 text-muted-foreground" /> {email}
-            </dd>
-          </div>
-        </dl>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button variant="outline" className="flex-1" onClick={onBookAgain}>
-            Book another time
-          </Button>
-          <Button asChild className="flex-1">
-            <Link href="/doctors">Find more doctors</Link>
-          </Button>
-        </div>
       </CardContent>
     </Card>
   );

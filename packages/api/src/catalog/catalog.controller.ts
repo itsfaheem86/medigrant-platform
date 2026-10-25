@@ -67,6 +67,7 @@ export class CatalogController {
         },
         select: {
           id: true,
+          slug: true,
           displayName: true,
           photoKey: true,
           durationMinutes: true,
@@ -78,13 +79,15 @@ export class CatalogController {
     return rows.map(({ photoKey, ...doctor }) => ({ ...doctor, photoUrl: this.storage.publicUrl(photoKey) }));
   }
 
-  @Get('doctors/:id')
-  async doctor(@Param('id') id: string) {
+  // Public profile by slug. The internal id is returned too, for booking calls.
+  @Get('doctors/:slug')
+  async doctor(@Param('slug') slug: string) {
     const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
       tx.doctor.findUnique({
-        where: { id },
+        where: { slug },
         select: {
           id: true,
+          slug: true,
           displayName: true,
           photoKey: true,
           durationMinutes: true,

@@ -7,6 +7,15 @@ import { computeOpenSlots, formatInZone, isValidTimeZone, zonedToUtc } from './s
 export class SlotsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  // Public lookup of a doctor's internal id by slug. Hospitals that are not active are not visible.
+  async doctorIdFromSlug(slug: string): Promise<string> {
+    const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
+      tx.doctor.findUnique({ where: { slug }, select: { id: true } }),
+    );
+    if (!doctor) throw new NotFoundException('Doctor not found');
+    return doctor.id;
+  }
+
   // Days in the next `days` days (clinic time, starting today) that have at least one open slot.
   // The patient calendar uses this, so only bookable days can be picked.
   async getAvailableDates(doctorId: string, days: number) {

@@ -7,6 +7,7 @@ import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcryptjs';
 import { PrismaClient } from '../src/generated/prisma/client';
+import { newDoctorSlug } from '../src/doctors/slug';
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
@@ -203,6 +204,7 @@ async function addStaff(input: AddStaffInput) {
       hospitalId: input.hospitalId,
       staffId: staff.id,
       displayName: input.displayName,
+      slug: newDoctorSlug(input.displayName),
     },
   });
 

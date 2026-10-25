@@ -18,19 +18,22 @@ class SlotQueryDto {
   timezone?: string;
 }
 
+// Public routes are keyed by the doctor's slug. The slug is resolved to the internal id here.
 @ApiTags('patient')
 @Controller('patient/doctors')
 export class SlotsController {
   constructor(private readonly slots: SlotsService) {}
 
-  @Get(':id/availability')
-  getAvailability(@Param('id') id: string, @Query('days') days?: string) {
+  @Get(':slug/availability')
+  async getAvailability(@Param('slug') slug: string, @Query('days') days?: string) {
     const count = Math.min(31, Math.max(1, Number(days ?? 31) || 31));
-    return this.slots.getAvailableDates(id, count);
+    const doctorId = await this.slots.doctorIdFromSlug(slug);
+    return this.slots.getAvailableDates(doctorId, count);
   }
 
-  @Get(':id/slots')
-  getSlots(@Param('id') id: string, @Query() query: SlotQueryDto) {
-    return this.slots.getOpenSlots(id, query.from, query.to, query.timezone);
+  @Get(':slug/slots')
+  async getSlots(@Param('slug') slug: string, @Query() query: SlotQueryDto) {
+    const doctorId = await this.slots.doctorIdFromSlug(slug);
+    return this.slots.getOpenSlots(doctorId, query.from, query.to, query.timezone);
   }
 }

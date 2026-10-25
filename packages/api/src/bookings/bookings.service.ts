@@ -12,6 +12,25 @@ export class BookingsService {
     private readonly slots: SlotsService,
   ) {}
 
+  // What the confirmation page may show: time, doctor and hospital. No patient details.
+  async confirmation(bookingId: string) {
+    const [row] = await this.prisma.$queryRaw<
+      {
+        id: string;
+        status: string;
+        startUtc: Date;
+        endUtc: Date;
+        doctorName: string;
+        doctorSlug: string;
+        hospitalName: string;
+        hospitalAddress: string | null;
+        hospitalTimezone: string;
+      }[]
+    >`SELECT * FROM booking_confirmation(${bookingId})`;
+    if (!row) throw new NotFoundException('Booking not found');
+    return row;
+  }
+
   // source records how the booking was made: the patient form ('manual') or the chatbot ('chat').
   async createBooking(dto: CreateBookingDto, source: 'manual' | 'chat' = 'manual') {
     const requested = new Date(dto.startUtc);

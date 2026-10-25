@@ -3,19 +3,19 @@ import { fetchDaySlots } from '@/features/booking/api';
 
 // Cached slot list for one doctor on one clinic day. Disabled for days with no bookable times.
 export function useDaySlots({
-  doctorId,
+  doctorSlug,
   day,
   timezone,
   enabled,
 }: {
-  doctorId: string;
+  doctorSlug: string;
   day: string;
   timezone: string;
   enabled: boolean;
 }) {
   return useQuery({
-    queryKey: ['slots', doctorId, day, timezone],
-    queryFn: () => fetchDaySlots(doctorId, day, timezone),
+    queryKey: ['slots', doctorSlug, day, timezone],
+    queryFn: () => fetchDaySlots(doctorSlug, day, timezone),
     enabled,
   });
 }

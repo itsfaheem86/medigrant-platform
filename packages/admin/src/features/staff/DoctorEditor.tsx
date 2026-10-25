@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { SLUG_RE, useSlugCheck, type SlugStatus } from '@/features/staff/hooks/use-slug-check';
 import { getErrorMessage } from '@/lib/errors';
 import { ChangeEvent } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -31,6 +32,12 @@ const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 // appointment, and the minimum notice a patient needs.
 const schema = z.object({
   displayName: z.string().trim().min(2, 'Enter a public name').max(120),
+  slug: z
+    .string()
+    .trim()
+    .min(3, 'At least 3 characters')
+    .max(60)
+    .regex(SLUG_RE, 'Use lowercase letters, numbers and single hyphens'),
   durationMinutes: z.number().int().min(5).max(480),
   slotIntervalMinutes: z.number().int().min(5).max(240),
   bufferMinutes: z.number().int().min(0).max(120),
@@ -74,6 +81,8 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
   const [hasExtraWindows, setHasExtraWindows] = useState(false);
 
   const form = useForm<SettingsValues>({ resolver: zodResolver(schema) });
+  const slugValue = form.watch('slug') ?? '';
+  const slugStatus = useSlugCheck(doctorId, slugValue, data?.slug ?? '');
 
   useEffect(() => {
     if (!data) return;
@@ -85,6 +94,7 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
   function applyDoctor(d: DoctorDetail) {
     form.reset({
       displayName: d.displayName,
+      slug: d.slug,
       durationMinutes: d.durationMinutes,
       slotIntervalMinutes: d.slotIntervalMinutes,
       bufferMinutes: d.bufferMinutes,
@@ -100,6 +110,10 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
   }
 
   async function save(values: SettingsValues) {
+    if (slugStatus === 'taken') {
+      toast.error('That profile link is already in use. Choose another.');
+      return;
+    }
     const windows = rows.flatMap((row, index) =>
       row.enabled
         ? [{ weekday: WEEKDAY_OF_ROW[index], startMinute: toMinutes(row.start), endMinute: toMinutes(row.end) }]
@@ -145,6 +159,22 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
             <Input id="displayName" {...form.register('displayName')} />
             {form.formState.errors.displayName && (
               <p className="text-xs text-destructive">{form.formState.errors.displayName.message}</p>
+            )}
+          </div>
+          <div className="space-y-2 sm:col-span-2">
+            <Label htmlFor="slug">Profile link</Label>
+            <div className="flex items-center overflow-hidden rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring">
+              <span className="shrink-0 border-r bg-muted px-3 py-2 text-sm text-muted-foreground">/doctors/</span>
+              <input
+                id="slug"
+                className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none"
+                autoComplete="off"
+                {...form.register('slug')}
+              />
+            </div>
+            <SlugHint status={slugStatus} />
+            {form.formState.errors.slug && (
+              <p className="text-xs text-destructive">{form.formState.errors.slug.message}</p>
             )}
           </div>
           <NumberField id="durationMinutes" label="Appointment length (min)" form={form} />
@@ -283,6 +313,20 @@ function PhotoUploader({ doctorId, name, photoUrl }: { doctorId: string; name: s
       </CardContent>
     </Card>
   );
+}
+
+// What the patient link check says, shown under the field.
+function SlugHint({ status }: { status: SlugStatus }) {
+  const text: Record<SlugStatus, { label: string; className: string } | null> = {
+    unchanged: null,
+    invalid: { label: 'Use lowercase letters, numbers and single hyphens', className: 'text-muted-foreground' },
+    checking: { label: 'Checking...', className: 'text-muted-foreground' },
+    available: { label: 'Available', className: 'text-emerald-700' },
+    taken: { label: 'Already in use. Choose another link.', className: 'text-destructive' },
+  };
+  const hint = text[status];
+  if (!hint) return null;
+  return <p className={`text-xs ${hint.className}`}>{hint.label}</p>;
 }
 
 function NumberField({

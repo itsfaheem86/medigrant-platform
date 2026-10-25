@@ -112,6 +112,7 @@ model Doctor {
   staffId             String            @unique
   staff               Staff             @relation(fields: [staffId], references: [id])
   displayName         String
+  slug                String             @unique
   photoKey            String?
   slotIntervalMinutes Int               @default(30)
   durationMinutes     Int               @default(30)

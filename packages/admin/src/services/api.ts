@@ -26,6 +26,7 @@ export type StaffRow = {
 export type DoctorSettings = {
   id: string;
   displayName: string;
+  slug: string;
   slotIntervalMinutes: number;
   durationMinutes: number;
   bufferMinutes: number;
@@ -100,6 +101,10 @@ export const api = createApi({
     >({
       query: (body) => ({ url: '/admin/staff', method: 'POST', body }),
       invalidatesTags: ['Staff'],
+    }),
+    // Is a profile link free? The check spans all hospitals, and the doctor being edited is excluded.
+    slugAvailable: build.query<{ available: boolean }, { slug: string; doctorId: string }>({
+      query: ({ slug, doctorId }) => ({ url: '/admin/doctors/slug-available', params: { slug, doctorId } }),
     }),
     doctor: build.query<DoctorDetail, string>({
       query: (id) => `/admin/doctors/${id}`,
@@ -191,6 +196,7 @@ export const {
   useDashboardQuery,
   useStaffQuery,
   useDoctorQuery,
+  useSlugAvailableQuery,
   useCreateStaffMutation,
   useUpdateDoctorMutation,
   useSetWorkingHoursMutation,

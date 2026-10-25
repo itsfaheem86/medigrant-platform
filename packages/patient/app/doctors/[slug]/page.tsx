@@ -8,15 +8,15 @@ import { Card, CardContent } from '@/components/ui/card';
 import { API_URL, DoctorProfile, getJson, initialsOf } from '@/lib/api';
 import { toneFor } from '@/lib/tones';
 
-export default async function DoctorPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const res = await fetch(`${API_URL}/patient/doctors/${encodeURIComponent(id)}`, { cache: 'no-store' });
+export default async function DoctorPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const res = await fetch(`${API_URL}/patient/doctors/${encodeURIComponent(slug)}`, { cache: 'no-store' });
   if (res.status === 404) notFound();
   if (!res.ok) throw new Error(`Could not load doctor (${res.status})`);
   const doctor = (await res.json()) as DoctorProfile;
   // Bookable days come from the server, so the calendar is ready on first paint.
   const availability = await getJson<{ timezone: string; dates: string[] }>(
-    `/patient/doctors/${encodeURIComponent(id)}/availability`,
+    `/patient/doctors/${encodeURIComponent(doctor.slug)}/availability`,
   );
 
   return (
@@ -35,7 +35,7 @@ export default async function DoctorPage({ params }: { params: Promise<{ id: str
                 {doctor.photoUrl && (
                   <AvatarImage src={doctor.photoUrl} alt={doctor.displayName} className="object-cover" />
                 )}
-                <AvatarFallback className={`rounded-2xl bg-gradient-to-br ${toneFor(doctor.id).bg} text-3xl font-semibold text-white`}>
+                <AvatarFallback className={`rounded-2xl bg-gradient-to-br ${toneFor(doctor.slug).bg} text-3xl font-semibold text-white`}>
                   {initialsOf(doctor.displayName)}
                 </AvatarFallback>
               </Avatar>
@@ -71,7 +71,7 @@ export default async function DoctorPage({ params }: { params: Promise<{ id: str
 
         <BookingPanel
           doctorId={doctor.id}
-          doctorName={doctor.displayName}
+          doctorSlug={doctor.slug}
           durationMinutes={doctor.durationMinutes}
           hospitalTimezone={doctor.hospital.timezone}
           availableDates={availability.dates}

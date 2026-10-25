@@ -20,10 +20,10 @@ export type BookingPayload = {
   reason?: string;
 };
 
-// Slot list for one clinic day. Errors carry the API message so the UI can show it.
-export async function fetchDaySlots(doctorId: string, day: string, timezone: string): Promise<Slot[]> {
+// Slot list for one clinic day. Public routes use the doctor's slug. Errors carry the API message so the UI can show it.
+export async function fetchDaySlots(doctorSlug: string, day: string, timezone: string): Promise<Slot[]> {
   const res = await fetch(
-    `${API_URL}/patient/doctors/${doctorId}/slots?from=${day}&to=${day}&timezone=${encodeURIComponent(timezone)}`,
+    `${API_URL}/patient/doctors/${encodeURIComponent(doctorSlug)}/slots?from=${day}&to=${day}&timezone=${encodeURIComponent(timezone)}`,
     { cache: 'no-store' },
   );
   const body = await res.json();

@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { SLUG_PATTERN } from '../../doctors/slug';
 import {
   ArrayMaxSize,
   IsArray,
@@ -40,6 +41,12 @@ export class CreateStaffDto {
 }
 
 export class UpdateDoctorDto {
+  // Public profile link, for example dr-sara-ahmed. Uniqueness is checked before the update.
+  @IsOptional()
+  @Matches(SLUG_PATTERN, { message: 'Use lowercase letters, numbers and single hyphens' })
+  @Length(3, 60)
+  slug?: string;
+
   @IsOptional()
   @IsString()
   @Length(2, 120)
@@ -100,6 +107,17 @@ export class SpecialtiesDto {
   @ArrayMaxSize(20)
   @IsString({ each: true })
   specialtyIds!: string[];
+}
+
+export class SlugCheckDto {
+  @Matches(SLUG_PATTERN, { message: 'Use lowercase letters, numbers and single hyphens' })
+  @Length(3, 60)
+  slug!: string;
+
+  // The doctor being edited, so their own current slug is not reported as taken.
+  @IsOptional()
+  @IsString()
+  doctorId?: string;
 }
 
 export class PhotoPresignDto {

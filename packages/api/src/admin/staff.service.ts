@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { assertCanAddDoctor } from '../billing/plan-limits';
+import { newDoctorSlug } from '../doctors/slug';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
@@ -57,7 +58,12 @@ export class StaffService {
         });
         if (dto.role === 'doctor') {
           await tx.doctor.create({
-            data: { hospitalId, staffId: staff.id, displayName: dto.displayName ?? dto.name },
+            data: {
+              hospitalId,
+              staffId: staff.id,
+              displayName: dto.displayName ?? dto.name,
+              slug: newDoctorSlug(dto.displayName ?? dto.name),
+            },
           });
         }
         return staff;
@@ -89,6 +95,7 @@ export class StaffService {
         select: {
           id: true,
           displayName: true,
+          slug: true,
           photoKey: true,
           slotIntervalMinutes: true,
           durationMinutes: true,
@@ -142,22 +149,43 @@ export class StaffService {
     return { photoUrl: null };
   }
 
+  // Slug availability for the editor. Checked across all hospitals, so a slug in use anywhere is refused.
+  async slugAvailable(user: AuthUser, slug: string, doctorId?: string) {
+    const rows = await this.prisma.withTenant(this.hospitalCtx(user), (tx) =>
+      tx.$queryRaw<{ taken: boolean }[]>`SELECT doctor_slug_taken(${slug}, ${doctorId ?? null}) AS taken`,
+    );
+    return { available: !rows[0].taken };
+  }
+
   updateDoctor(user: AuthUser, doctorId: string, dto: UpdateDoctorDto) {
-    return this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
-      await this.loadEditableDoctor(tx, user, doctorId);
-      return tx.doctor.update({
-        where: { id: doctorId },
-        data: dto,
-        select: {
-          id: true,
-          displayName: true,
-          slotIntervalMinutes: true,
-          durationMinutes: true,
-          bufferMinutes: true,
-          minNoticeMinutes: true,
-        },
+    return this.prisma
+      .withTenant(this.hospitalCtx(user), async (tx) => {
+        await this.loadEditableDoctor(tx, user, doctorId);
+        if (dto.slug !== undefined) {
+          const [row] = await tx.$queryRaw<{ taken: boolean }[]>`SELECT doctor_slug_taken(${dto.slug}, ${doctorId}) AS taken`;
+          if (row.taken) throw new ConflictException('That profile link is already in use. Try another.');
+        }
+        return tx.doctor.update({
+          where: { id: doctorId },
+          data: dto,
+          select: {
+            id: true,
+            displayName: true,
+            slug: true,
+            slotIntervalMinutes: true,
+            durationMinutes: true,
+            bufferMinutes: true,
+            minNoticeMinutes: true,
+          },
+        });
+      })
+      .catch((error) => {
+        // The unique constraint is the final check, in case two edits race past the lookup.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          throw new ConflictException('That profile link is already in use. Try another.');
+        }
+        throw error;
       });
-    });
   }
 
   // Replaces the whole weekly schedule.
