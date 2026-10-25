@@ -1,0 +1,187 @@
+import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+
+// Session lives in an httpOnly cookie set by the API, so every request sends credentials.
+export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001/api';
+
+export type Role = 'owner' | 'hospital_admin' | 'manager' | 'doctor';
+export type Me = { id: string; role: Role; hospitalId: string | null; doctorId: string | null };
+
+export type DoctorDetail = DoctorSettings & {
+  workingHours: WorkingWindow[];
+  dateOverrides: { id: string; date: string; unavailable: boolean; startMinute: number | null; endMinute: number | null }[];
+  specialties: { specialty: { id: string; name: string } }[];
+};
+
+export type StaffRow = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  doctor: { id: string; displayName: string } | null;
+};
+
+export type DoctorSettings = {
+  id: string;
+  displayName: string;
+  slotIntervalMinutes: number;
+  durationMinutes: number;
+  bufferMinutes: number;
+  minNoticeMinutes: number;
+};
+
+export type WorkingWindow = { weekday: number; startMinute: number; endMinute: number };
+
+export type BookingRow = {
+  id: string;
+  startUtc: string;
+  endUtc: string;
+  status: 'confirmed' | 'completed' | 'cancelled';
+  source: 'manual' | 'chat';
+  patientName: string;
+  patientEmail: string | null;
+  patientPhone: string | null;
+  reason: string | null;
+  doctor: { id: string; displayName: string };
+};
+
+export type QaRow = { id: string; question: string; answer: string };
+
+export type Dashboard = {
+  doctorCount: number;
+  upcomingThisWeek: number;
+  bookingsByStatus: Record<string, number>;
+  nextBookings: { id: string; startUtc: string; patientName: string; doctor: { displayName: string } }[];
+};
+
+export type CurrentPlan = {
+  plan: 'free' | 'pro';
+  status: string;
+  maxDoctors: number | null;
+  doctorCount: number;
+  chatbotEmbed: boolean;
+};
+
+export type PlatformHospital = {
+  id: string;
+  name: string;
+  slug: string;
+  status: 'pending' | 'active' | 'suspended';
+  timezone: string;
+  subscription: { status: string; plan: { code: string; name: string } } | null;
+  _count: { doctors: number };
+};
+
+export type Revenue = { currency: string; activeProSubscriptions: number; monthlyRecurringCents: number };
+
+export const api = createApi({
+  reducerPath: 'api',
+  baseQuery: fetchBaseQuery({ baseUrl: API_URL, credentials: 'include' }),
+  tagTypes: ['Me', 'Staff', 'Bookings', 'Qa', 'Billing', 'Platform'],
+  endpoints: (build) => ({
+    me: build.query<Me, void>({ query: () => '/auth/me', providesTags: ['Me'] }),
+    login: build.mutation<{ id: string; role: Role }, { email: string; password: string }>({
+      query: (body) => ({ url: '/auth/login', method: 'POST', body }),
+      invalidatesTags: ['Me'],
+    }),
+    logout: build.mutation<{ ok: boolean }, void>({
+      query: () => ({ url: '/auth/logout', method: 'POST' }),
+      invalidatesTags: ['Me'],
+    }),
+
+    dashboard: build.query<Dashboard, void>({ query: () => '/admin/dashboard', providesTags: ['Bookings'] }),
+
+    staff: build.query<StaffRow[], void>({ query: () => '/admin/staff', providesTags: ['Staff'] }),
+    createStaff: build.mutation<
+      StaffRow,
+      { name: string; email: string; password: string; role: 'manager' | 'doctor'; displayName?: string }
+    >({
+      query: (body) => ({ url: '/admin/staff', method: 'POST', body }),
+      invalidatesTags: ['Staff'],
+    }),
+    doctor: build.query<DoctorDetail, string>({
+      query: (id) => `/admin/doctors/${id}`,
+      providesTags: ['Staff'],
+    }),
+    updateDoctor: build.mutation<DoctorSettings, { id: string } & Partial<Omit<DoctorSettings, 'id'>>>({
+      query: ({ id, ...body }) => ({ url: `/admin/doctors/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['Staff'],
+    }),
+    setWorkingHours: build.mutation<WorkingWindow[], { doctorId: string; windows: WorkingWindow[] }>({
+      query: ({ doctorId, windows }) => ({
+        url: `/admin/doctors/${doctorId}/working-hours`,
+        method: 'PUT',
+        body: { windows },
+      }),
+    }),
+
+    bookings: build.query<BookingRow[], { from?: string; to?: string; status?: string }>({
+      query: (params) => ({ url: '/admin/bookings', params }),
+      providesTags: ['Bookings'],
+    }),
+    updateBooking: build.mutation<BookingRow, { id: string; status: BookingRow['status'] }>({
+      query: ({ id, status }) => ({ url: `/admin/bookings/${id}`, method: 'PATCH', body: { status } }),
+      invalidatesTags: ['Bookings'],
+    }),
+
+    qa: build.query<QaRow[], void>({ query: () => '/admin/qa', providesTags: ['Qa'] }),
+    createQa: build.mutation<QaRow, { question: string; answer: string }>({
+      query: (body) => ({ url: '/admin/qa', method: 'POST', body }),
+      invalidatesTags: ['Qa'],
+    }),
+    deleteQa: build.mutation<{ deleted: boolean }, string>({
+      query: (id) => ({ url: `/admin/qa/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Qa'],
+    }),
+
+    profile: build.query<{ id: string; name: string; email: string; role: Role }, void>({
+      query: () => '/admin/profile',
+      providesTags: ['Me'],
+    }),
+    updateProfile: build.mutation<
+      { id: string; name: string; email: string; role: Role },
+      { name?: string; currentPassword?: string; newPassword?: string }
+    >({
+      query: (body) => ({ url: '/admin/profile', method: 'PATCH', body }),
+      invalidatesTags: ['Me'],
+    }),
+
+    currentPlan: build.query<CurrentPlan, void>({ query: () => '/admin/billing', providesTags: ['Billing'] }),
+    startCheckout: build.mutation<{ url: string }, void>({
+      query: () => ({ url: '/admin/billing/checkout', method: 'POST' }),
+    }),
+
+    platformHospitals: build.query<PlatformHospital[], void>({
+      query: () => '/platform/hospitals',
+      providesTags: ['Platform'],
+    }),
+    setHospitalStatus: build.mutation<{ id: string; status: string }, { id: string; status: 'active' | 'suspended' }>({
+      query: ({ id, status }) => ({ url: `/platform/hospitals/${id}/status`, method: 'PATCH', body: { status } }),
+      invalidatesTags: ['Platform'],
+    }),
+    revenue: build.query<Revenue, void>({ query: () => '/platform/revenue', providesTags: ['Platform'] }),
+  }),
+});
+
+export const {
+  useMeQuery,
+  useLoginMutation,
+  useLogoutMutation,
+  useDashboardQuery,
+  useStaffQuery,
+  useDoctorQuery,
+  useCreateStaffMutation,
+  useUpdateDoctorMutation,
+  useSetWorkingHoursMutation,
+  useBookingsQuery,
+  useUpdateBookingMutation,
+  useQaQuery,
+  useCreateQaMutation,
+  useDeleteQaMutation,
+  useProfileQuery,
+  useUpdateProfileMutation,
+  useCurrentPlanQuery,
+  useStartCheckoutMutation,
+  usePlatformHospitalsQuery,
+  useSetHospitalStatusMutation,
+  useRevenueQuery,
+} = api;

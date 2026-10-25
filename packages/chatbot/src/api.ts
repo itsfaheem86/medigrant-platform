@@ -1,0 +1,64 @@
+// Shapes returned by the Medigrant API. Kept by hand here; the generated shared types come later.
+export type ChatRole = 'user' | 'assistant';
+
+export type ChatMessage = { role: ChatRole; content: string };
+
+export type Proposal = {
+  doctorId: string;
+  doctorName: string;
+  hospitalName: string;
+  startUtc: string;
+  localStart: string;
+  reason: string | null;
+};
+
+export type MessageResponse = { reply: string; proposal: Proposal | null };
+
+export type ConfirmDetails = {
+  patientName: string;
+  patientEmail: string;
+  patientPhone?: string;
+};
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function post<T>(url: string, body: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'omit',
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+    throw new ApiError(message || 'Something went wrong. Please try again.', res.status);
+  }
+  return data as T;
+}
+
+export function sendMessage(apiBase: string, messages: ChatMessage[], hospitalKey?: string) {
+  return post<MessageResponse>(`${apiBase}/chat/message`, { messages, hospitalKey });
+}
+
+export function confirmBooking(
+  apiBase: string,
+  proposal: Proposal,
+  details: ConfirmDetails,
+  hospitalKey?: string,
+) {
+  return post<{ id: string; startUtc: string; endUtc: string; status: string }>(`${apiBase}/chat/confirm`, {
+    doctorId: proposal.doctorId,
+    startUtc: proposal.startUtc,
+    reason: proposal.reason ?? undefined,
+    hospitalKey,
+    ...details,
+  });
+}

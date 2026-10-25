@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+/* Inside the shadow root, :root is rewritten to :host at load time (see widget.tsx). */
+:root {
+  --chat-brand: #0f766e;
+  --chat-brand-ink: #ffffff;
+}

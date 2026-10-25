@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+/* Scan the shared chat panel, which lives in the chatbot package. */
+@source "../../chatbot/src";
+
+:root {
+  --chat-brand: #0f766e;
+  --chat-brand-ink: #ffffff;
+}
