@@ -1,0 +1,206 @@
+// Tenant tables carry hospitalId and are isolated by row-level security.
+// See prisma/migrations/*_rls/migration.sql. Every new tenant table needs
+// ENABLE ROW LEVEL SECURITY plus policies in a migration.
+// Times of day are stored as minutes from local midnight in the hospital's
+// timezone. Booking times are stored in UTC.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum HospitalStatus {
+  pending
+  active
+  suspended
+}
+
+enum StaffRole {
+  owner
+  hospital_admin
+  manager
+  doctor
+}
+
+enum SubscriptionStatus {
+  active
+  past_due
+  canceled
+}
+
+enum BookingStatus {
+  confirmed
+  completed
+  cancelled
+}
+
+enum BookingSource {
+  manual
+  chat
+}
+
+model Plan {
+  id            String         @id @default(cuid())
+  code          String         @unique
+  name          String
+  maxDoctors    Int?
+  chatbotEmbed  Boolean        @default(false)
+  priceCents    Int            @default(0)
+  subscriptions Subscription[]
+}
+
+model Hospital {
+  id                String            @id @default(cuid())
+  name              String
+  slug              String            @unique
+  address           String?
+  timezone          String
+  status            HospitalStatus    @default(pending)
+  publicKey         String            @unique
+  allowedOrigins    String[]
+  createdAt         DateTime          @default(now())
+  subscription      Subscription?
+  staff             Staff[]
+  doctors           Doctor[]
+  doctorSpecialties DoctorSpecialty[]
+  workingHours      WorkingHours[]
+  dateOverrides     DateOverride[]
+  bookings          Booking[]
+  qaEntries         QaEntry[]
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  hospitalId           String             @unique
+  hospital             Hospital           @relation(fields: [hospitalId], references: [id])
+  planId               String
+  plan                 Plan               @relation(fields: [planId], references: [id])
+  status               SubscriptionStatus
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String?            @unique
+  currentPeriodEnd     DateTime?
+}
+
+// hospitalId is null only for the Medigrant owner.
+model Staff {
+  id           String    @id @default(cuid())
+  hospitalId   String?
+  hospital     Hospital? @relation(fields: [hospitalId], references: [id])
+  role         StaffRole
+  name         String
+  email        String    @unique
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  doctor       Doctor?
+
+  @@index([hospitalId])
+}
+
+// displayName is public. Staff holds the private fields (email, password
+// hash), so public queries read Doctor and never touch Staff.
+model Doctor {
+  id                  String            @id @default(cuid())
+  hospitalId          String
+  hospital            Hospital          @relation(fields: [hospitalId], references: [id])
+  staffId             String            @unique
+  staff               Staff             @relation(fields: [staffId], references: [id])
+  displayName         String
+  slotIntervalMinutes Int               @default(30)
+  durationMinutes     Int               @default(30)
+  bufferMinutes       Int               @default(0)
+  minNoticeMinutes    Int               @default(60)
+  specialties         DoctorSpecialty[]
+  workingHours        WorkingHours[]
+  dateOverrides       DateOverride[]
+  bookings            Booking[]
+
+  @@index([hospitalId])
+}
+
+model Specialty {
+  id      String            @id @default(cuid())
+  name    String            @unique
+  slug    String            @unique
+  doctors DoctorSpecialty[]
+}
+
+model DoctorSpecialty {
+  doctorId    String
+  doctor      Doctor    @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  specialtyId String
+  specialty   Specialty @relation(fields: [specialtyId], references: [id])
+  hospitalId  String
+  hospital    Hospital  @relation(fields: [hospitalId], references: [id])
+
+  @@id([doctorId, specialtyId])
+  @@index([hospitalId])
+}
+
+model WorkingHours {
+  id          String   @id @default(cuid())
+  hospitalId  String
+  hospital    Hospital @relation(fields: [hospitalId], references: [id])
+  doctorId    String
+  doctor      Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+
+  @@unique([doctorId, weekday, startMinute])
+  @@index([hospitalId])
+}
+
+model DateOverride {
+  id          String   @id @default(cuid())
+  hospitalId  String
+  hospital    Hospital @relation(fields: [hospitalId], references: [id])
+  doctorId    String
+  doctor      Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  date        DateTime @db.Date
+  startMinute Int?
+  endMinute   Int?
+  unavailable Boolean  @default(false)
+
+  @@index([doctorId, date])
+  @@index([hospitalId])
+}
+
+// The unique (doctorId, startUtc) blocks a slot even after cancellation.
+// Freeing cancelled slots needs a partial unique index, which Prisma cannot
+// express yet. This is a known gap to fix before cancellation ships.
+model Booking {
+  id           String        @id @default(cuid())
+  hospitalId   String
+  hospital     Hospital      @relation(fields: [hospitalId], references: [id])
+  doctorId     String
+  doctor       Doctor        @relation(fields: [doctorId], references: [id])
+  startUtc     DateTime
+  endUtc       DateTime
+  status       BookingStatus @default(confirmed)
+  source       BookingSource
+  patientName  String
+  patientPhone String?
+  patientEmail String?
+  reason       String?
+  createdAt    DateTime      @default(now())
+
+  @@unique([doctorId, startUtc])
+  @@index([hospitalId, startUtc])
+}
+
+// hospitalId is null for platform-wide Q&A that the marketplace chatbot uses.
+model QaEntry {
+  id         String    @id @default(cuid())
+  hospitalId String?
+  hospital   Hospital? @relation(fields: [hospitalId], references: [id])
+  question   String
+  answer     String
+  createdAt  DateTime  @default(now())
+
+  @@index([hospitalId])
+}

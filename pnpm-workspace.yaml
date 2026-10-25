@@ -1,0 +1,10 @@
+packages:
+  - packages/*
+allowBuilds:
+  '@prisma/engines': true
+  prisma: true
+  esbuild: true
+  unrs-resolver: true
+  '@parcel/watcher': false
+  '@scarf/scarf': false
+  workerd: false
