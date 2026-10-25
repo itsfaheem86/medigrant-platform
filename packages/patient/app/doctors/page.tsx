@@ -70,7 +70,9 @@ export default async function DoctorsPage({
 
           <Card>
             <CardContent className="space-y-1 p-3">
-              <p className="px-2 pb-1 text-sm font-medium">Specialty</p>
+              <p className="border-b px-2 pb-2 pt-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Filter by specialty
+              </p>
               <Link
                 href={filterHref(undefined)}
                 className={cn(
