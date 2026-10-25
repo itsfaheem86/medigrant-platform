@@ -237,8 +237,23 @@ Tests come first for tenant isolation, slot generation, booking creation, and ch
 
 ## Deployment
 
-- Full application deployed live on AWS, with Cloudflare in front. Scaling configuration is part of the deliverable.
-- The interview presentation uses recordings of the flows that cannot be shown reliably live.
+Stack stays as designed (NestJS, Prisma, Postgres, React, Next.js). Hosting is AWS, with Cloudflare in front.
+
+- **Compute**: Amazon EKS (Kubernetes). One Deployment each for `api`, `admin`, and `patient`. `chatbot` is a static bundle, not a service.
+- **Ingress**: AWS Load Balancer Controller creates an ALB per ingress. Cloudflare sits in front for DNS, TLS, WAF, and caching.
+- **Scaling**: HorizontalPodAutoscaler on the API and patient pods (CPU and request rate). Cluster Autoscaler or Karpenter for nodes.
+- **Database**: Amazon RDS for PostgreSQL in private subnets, Multi-AZ for production. Migrations run as a Kubernetes Job using the master user. The `medigrant_app` role is created by the same Job, equivalent to `docker/postgres/init/01-app-role.sql`.
+- **Images**: Amazon ECR, built by CI on push. Images are scanned on push.
+- **Secrets**: AWS Secrets Manager, synced into pods with the Secrets Store CSI driver. Nothing in images or in the repo.
+- **Identity for pods**: EKS Pod Identity or IRSA, least privilege per service.
+- **Billing**: Stripe webhooks reach the API through the same ingress, with signature checks.
+- **Infrastructure as code**: Terraform (not decided in plan, chosen here; change if you prefer CDK).
+- **Observability**: CloudWatch Logs and Container Insights, plus the `/api/health` endpoint for probes.
+- **Security baseline**: private subnets for EKS nodes and RDS, security groups limited to the ALB, encryption at rest (RDS, EBS, S3) and in transit, WAF rules on Cloudflare.
+
+The interview presentation uses recordings of the flows that cannot be shown reliably live. The live deployment is the end-to-end demo.
+
+The job description asks for Azure, Spring Boot, and MS SQL. This demo is deliberately AWS, NestJS, and Postgres. Be ready to explain that choice in the interview.
 
 ## Open Questions
 
