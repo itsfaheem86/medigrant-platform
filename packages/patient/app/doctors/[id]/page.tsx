@@ -6,6 +6,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { API_URL, DoctorProfile, initialsOf } from '@/lib/api';
+import { toneFor } from '@/lib/tones';
 
 export default async function DoctorPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -30,7 +31,9 @@ export default async function DoctorPage({ params }: { params: Promise<{ id: str
                 {doctor.photoUrl && (
                   <AvatarImage src={doctor.photoUrl} alt={doctor.displayName} className="object-cover" />
                 )}
-                <AvatarFallback className="rounded-2xl text-3xl">{initialsOf(doctor.displayName)}</AvatarFallback>
+                <AvatarFallback className={`rounded-2xl bg-gradient-to-br ${toneFor(doctor.id).bg} text-3xl font-semibold text-white`}>
+                  {initialsOf(doctor.displayName)}
+                </AvatarFallback>
               </Avatar>
               <div className="space-y-3">
                 <div>
