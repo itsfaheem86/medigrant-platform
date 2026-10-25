@@ -71,6 +71,7 @@ export default async function DoctorPage({ params }: { params: Promise<{ id: str
 
         <BookingPanel
           doctorId={doctor.id}
+          doctorName={doctor.displayName}
           durationMinutes={doctor.durationMinutes}
           hospitalTimezone={doctor.hospital.timezone}
           availableDates={availability.dates}

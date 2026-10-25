@@ -1,10 +1,12 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CalendarCheck, ChevronDown, Clock } from 'lucide-react';
+import { AlertCircle, CalendarCheck, CheckCircle2, ChevronDown, Clock, Mail } from 'lucide-react';
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -26,20 +28,29 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
+type Confirmed = { when: string; email: string };
+
 function localDateString(date: Date) {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+// Red asterisk for required fields. The form footer explains it.
+function Required() {
+  return <span className="ml-0.5 text-destructive" aria-hidden="true">*</span>;
+}
+
 // Choose a day, choose a time, and book. Only days with open slots can be picked.
-// `availableDates` comes from the server with the page, so the calendar is ready on first paint.
+// On success the panel switches to a confirmation screen. Errors stay on the form.
 export function BookingPanel({
   doctorId,
+  doctorName,
   durationMinutes,
   hospitalTimezone,
   availableDates,
 }: {
   doctorId: string;
+  doctorName: string;
   durationMinutes: number;
   hospitalTimezone: string;
   availableDates: string[];
@@ -48,7 +59,8 @@ export function BookingPanel({
   const available = useMemo(() => new Set(availableDates), [availableDates]);
   const [date, setDate] = useState(() => availableDates[0] ?? localDateString(new Date()));
   const [dayOpen, setDayOpen] = useState(false);
-  const [result, setResult] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState<Confirmed | null>(null);
   const draft = useBookingDraft();
 
   // date is a YYYY-MM-DD string; build a local Date from its parts so it never shifts by timezone.
@@ -70,11 +82,11 @@ export function BookingPanel({
 
   function onSubmit(values: FormValues) {
     if (!draft.startUtc) {
-      setResult({ kind: 'error', text: 'Pick a time first.' });
+      setError('Pick a time from the list above before booking.');
       return;
     }
-    const label = draft.localLabel;
-    setResult(null);
+    const when = draft.localLabel ?? '';
+    setError(null);
     booking.mutate(
       {
         doctorId,
@@ -86,19 +98,21 @@ export function BookingPanel({
       },
       {
         onSuccess: () => {
-          setResult({ kind: 'ok', text: `Booked for ${label}. A confirmation will go to ${values.patientEmail}.` });
           draft.clear();
           form.reset();
+          setConfirmed({ when, email: values.patientEmail });
         },
-        onError: (error) => {
-          setResult({ kind: 'error', text: error.message });
-          if (error instanceof BookingError && error.status === 409) {
-            // Someone else took the slot first. The list refreshes, so the patient can pick another.
-            draft.clear();
-          }
+        onError: (err) => {
+          // Stay on the form and show the message here. A taken slot also clears the selection.
+          setError(err.message);
+          if (err instanceof BookingError && err.status === 409) draft.clear();
         },
       },
     );
+  }
+
+  if (confirmed) {
+    return <BookingConfirmation doctorName={doctorName} when={confirmed.when} email={confirmed.email} onBookAgain={() => setConfirmed(null)} />;
   }
 
   const daySlots = slots.data;
@@ -115,7 +129,7 @@ export function BookingPanel({
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-2 text-sm font-medium">
-              <CalendarCheck className="size-4" /> Day
+              <CalendarCheck className="size-4" /> Day<Required />
             </span>
             <Popover open={dayOpen} onOpenChange={setDayOpen}>
               <PopoverTrigger asChild>
@@ -133,6 +147,7 @@ export function BookingPanel({
                   onSelect={(picked) => {
                     if (!picked) return;
                     draft.clear();
+                    setError(null);
                     setDate(localDateString(picked));
                     setDayOpen(false);
                   }}
@@ -171,7 +186,10 @@ export function BookingPanel({
                     type="button"
                     variant={selected ? 'default' : 'outline'}
                     size="sm"
-                    onClick={() => draft.select(s.startUtc, `${date} ${label}`)}
+                    onClick={() => {
+                      setError(null);
+                      draft.select(s.startUtc, `${date} ${label}`);
+                    }}
                     className="gap-1"
                   >
                     <Clock className="size-3 opacity-60" />
@@ -185,29 +203,37 @@ export function BookingPanel({
 
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="patientName">Full name</Label>
-            <Input id="patientName" autoComplete="name" {...form.register('patientName')} />
+            <Label htmlFor="patientName">
+              Full name<Required />
+            </Label>
+            <Input id="patientName" autoComplete="name" aria-required="true" {...form.register('patientName')} />
             {form.formState.errors.patientName && (
               <p className="text-xs text-destructive">{form.formState.errors.patientName.message}</p>
             )}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="patientEmail">Email</Label>
-              <Input id="patientEmail" type="email" autoComplete="email" {...form.register('patientEmail')} />
+              <Label htmlFor="patientEmail">
+                Email<Required />
+              </Label>
+              <Input id="patientEmail" type="email" autoComplete="email" aria-required="true" {...form.register('patientEmail')} />
               {form.formState.errors.patientEmail && (
                 <p className="text-xs text-destructive">{form.formState.errors.patientEmail.message}</p>
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="patientPhone">Phone (optional)</Label>
+              <Label htmlFor="patientPhone">Phone</Label>
               <Input id="patientPhone" type="tel" autoComplete="tel" {...form.register('patientPhone')} />
             </div>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="reason">Reason for visit (optional)</Label>
+            <Label htmlFor="reason">Reason for visit</Label>
             <Textarea id="reason" rows={2} {...form.register('reason')} />
           </div>
+
+          <p className="text-xs text-muted-foreground">
+            <span className="text-destructive">*</span> Required field
+          </p>
 
           <div className="flex items-center justify-between gap-3 rounded-md bg-muted/50 px-3 py-2 text-sm">
             <span className="text-muted-foreground">
@@ -215,16 +241,69 @@ export function BookingPanel({
             </span>
           </div>
 
+          {error && (
+            <Alert variant="destructive">
+              <AlertCircle className="size-4" />
+              <AlertTitle>We could not book this appointment</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+
           <Button type="submit" className="w-full" disabled={booking.isPending || !draft.startUtc}>
             {booking.isPending ? 'Booking...' : 'Book appointment'}
           </Button>
         </form>
+      </CardContent>
+    </Card>
+  );
+}
 
-        {result && (
-          <p className={result.kind === 'ok' ? 'text-sm text-emerald-700' : 'text-sm text-destructive'} role="status">
-            {result.text}
-          </p>
-        )}
+// Separate screen after a successful booking. The booking form is replaced, not shown alongside it.
+function BookingConfirmation({
+  doctorName,
+  when,
+  email,
+  onBookAgain,
+}: {
+  doctorName: string;
+  when: string;
+  email: string;
+  onBookAgain: () => void;
+}) {
+  return (
+    <Card className="overflow-hidden">
+      <div className="bg-gradient-to-br from-emerald-500 to-teal-600 p-8 text-center text-white">
+        <span className="mx-auto flex size-16 items-center justify-center rounded-full bg-white/20">
+          <CheckCircle2 className="size-9" />
+        </span>
+        <h2 className="mt-4 text-2xl font-semibold">Your appointment is booked</h2>
+        <p className="mt-1 text-white/90">We look forward to seeing you.</p>
+      </div>
+      <CardContent className="space-y-5 p-6">
+        <dl className="grid gap-4 text-sm">
+          <div>
+            <dt className="text-muted-foreground">Doctor</dt>
+            <dd className="font-medium">{doctorName}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">When</dt>
+            <dd className="font-medium">{when}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Confirmation sent to</dt>
+            <dd className="flex items-center gap-2 font-medium">
+              <Mail className="size-4 text-muted-foreground" /> {email}
+            </dd>
+          </div>
+        </dl>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button variant="outline" className="flex-1" onClick={onBookAgain}>
+            Book another time
+          </Button>
+          <Button asChild className="flex-1">
+            <Link href="/doctors">Find more doctors</Link>
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );
