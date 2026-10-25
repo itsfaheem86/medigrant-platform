@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { DateOverrides } from '@/features/staff/DateOverrides';
 import { SLUG_RE, useSlugCheck, type SlugStatus } from '@/features/staff/hooks/use-slug-check';
 import { getErrorMessage } from '@/lib/errors';
 import { ChangeEvent } from 'react';
@@ -145,96 +146,100 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
   const saving = updateState.isLoading || hoursState.isLoading;
 
   return (
-    <form className="space-y-6" onSubmit={form.handleSubmit(save)}>
-      <PhotoUploader doctorId={doctorId} name={data.displayName} photoUrl={data.photoUrl} />
+    <div className="space-y-6">
+      <form className="space-y-6" onSubmit={form.handleSubmit(save)}>
+        <PhotoUploader doctorId={doctorId} name={data.displayName} photoUrl={data.photoUrl} />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Appointments</CardTitle>
-          <CardDescription>What patients see and how slots are spaced.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="displayName">Public name</Label>
-            <Input id="displayName" {...form.register('displayName')} />
-            {form.formState.errors.displayName && (
-              <p className="text-xs text-destructive">{form.formState.errors.displayName.message}</p>
-            )}
-          </div>
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="slug">Profile link</Label>
-            <div className="flex items-center overflow-hidden rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring">
-              <span className="shrink-0 border-r bg-muted px-3 py-2 text-sm text-muted-foreground">/doctors/</span>
-              <input
-                id="slug"
-                className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none"
-                autoComplete="off"
-                {...form.register('slug')}
-              />
+        <Card>
+          <CardHeader>
+            <CardTitle>Appointments</CardTitle>
+            <CardDescription>What patients see and how slots are spaced.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="displayName">Public name</Label>
+              <Input id="displayName" {...form.register('displayName')} />
+              {form.formState.errors.displayName && (
+                <p className="text-xs text-destructive">{form.formState.errors.displayName.message}</p>
+              )}
             </div>
-            <SlugHint status={slugStatus} />
-            {form.formState.errors.slug && (
-              <p className="text-xs text-destructive">{form.formState.errors.slug.message}</p>
-            )}
-          </div>
-          <NumberField id="durationMinutes" label="Appointment length (min)" form={form} />
-          <NumberField id="slotIntervalMinutes" label="New slot every (min)" form={form} />
-          <NumberField id="bufferMinutes" label="Gap around each appointment (min)" form={form} />
-          <NumberField id="minNoticeMinutes" label="Minimum notice (min)" form={form} />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Weekly hours</CardTitle>
-          <CardDescription>Turn a day on and set its working hours.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {hasExtraWindows && (
-            <Alert>
-              <AlertDescription>
-                Some days had more than one window. Saving replaces them with one window per day.
-              </AlertDescription>
-            </Alert>
-          )}
-          {DAYS.map((name, index) => (
-            <div key={name} className="flex flex-wrap items-center gap-3">
-              <div className="flex w-28 items-center gap-2">
-                <Switch
-                  id={`day-${index}`}
-                  checked={rows[index].enabled}
-                  onCheckedChange={(checked) => updateRow(index, { enabled: checked })}
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="slug">Profile link</Label>
+              <div className="flex items-center overflow-hidden rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring">
+                <span className="shrink-0 border-r bg-muted px-3 py-2 text-sm text-muted-foreground">/doctors/</span>
+                <input
+                  id="slug"
+                  className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none"
+                  autoComplete="off"
+                  {...form.register('slug')}
                 />
-                <Label htmlFor={`day-${index}`} className="text-sm">{name}</Label>
               </div>
-              <Input
-                type="time"
-                aria-label={`${name} start`}
-                disabled={!rows[index].enabled}
-                value={rows[index].start}
-                onChange={(e) => updateRow(index, { start: e.target.value })}
-                className="w-32"
-              />
-              <span className="text-sm text-muted-foreground">to</span>
-              <Input
-                type="time"
-                aria-label={`${name} end`}
-                disabled={!rows[index].enabled}
-                value={rows[index].end}
-                onChange={(e) => updateRow(index, { end: e.target.value })}
-                className="w-32"
-              />
+              <SlugHint status={slugStatus} />
+              {form.formState.errors.slug && (
+                <p className="text-xs text-destructive">{form.formState.errors.slug.message}</p>
+              )}
             </div>
-          ))}
-        </CardContent>
-      </Card>
+            <NumberField id="durationMinutes" label="Appointment length (min)" form={form} />
+            <NumberField id="slotIntervalMinutes" label="New slot every (min)" form={form} />
+            <NumberField id="bufferMinutes" label="Gap around each appointment (min)" form={form} />
+            <NumberField id="minNoticeMinutes" label="Minimum notice (min)" form={form} />
+          </CardContent>
+        </Card>
 
-      <div className="flex justify-end">
-        <Button type="submit" disabled={saving}>
-          {saving ? 'Saving...' : 'Save changes'}
-        </Button>
-      </div>
-    </form>
+        <Card>
+          <CardHeader>
+            <CardTitle>Weekly hours</CardTitle>
+            <CardDescription>Turn a day on and set its working hours.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {hasExtraWindows && (
+              <Alert>
+                <AlertDescription>
+                  Some days had more than one window. Saving replaces them with one window per day.
+                </AlertDescription>
+              </Alert>
+            )}
+            {DAYS.map((name, index) => (
+              <div key={name} className="flex flex-wrap items-center gap-3">
+                <div className="flex w-28 items-center gap-2">
+                  <Switch
+                    id={`day-${index}`}
+                    checked={rows[index].enabled}
+                    onCheckedChange={(checked) => updateRow(index, { enabled: checked })}
+                  />
+                  <Label htmlFor={`day-${index}`} className="text-sm">{name}</Label>
+                </div>
+                <Input
+                  type="time"
+                  aria-label={`${name} start`}
+                  disabled={!rows[index].enabled}
+                  value={rows[index].start}
+                  onChange={(e) => updateRow(index, { start: e.target.value })}
+                  className="w-32"
+                />
+                <span className="text-sm text-muted-foreground">to</span>
+                <Input
+                  type="time"
+                  aria-label={`${name} end`}
+                  disabled={!rows[index].enabled}
+                  value={rows[index].end}
+                  onChange={(e) => updateRow(index, { end: e.target.value })}
+                  className="w-32"
+                />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <div className="flex justify-end">
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving...' : 'Save changes'}
+          </Button>
+        </div>
+      </form>
+
+      <DateOverrides doctorId={doctorId} overrides={data.dateOverrides} />
+    </div>
   );
 }
 

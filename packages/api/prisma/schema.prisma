@@ -96,9 +96,11 @@ model Staff {
   role         StaffRole
   name         String
   email        String    @unique
-  passwordHash String
-  createdAt    DateTime  @default(now())
-  doctor       Doctor?
+  passwordHash  String
+  createdAt     DateTime  @default(now())
+  // Set when an admin deactivates the person. Deactivated staff cannot sign in.
+  deactivatedAt DateTime?
+  doctor        Doctor?
 
   @@index([hospitalId])
 }
@@ -114,6 +116,8 @@ model Doctor {
   displayName         String
   slug                String             @unique
   photoKey            String?
+  // Inactive doctors are hidden from patients and cannot take bookings. Their history stays.
+  active              Boolean           @default(true)
   slotIntervalMinutes Int               @default(30)
   durationMinutes     Int               @default(30)
   bufferMinutes       Int               @default(0)

@@ -38,7 +38,7 @@ export class BookingsService {
     // Public lookup of the doctor's hospital, to get the timezone and tenant for the insert.
     const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
       tx.doctor.findUnique({
-        where: { id: dto.doctorId },
+        where: { id: dto.doctorId, active: true },
         select: { hospitalId: true, hospital: { select: { timezone: true } } },
       }),
     );

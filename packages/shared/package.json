@@ -1,0 +1,11 @@
+{
+  "name": "@medigrant/shared",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Constants and types shared by the admin portal and the patient site",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

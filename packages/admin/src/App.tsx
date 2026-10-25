@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from '@/components/app-shell';
 import { RoleGate } from '@/components/role-gate';
 import { Toaster } from '@/components/ui/sonner';
@@ -6,7 +6,9 @@ import { BillingPage } from '@/features/billing/BillingPage';
 import { BookingsPage } from '@/features/bookings/BookingsPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { LoginPage } from '@/features/auth/LoginPage';
+import { RegisterPage } from '@/features/auth/RegisterPage';
 import { PlatformPage } from '@/features/platform/PlatformPage';
+import { PlatformQaPage } from '@/features/platform/PlatformQaPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { QaPage } from '@/features/qa/QaPage';
 import { SchedulePage } from '@/features/staff/SchedulePage';
@@ -23,15 +25,16 @@ const HOME: Record<Role, string> = {
 
 export default function App() {
   const me = useMeQuery();
+  const location = useLocation();
 
   if (me.isLoading) {
     return <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Loading...</div>;
   }
-  // Any error from /auth/me means no session. Show the login page.
+  // Any error from /auth/me means no session. Show the login page, or the hospital sign-up page at /register.
   if (me.isError || !me.data) {
     return (
       <>
-        <LoginPage />
+        {location.pathname === '/register' ? <RegisterPage /> : <LoginPage />}
         <Toaster />
       </>
     );
@@ -57,7 +60,7 @@ export default function App() {
             path="/staff"
             element={
               <RoleGate roles={['hospital_admin', 'manager']} role={user.role}>
-                <StaffPage role={user.role} />
+                <StaffPage role={user.role} currentUserId={user.id} />
               </RoleGate>
             }
           />
@@ -98,6 +101,14 @@ export default function App() {
             element={
               <RoleGate roles={['owner']} role={user.role}>
                 <PlatformPage />
+              </RoleGate>
+            }
+          />
+          <Route
+            path="/platform/qa"
+            element={
+              <RoleGate roles={['owner']} role={user.role}>
+                <PlatformQaPage />
               </RoleGate>
             }
           />

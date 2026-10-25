@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
+import { SLUG_PATTERN as SLUG_RE } from '@medigrant/shared';
 import { useSlugAvailableQuery } from '@/services/api';
 
-// The same format the API accepts: lowercase words joined by single hyphens.
-export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export { SLUG_RE };
 
 export type SlugStatus = 'unchanged' | 'invalid' | 'checking' | 'available' | 'taken';
 

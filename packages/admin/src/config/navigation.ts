@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   CalendarDays,
   CreditCard,
+  Globe,
   HelpCircle,
   LayoutDashboard,
   type LucideIcon,
@@ -32,6 +33,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { title: 'Dashboard', to: '/dashboard', icon: LayoutDashboard, roles: ['hospital_admin', 'manager', 'front_desk'] },
       { title: 'My schedule', to: '/schedule', icon: CalendarDays, roles: ['doctor'] },
       { title: 'Hospitals', to: '/platform', icon: Building2, roles: ['owner'] },
+      { title: 'Marketplace Q&A', to: '/platform/qa', icon: Globe, roles: ['owner'] },
     ],
   },
   {
@@ -58,7 +60,10 @@ export function navigationFor(role: Role): NavGroup[] {
   })).filter((group) => group.items.length > 0);
 }
 
+// The longest matching path wins, so /platform/qa is not titled "Hospitals".
 export function titleForPath(pathname: string): string {
-  const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => pathname.startsWith(i.to));
+  const item = NAV_GROUPS.flatMap((g) => g.items)
+    .filter((i) => pathname.startsWith(i.to))
+    .sort((a, b) => b.to.length - a.to.length)[0];
   return item?.title ?? 'Medigrant';
 }

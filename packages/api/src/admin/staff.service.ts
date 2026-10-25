@@ -38,10 +38,43 @@ export class StaffService {
           email: true,
           role: true,
           createdAt: true,
+          deactivatedAt: true,
           doctor: { select: { id: true, displayName: true } },
         },
       }),
     );
+  }
+
+  // Deactivate or reactivate a person. Their history stays. A deactivated person cannot sign in, and a deactivated
+  // doctor is hidden from patients. The guard checks the row on every request, so an open session ends too.
+  async setActive(user: AuthUser, staffId: string, active: boolean) {
+    if (staffId === user.sub) throw new ForbiddenException('You cannot deactivate your own account');
+    return this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
+      const staff = await tx.staff.findFirst({
+        where: { id: staffId, hospitalId: user.hospitalId! },
+        select: { id: true, role: true, deactivatedAt: true, doctor: { select: { id: true } } },
+      });
+      if (!staff) throw new NotFoundException('Person not found');
+
+      if (!active && staff.role === 'hospital_admin') {
+        const otherAdmins = await tx.staff.count({
+          where: { hospitalId: user.hospitalId!, role: 'hospital_admin', deactivatedAt: null, NOT: { id: staffId } },
+        });
+        if (otherAdmins === 0) throw new ConflictException('Keep at least one active hospital admin');
+      }
+      if (!active && staff.doctor) {
+        const upcoming = await tx.booking.count({
+          where: { doctorId: staff.doctor.id, status: 'confirmed', startUtc: { gte: new Date() } },
+        });
+        if (upcoming > 0) {
+          throw new ConflictException(`This doctor has ${upcoming} upcoming booking(s). Move or cancel them first.`);
+        }
+      }
+
+      await tx.staff.update({ where: { id: staffId }, data: { deactivatedAt: active ? null : new Date() } });
+      if (staff.doctor) await tx.doctor.update({ where: { id: staff.doctor.id }, data: { active } });
+      return { id: staffId, active };
+    });
   }
 
   async createStaff(user: AuthUser, dto: CreateStaffDto) {

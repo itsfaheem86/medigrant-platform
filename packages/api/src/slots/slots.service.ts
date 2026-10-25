@@ -10,7 +10,7 @@ export class SlotsService {
   // Public lookup of a doctor's internal id by slug. Hospitals that are not active are not visible.
   async doctorIdFromSlug(slug: string): Promise<string> {
     const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
-      tx.doctor.findUnique({ where: { slug }, select: { id: true } }),
+      tx.doctor.findUnique({ where: { slug, active: true }, select: { id: true } }),
     );
     if (!doctor) throw new NotFoundException('Doctor not found');
     return doctor.id;
@@ -52,7 +52,7 @@ export class SlotsService {
     // Public context: only doctors of active hospitals are visible.
     const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
       tx.doctor.findUnique({
-        where: { id: doctorId },
+        where: { id: doctorId, active: true },
         include: {
           hospital: { select: { timezone: true } },
           workingHours: true,

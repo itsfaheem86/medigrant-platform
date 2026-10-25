@@ -60,6 +60,7 @@ export class CatalogController {
         take: 50,
         orderBy: { displayName: 'asc' },
         where: {
+          active: true,
           ...(query.hospital ? { hospital: { slug: query.hospital } } : {}),
           ...(query.specialty
             ? { specialties: { some: { specialty: { slug: query.specialty } } } }
@@ -84,7 +85,7 @@ export class CatalogController {
   async doctor(@Param('slug') slug: string) {
     const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
       tx.doctor.findUnique({
-        where: { slug },
+        where: { slug, active: true },
         select: {
           id: true,
           slug: true,

@@ -126,7 +126,7 @@ export class ChatService {
   private async assertDoctorInScope(doctorId: string, scope: Scope) {
     const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
       tx.doctor.findUnique({
-        where: { id: doctorId },
+        where: { id: doctorId, active: true },
         select: { hospitalId: true, displayName: true, hospital: { select: { name: true, timezone: true } } },
       }),
     );
@@ -150,6 +150,7 @@ export class ChatService {
       const doctors = await this.prisma.withTenant({ role: 'public' }, (tx) =>
         tx.doctor.findMany({
           where: {
+            active: true,
             ...(scope.mode === 'embed' ? { hospitalId: scope.hospitalId } : {}),
             ...(specialty
               ? { specialties: { some: { specialty: { name: { contains: specialty, mode: 'insensitive' } } } } }

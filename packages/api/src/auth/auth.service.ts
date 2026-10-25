@@ -22,6 +22,7 @@ type StaffLoginRow = {
   role: AuthUser['role'];
   name: string;
   passwordHash: string;
+  deactivatedAt: Date | null;
 };
 
 @Injectable()
@@ -37,6 +38,7 @@ export class AuthService {
     const [staff] = await this.prisma.$queryRaw<StaffLoginRow[]>`SELECT * FROM staff_login_lookup(${dto.email})`;
     const valid = staff ? await bcrypt.compare(dto.password, staff.passwordHash) : false;
     if (!staff || !valid) throw new UnauthorizedException('Invalid email or password');
+    if (staff.deactivatedAt) throw new ForbiddenException('This account has been deactivated. Ask your hospital admin.');
 
     if (staff.role !== 'owner') {
       const hospital = await this.prisma.withTenant(

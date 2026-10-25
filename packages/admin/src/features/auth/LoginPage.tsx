@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Stethoscope } from 'lucide-react';
 import { useForm } from 'react-hook-form';
+import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -63,6 +64,13 @@ export function LoginPage() {
             </CardFooter>
           </form>
         </Card>
+
+        <p className="text-center text-sm text-muted-foreground">
+          New to Medigrant?{' '}
+          <Link to="/register" className="font-medium text-foreground underline-offset-4 hover:underline">
+            Register your hospital
+          </Link>
+        </p>
       </div>
     </div>
   );

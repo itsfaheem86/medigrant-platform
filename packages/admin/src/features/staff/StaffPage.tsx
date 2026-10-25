@@ -16,7 +16,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { getErrorMessage } from '@/lib/errors';
-import { Role, useCreateStaffMutation, useStaffQuery } from '@/services/api';
+import { Role, useCreateStaffMutation, useSetStaffActiveMutation, useStaffQuery } from '@/services/api';
 import { DoctorEditor } from './DoctorEditor';
 
 const schema = z.object({
@@ -36,12 +36,22 @@ const ROLE_LABEL: Record<Role, string> = {
   owner: 'Owner',
 };
 
-export function StaffPage({ role }: { role: Role }) {
+export function StaffPage({ role, currentUserId }: { role: Role; currentUserId: string }) {
   const { data: staff = [], isLoading } = useStaffQuery();
   const [createStaff, createState] = useCreateStaffMutation();
+  const [setActive, setActiveState] = useSetStaffActiveMutation();
   const [addOpen, setAddOpen] = useState(false);
   const [editingDoctorId, setEditingDoctorId] = useState<string | null>(null);
   const canManage = role === 'hospital_admin';
+
+  async function toggleActive(id: string, active: boolean) {
+    try {
+      await setActive({ id, active }).unwrap();
+      toast.success(active ? 'Reactivated' : 'Deactivated. They can no longer sign in.');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  }
 
   const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { role: 'doctor', name: '', email: '', password: '' } });
   const selectedRole = form.watch('role');
@@ -148,27 +158,46 @@ export function StaffPage({ role }: { role: Role }) {
                   <TableHead>Email</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead>Public name</TableHead>
-                  <TableHead className="text-right">Schedule</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {staff.map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell className="font-medium">{s.name}</TableCell>
-                    <TableCell className="text-muted-foreground">{s.email}</TableCell>
-                    <TableCell>
-                      <Badge variant={s.role === 'doctor' ? 'default' : 'secondary'}>{ROLE_LABEL[s.role]}</Badge>
-                    </TableCell>
-                    <TableCell>{s.doctor?.displayName ?? '-'}</TableCell>
-                    <TableCell className="text-right">
-                      {canManage && s.doctor && (
-                        <Button variant="outline" size="sm" onClick={() => setEditingDoctorId(s.doctor!.id)}>
-                          <CalendarClock /> Edit
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {staff.map((s) => {
+                  const inactive = s.deactivatedAt !== null;
+                  return (
+                    <TableRow key={s.id} className={inactive ? 'text-muted-foreground' : undefined}>
+                      <TableCell className="font-medium">{s.name}</TableCell>
+                      <TableCell className="text-muted-foreground">{s.email}</TableCell>
+                      <TableCell>
+                        <Badge variant={s.role === 'doctor' ? 'default' : 'secondary'}>{ROLE_LABEL[s.role]}</Badge>
+                      </TableCell>
+                      <TableCell>{s.doctor?.displayName ?? '-'}</TableCell>
+                      <TableCell>
+                        <Badge variant={inactive ? 'outline' : 'secondary'}>{inactive ? 'Deactivated' : 'Active'}</Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-2">
+                          {canManage && s.doctor && (
+                            <Button variant="outline" size="sm" onClick={() => setEditingDoctorId(s.doctor!.id)}>
+                              <CalendarClock /> Edit
+                            </Button>
+                          )}
+                          {canManage && s.id !== currentUserId && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={setActiveState.isLoading}
+                              onClick={() => toggleActive(s.id, inactive)}
+                            >
+                              {inactive ? 'Reactivate' : 'Deactivate'}
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}

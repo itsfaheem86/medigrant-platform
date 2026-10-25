@@ -11,6 +11,7 @@ import {
   SlugCheckDto,
   PhotoConfirmDto,
   PhotoPresignDto,
+  SetActiveDto,
   SpecialtiesDto,
   UpdateDoctorDto,
   WorkingHoursDto,
@@ -34,6 +35,12 @@ export class AdminStaffController {
   @Roles('hospital_admin')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateStaffDto) {
     return this.staff.createStaff(user, dto);
+  }
+
+  @Patch('staff/:id/active')
+  @Roles('hospital_admin')
+  setActive(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: SetActiveDto) {
+    return this.staff.setActive(user, id, dto.active);
   }
 
   // Declared before doctors/:id so "slug-available" is not read as a doctor id.

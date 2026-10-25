@@ -1,9 +1,10 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import type { Role } from '@medigrant/shared';
 
 // Session lives in an httpOnly cookie set by the API, so every request sends credentials.
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001/api';
 
-export type Role = 'owner' | 'hospital_admin' | 'manager' | 'doctor' | 'front_desk';
+export type { Role };
 export type Me = { id: string; role: Role; hospitalId: string | null; doctorId: string | null };
 
 export type PhotoPresign = { url: string; fields: Record<string, string>; key: string; maxBytes: number };
@@ -20,6 +21,7 @@ export type StaffRow = {
   name: string;
   email: string;
   role: Role;
+  deactivatedAt: string | null;
   doctor: { id: string; displayName: string } | null;
 };
 
@@ -49,6 +51,25 @@ export type BookingRow = {
 };
 
 export type QaRow = { id: string; question: string; answer: string };
+
+export type RegisterHospitalBody = {
+  hospitalName: string;
+  slug: string;
+  timezone: string;
+  address?: string;
+  adminName: string;
+  adminEmail: string;
+  password: string;
+  plan: 'free' | 'pro';
+};
+export type RegisterHospitalResult = { hospitalId: string; slug: string; checkoutUrl?: string };
+
+export type DateOverrideBody = {
+  date: string;
+  unavailable: boolean;
+  startMinute?: number;
+  endMinute?: number;
+};
 
 export type Dashboard = {
   doctorCount: number;
@@ -80,7 +101,7 @@ export type Revenue = { currency: string; activeProSubscriptions: number; monthl
 export const api = createApi({
   reducerPath: 'api',
   baseQuery: fetchBaseQuery({ baseUrl: API_URL, credentials: 'include' }),
-  tagTypes: ['Me', 'Staff', 'Bookings', 'Qa', 'Billing', 'Platform'],
+  tagTypes: ['Me', 'Staff', 'Bookings', 'Qa', 'PlatformQa', 'Billing', 'Platform'],
   endpoints: (build) => ({
     me: build.query<Me, void>({ query: () => '/auth/me', providesTags: ['Me'] }),
     login: build.mutation<{ id: string; role: Role }, { email: string; password: string }>({
@@ -100,6 +121,18 @@ export const api = createApi({
       { name: string; email: string; password: string; role: 'manager' | 'doctor' | 'front_desk'; displayName?: string }
     >({
       query: (body) => ({ url: '/admin/staff', method: 'POST', body }),
+      invalidatesTags: ['Staff'],
+    }),
+    setStaffActive: build.mutation<{ id: string; active: boolean }, { id: string; active: boolean }>({
+      query: ({ id, active }) => ({ url: `/admin/staff/${id}/active`, method: 'PATCH', body: { active } }),
+      invalidatesTags: ['Staff'],
+    }),
+    addDateOverride: build.mutation<DoctorDetail['dateOverrides'][number], { doctorId: string } & DateOverrideBody>({
+      query: ({ doctorId, ...body }) => ({ url: `/admin/doctors/${doctorId}/date-overrides`, method: 'POST', body }),
+      invalidatesTags: ['Staff'],
+    }),
+    deleteDateOverride: build.mutation<{ deleted: boolean }, string>({
+      query: (id) => ({ url: `/admin/date-overrides/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Staff'],
     }),
     // Is a profile link free? The check spans all hospitals, and the doctor being edited is excluded.
@@ -186,6 +219,25 @@ export const api = createApi({
       invalidatesTags: ['Platform'],
     }),
     revenue: build.query<Revenue, void>({ query: () => '/platform/revenue', providesTags: ['Platform'] }),
+
+    platformQa: build.query<QaRow[], void>({ query: () => '/platform/qa', providesTags: ['PlatformQa'] }),
+    createPlatformQa: build.mutation<QaRow, { question: string; answer: string }>({
+      query: (body) => ({ url: '/platform/qa', method: 'POST', body }),
+      invalidatesTags: ['PlatformQa'],
+    }),
+    updatePlatformQa: build.mutation<QaRow, { id: string; question: string; answer: string }>({
+      query: ({ id, ...body }) => ({ url: `/platform/qa/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['PlatformQa'],
+    }),
+    deletePlatformQa: build.mutation<{ deleted: boolean }, string>({
+      query: (id) => ({ url: `/platform/qa/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['PlatformQa'],
+    }),
+
+    // Public: a hospital signs up. Pro returns a Stripe checkout URL to send the admin to.
+    registerHospital: build.mutation<RegisterHospitalResult, RegisterHospitalBody>({
+      query: (body) => ({ url: '/auth/register-hospital', method: 'POST', body }),
+    }),
   }),
 });
 
@@ -216,4 +268,12 @@ export const {
   usePlatformHospitalsQuery,
   useSetHospitalStatusMutation,
   useRevenueQuery,
+  useSetStaffActiveMutation,
+  useAddDateOverrideMutation,
+  useDeleteDateOverrideMutation,
+  usePlatformQaQuery,
+  useCreatePlatformQaMutation,
+  useUpdatePlatformQaMutation,
+  useDeletePlatformQaMutation,
+  useRegisterHospitalMutation,
 } = api;
