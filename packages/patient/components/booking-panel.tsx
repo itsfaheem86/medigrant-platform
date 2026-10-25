@@ -1,7 +1,9 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CalendarCheck, Clock } from 'lucide-react';
+import { CalendarCheck, ChevronDown, Clock } from 'lucide-react';
+import { Calendar } from '@/components/ui/calendar';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -29,6 +31,12 @@ function localDateString(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+// Midnight today in the viewer's timezone, so the calendar can disable earlier days.
+function startOfToday() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
 // Choose a time and book. Times are listed in the viewer's timezone, and the clinic's timezone is shown too.
 export function BookingPanel({
   doctorId,
@@ -41,6 +49,10 @@ export function BookingPanel({
 }) {
   const viewerTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [date, setDate] = useState(() => localDateString(new Date()));
+  const [dayOpen, setDayOpen] = useState(false);
+  // date is a YYYY-MM-DD string; build a local Date from its parts so it never shifts by timezone.
+  const [y, m, d] = date.split('-').map(Number);
+  const selectedDay = new Date(y, m - 1, d);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [result, setResult] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -122,20 +134,31 @@ export function BookingPanel({
       <CardContent className="space-y-6">
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="booking-date" className="flex items-center gap-2 text-sm font-medium">
+            <span className="flex items-center gap-2 text-sm font-medium">
               <CalendarCheck className="size-4" /> Day
-            </Label>
-            <Input
-              id="booking-date"
-              type="date"
-              value={date}
-              min={localDateString(new Date())}
-              onChange={(e) => {
-                draft.clear();
-                setDate(e.target.value);
-              }}
-              className="w-44"
-            />
+            </span>
+            <Popover open={dayOpen} onOpenChange={setDayOpen}>
+              <PopoverTrigger asChild>
+                <Button variant="outline" className="w-52 justify-between font-normal">
+                  {selectedDay.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                  <ChevronDown className="size-4 opacity-60" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="end">
+                <Calendar
+                  mode="single"
+                  selected={selectedDay}
+                  defaultMonth={selectedDay}
+                  disabled={{ before: startOfToday() }}
+                  onSelect={(day) => {
+                    if (!day) return;
+                    draft.clear();
+                    setDate(localDateString(day));
+                    setDayOpen(false);
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
           </div>
 
           {loadError && <p className="text-sm text-destructive">{loadError}</p>}
