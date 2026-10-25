@@ -1,0 +1,43 @@
+import { API_URL } from '@/lib/api';
+
+export type Slot = { startUtc: string; endUtc: string; localStart: string };
+
+export class BookingError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export type BookingPayload = {
+  doctorId: string;
+  startUtc: string;
+  patientName: string;
+  patientEmail: string;
+  patientPhone?: string;
+  reason?: string;
+};
+
+// Slot list for one clinic day. Errors carry the API message so the UI can show it.
+export async function fetchDaySlots(doctorId: string, day: string, timezone: string): Promise<Slot[]> {
+  const res = await fetch(
+    `${API_URL}/patient/doctors/${doctorId}/slots?from=${day}&to=${day}&timezone=${encodeURIComponent(timezone)}`,
+    { cache: 'no-store' },
+  );
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.message ?? 'Could not load times');
+  return body.slots as Slot[];
+}
+
+export async function postBooking(payload: BookingPayload) {
+  const res = await fetch(`${API_URL}/patient/bookings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new BookingError(body.message ?? 'Booking failed. Please try again.', res.status);
+  return body;
+}

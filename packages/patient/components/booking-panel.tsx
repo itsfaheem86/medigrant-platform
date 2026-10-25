@@ -1,7 +1,6 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarCheck, ChevronDown, Clock } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -14,10 +13,10 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { API_URL } from '@/lib/api';
-import { useBookingDraft } from '@/lib/booking-draft';
-
-type Slot = { startUtc: string; endUtc: string; localStart: string };
+import { BookingError } from '@/features/booking/api';
+import { useBookingDraft } from '@/features/booking/hooks/use-booking-draft';
+import { useCreateBooking } from '@/features/booking/hooks/use-create-booking';
+import { useDaySlots } from '@/features/booking/hooks/use-day-slots';
 
 const schema = z.object({
   patientName: z.string().trim().min(2, 'Enter your full name').max(120),
@@ -30,37 +29,6 @@ type FormValues = z.infer<typeof schema>;
 function localDateString(date: Date) {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-// Reads the slot list for one day. Errors carry the API message, so the UI can show it.
-async function fetchSlots(doctorId: string, day: string, timezone: string): Promise<Slot[]> {
-  const res = await fetch(
-    `${API_URL}/patient/doctors/${doctorId}/slots?from=${day}&to=${day}&timezone=${encodeURIComponent(timezone)}`,
-    { cache: 'no-store' },
-  );
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.message ?? 'Could not load times');
-  return body.slots as Slot[];
-}
-
-class BookingError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
-
-async function createBooking(payload: Record<string, unknown>) {
-  const res = await fetch(`${API_URL}/patient/bookings`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new BookingError(body.message ?? 'Booking failed. Please try again.', res.status);
-  return body;
 }
 
 // Choose a day, choose a time, and book. Only days with open slots can be picked.
@@ -77,7 +45,6 @@ export function BookingPanel({
   availableDates: string[];
 }) {
   const viewerTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const queryClient = useQueryClient();
   const available = useMemo(() => new Set(availableDates), [availableDates]);
   const [date, setDate] = useState(() => availableDates[0] ?? localDateString(new Date()));
   const [dayOpen, setDayOpen] = useState(false);
@@ -88,30 +55,13 @@ export function BookingPanel({
   const [y, m, d] = date.split('-').map(Number);
   const selectedDay = new Date(y, m - 1, d);
 
-  const slotsQuery = useQuery({
-    queryKey: ['slots', doctorId, date, viewerTimezone],
-    queryFn: () => fetchSlots(doctorId, date, viewerTimezone),
+  const slots = useDaySlots({
+    doctorId,
+    day: date,
+    timezone: viewerTimezone,
     enabled: available.has(date),
   });
-
-  const booking = useMutation({
-    mutationFn: createBooking,
-    onSuccess: (_data, variables) => {
-      setResult({ kind: 'ok', text: `Booked for ${draft.localLabel}. A confirmation will go to ${variables.patientEmail}.` });
-      draft.clear();
-      form.reset();
-      // The booked time drops off the list, so every cached day for this doctor is stale.
-      queryClient.invalidateQueries({ queryKey: ['slots', doctorId] });
-    },
-    onError: (error) => {
-      setResult({ kind: 'error', text: error.message });
-      if (error instanceof BookingError && error.status === 409) {
-        // Someone else took the slot first. Refresh so the patient can pick another.
-        draft.clear();
-        queryClient.invalidateQueries({ queryKey: ['slots', doctorId] });
-      }
-    },
-  });
+  const booking = useCreateBooking(doctorId);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -123,18 +73,35 @@ export function BookingPanel({
       setResult({ kind: 'error', text: 'Pick a time first.' });
       return;
     }
+    const label = draft.localLabel;
     setResult(null);
-    booking.mutate({
-      doctorId,
-      startUtc: draft.startUtc,
-      patientName: values.patientName,
-      patientEmail: values.patientEmail,
-      patientPhone: values.patientPhone || undefined,
-      reason: values.reason || undefined,
-    });
+    booking.mutate(
+      {
+        doctorId,
+        startUtc: draft.startUtc,
+        patientName: values.patientName,
+        patientEmail: values.patientEmail,
+        patientPhone: values.patientPhone || undefined,
+        reason: values.reason || undefined,
+      },
+      {
+        onSuccess: () => {
+          setResult({ kind: 'ok', text: `Booked for ${label}. A confirmation will go to ${values.patientEmail}.` });
+          draft.clear();
+          form.reset();
+        },
+        onError: (error) => {
+          setResult({ kind: 'error', text: error.message });
+          if (error instanceof BookingError && error.status === 409) {
+            // Someone else took the slot first. The list refreshes, so the patient can pick another.
+            draft.clear();
+          }
+        },
+      },
+    );
   }
 
-  const slots = slotsQuery.data;
+  const daySlots = slots.data;
 
   return (
     <Card>
@@ -163,10 +130,10 @@ export function BookingPanel({
                   selected={selectedDay}
                   defaultMonth={selectedDay}
                   disabled={(day) => !available.has(localDateString(day))}
-                  onSelect={(day) => {
-                    if (!day) return;
+                  onSelect={(picked) => {
+                    if (!picked) return;
                     draft.clear();
-                    setDate(localDateString(day));
+                    setDate(localDateString(picked));
                     setDayOpen(false);
                   }}
                 />
@@ -180,22 +147,22 @@ export function BookingPanel({
             </p>
           )}
 
-          {slotsQuery.isError && <p className="text-sm text-destructive">{slotsQuery.error.message}</p>}
-          {slotsQuery.isPending && available.has(date) && (
+          {slots.isError && <p className="text-sm text-destructive">{slots.error.message}</p>}
+          {slots.isPending && available.has(date) && (
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {Array.from({ length: 8 }).map((_, i) => (
                 <Skeleton key={i} className="h-9" />
               ))}
             </div>
           )}
-          {slots && slots.length === 0 && (
+          {daySlots && daySlots.length === 0 && (
             <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
               No times left on this day. Try another date.
             </p>
           )}
-          {slots && slots.length > 0 && (
+          {daySlots && daySlots.length > 0 && (
             <div className="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
-              {slots.map((s) => {
+              {daySlots.map((s) => {
                 const label = new Date(s.startUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                 const selected = draft.startUtc === s.startUtc;
                 return (
