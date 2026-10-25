@@ -1,0 +1,27 @@
+import { IsEmail, IsISO8601, IsOptional, IsString, Length } from 'class-validator';
+
+export class CreateBookingDto {
+  @IsString()
+  doctorId!: string;
+
+  // Must match the startUtc of an open slot returned by the slots endpoint.
+  @IsISO8601()
+  startUtc!: string;
+
+  @IsString()
+  @Length(2, 120)
+  patientName!: string;
+
+  @IsEmail()
+  patientEmail!: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(5, 30)
+  patientPhone?: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(0, 500)
+  reason?: string;
+}

@@ -1,0 +1,62 @@
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { Prisma } from '../generated/prisma/client';
+import { formatInZone } from '../slots/slot-math';
+import { SlotsService } from '../slots/slots.service';
+import { CreateBookingDto } from './dto/create-booking.dto';
+
+@Injectable()
+export class BookingsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly slots: SlotsService,
+  ) {}
+
+  // source records how the booking was made: the patient form ('manual') or the chatbot ('chat').
+  async createBooking(dto: CreateBookingDto, source: 'manual' | 'chat' = 'manual') {
+    const requested = new Date(dto.startUtc);
+
+    // Public lookup of the doctor's hospital, to get the timezone and tenant for the insert.
+    const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
+      tx.doctor.findUnique({
+        where: { id: dto.doctorId },
+        select: { hospitalId: true, hospital: { select: { timezone: true } } },
+      }),
+    );
+    if (!doctor) throw new NotFoundException('Doctor not found');
+
+    // The requested start must be one of the open slots for that local day.
+    // This covers the notice period, working hours, overrides and busy time.
+    const localDate = formatInZone(requested, doctor.hospital.timezone).slice(0, 10);
+    const { slots } = await this.slots.getOpenSlots(dto.doctorId, localDate, localDate);
+    const slot = slots.find((s) => Date.parse(s.startUtc) === requested.getTime());
+    if (!slot) throw new ConflictException('That slot is not available');
+
+    // The unique index on active bookings is the real guard. Two requests can both pass
+    // the check above, and only one insert succeeds.
+    try {
+      return await this.prisma.withTenant({ role: 'booking', hospitalId: doctor.hospitalId }, (tx) =>
+        tx.booking.create({
+          data: {
+            hospitalId: doctor.hospitalId,
+            doctorId: dto.doctorId,
+            startUtc: new Date(slot.startUtc),
+            endUtc: new Date(slot.endUtc),
+            status: 'confirmed',
+            source,
+            patientName: dto.patientName,
+            patientEmail: dto.patientEmail,
+            patientPhone: dto.patientPhone,
+            reason: dto.reason,
+          },
+          select: { id: true, startUtc: true, endUtc: true, status: true },
+        }),
+      );
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('That slot was just booked. Please choose another.');
+      }
+      throw error;
+    }
+  }
+}

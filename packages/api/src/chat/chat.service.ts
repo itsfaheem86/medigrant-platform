@@ -1,0 +1,221 @@
+import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import Anthropic from '@anthropic-ai/sdk';
+import { BookingsService } from '../bookings/bookings.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { formatInZone } from '../slots/slot-math';
+import { SlotsService } from '../slots/slots.service';
+import { ChatConfirmDto, ChatMessageDto } from './dto/chat.dto';
+import { buildSystemPrompt, CHAT_TOOLS } from './chat.prompt';
+import { isOriginAllowed } from './origin';
+import { runToolLoop } from './tool-loop';
+
+type Scope = { mode: 'marketplace' } | { mode: 'embed'; hospitalId: string; hospitalName: string };
+
+type Proposal = {
+  doctorId: string;
+  doctorName: string;
+  hospitalName: string;
+  startUtc: string;
+  localStart: string;
+  reason: string | null;
+};
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+@Injectable()
+export class ChatService {
+  private readonly anthropic: Anthropic | null;
+  private readonly model: string;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly slots: SlotsService,
+    private readonly bookings: BookingsService,
+    config: ConfigService,
+  ) {
+    const apiKey = config.get<string>('ANTHROPIC_API_KEY');
+    this.anthropic = apiKey ? new Anthropic({ apiKey }) : null;
+    this.model = config.get<string>('ANTHROPIC_MODEL', 'claude-haiku-5-5');
+  }
+
+  // No key means marketplace mode. A key means embed mode, and the origin must be on the hospital's list.
+  async resolveScope(hospitalKey: string | undefined, origin: string | undefined): Promise<Scope> {
+    if (!hospitalKey) return { mode: 'marketplace' };
+
+    const [row] = await this.prisma.$queryRaw<{ id: string; name: string; allowedOrigins: string[] }[]>`
+      SELECT * FROM hospital_embed_scope(${hospitalKey})
+    `;
+    if (!row) throw new ForbiddenException('This chat key is not valid for an active hospital');
+    if (!isOriginAllowed(origin, row.allowedOrigins)) {
+      throw new ForbiddenException('This site is not allowed to use the assistant');
+    }
+    return { mode: 'embed', hospitalId: row.id, hospitalName: row.name };
+  }
+
+  async handleMessage(dto: ChatMessageDto, origin: string | undefined) {
+    if (!this.anthropic) throw new ServiceUnavailableException('The assistant is not configured yet');
+
+    const scope = await this.resolveScope(dto.hospitalKey, origin);
+    const context = await this.loadContext(scope);
+    const system = buildSystemPrompt({
+      nowUtc: new Date().toISOString(),
+      specialties: context.specialties,
+      qa: context.qa,
+      hospitalName: scope.mode === 'embed' ? scope.hospitalName : null,
+    });
+
+    let proposal: Proposal | null = null;
+    const reply = await runToolLoop({
+      messages: dto.messages.map((m) => ({ role: m.role, content: m.content })),
+      create: (messages) =>
+        this.anthropic!.messages.create({
+          model: this.model,
+          max_tokens: 700,
+          system,
+          tools: CHAT_TOOLS,
+          messages,
+        }),
+      runTool: async (name, input) => {
+        const outcome = await this.runTool(name, input, scope);
+        if (outcome.proposal) proposal = outcome.proposal;
+        return outcome.result;
+      },
+    });
+
+    return {
+      reply: reply || 'Sorry, I could not finish that. Could you try again, or use the booking form?',
+      proposal,
+    };
+  }
+
+  // The patient pressed Confirm. Only this endpoint creates a booking from chat.
+  async confirm(dto: ChatConfirmDto, origin: string | undefined) {
+    const scope = await this.resolveScope(dto.hospitalKey, origin);
+    if (scope.mode === 'embed') {
+      await this.assertDoctorInScope(dto.doctorId, scope);
+    }
+    return this.bookings.createBooking(
+      {
+        doctorId: dto.doctorId,
+        startUtc: dto.startUtc,
+        patientName: dto.patientName,
+        patientEmail: dto.patientEmail,
+        patientPhone: dto.patientPhone,
+        reason: dto.reason,
+      },
+      'chat',
+    );
+  }
+
+  private async loadContext(scope: Scope) {
+    return this.prisma.withTenant({ role: 'public' }, async (tx) => {
+      const [specialties, qa] = await Promise.all([
+        tx.specialty.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
+        tx.qaEntry.findMany({
+          where: scope.mode === 'embed' ? { OR: [{ hospitalId: scope.hospitalId }, { hospitalId: null }] } : {},
+          take: 40,
+          select: { question: true, answer: true },
+        }),
+      ]);
+      return { specialties: specialties.map((s) => s.name), qa };
+    });
+  }
+
+  // Returns the doctor's hospital timezone. Throws if the doctor is outside the widget's hospital.
+  private async assertDoctorInScope(doctorId: string, scope: Scope) {
+    const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
+      tx.doctor.findUnique({
+        where: { id: doctorId },
+        select: { hospitalId: true, displayName: true, hospital: { select: { name: true, timezone: true } } },
+      }),
+    );
+    if (!doctor) return null;
+    if (scope.mode === 'embed' && doctor.hospitalId !== scope.hospitalId) {
+      throw new ForbiddenException('That doctor is not part of this hospital');
+    }
+    return doctor;
+  }
+
+  // Tool errors go back to the model as results, so it can recover instead of failing the whole turn.
+  private async runTool(
+    name: string,
+    rawInput: unknown,
+    scope: Scope,
+  ): Promise<{ result: unknown; proposal?: Proposal }> {
+    const input = (rawInput ?? {}) as Record<string, unknown>;
+
+    if (name === 'find_doctors') {
+      const specialty = typeof input.specialty === 'string' ? input.specialty.trim() : '';
+      const doctors = await this.prisma.withTenant({ role: 'public' }, (tx) =>
+        tx.doctor.findMany({
+          where: {
+            ...(scope.mode === 'embed' ? { hospitalId: scope.hospitalId } : {}),
+            ...(specialty
+              ? { specialties: { some: { specialty: { name: { contains: specialty, mode: 'insensitive' } } } } }
+              : {}),
+          },
+          take: 10,
+          select: {
+            id: true,
+            displayName: true,
+            hospital: { select: { name: true } },
+            specialties: { select: { specialty: { select: { name: true } } } },
+          },
+        }),
+      );
+      return {
+        result: doctors.map((d) => ({
+          doctorId: d.id,
+          name: d.displayName,
+          hospital: d.hospital.name,
+          specialties: d.specialties.map((s) => s.specialty.name),
+        })),
+      };
+    }
+
+    if (name === 'get_open_slots') {
+      const doctorId = String(input.doctorId ?? '');
+      const date = String(input.date ?? '');
+      if (!DATE_PATTERN.test(date)) return { result: { error: 'date must be YYYY-MM-DD' } };
+      const doctor = await this.assertDoctorInScope(doctorId, scope);
+      if (!doctor) return { result: { error: 'Unknown doctorId. Call find_doctors first.' } };
+
+      const { slots } = await this.slots.getOpenSlots(doctorId, date, date);
+      return {
+        result: {
+          timezone: doctor.hospital.timezone,
+          slots: slots.slice(0, 8).map((s) => ({ startUtc: s.startUtc, local: s.localStart })),
+        },
+      };
+    }
+
+    if (name === 'propose_booking') {
+      const doctorId = String(input.doctorId ?? '');
+      const startUtc = String(input.startUtc ?? '');
+      const start = new Date(startUtc);
+      if (Number.isNaN(start.getTime())) return { result: { error: 'startUtc is not a valid time' } };
+
+      const doctor = await this.assertDoctorInScope(doctorId, scope);
+      if (!doctor) return { result: { error: 'Unknown doctorId. Call find_doctors first.' } };
+
+      const date = formatInZone(start, doctor.hospital.timezone).slice(0, 10);
+      const { slots } = await this.slots.getOpenSlots(doctorId, date, date);
+      const slot = slots.find((s) => Date.parse(s.startUtc) === start.getTime());
+      if (!slot) return { result: { error: 'That time is not open. Use get_open_slots to offer real options.' } };
+
+      const reason = typeof input.reason === 'string' && input.reason.trim() ? input.reason.trim().slice(0, 500) : null;
+      const proposal: Proposal = {
+        doctorId,
+        doctorName: doctor.displayName,
+        hospitalName: doctor.hospital.name,
+        startUtc: slot.startUtc,
+        localStart: slot.localStart,
+        reason,
+      };
+      return { result: { ok: true, note: 'Shown to the patient. They confirm with the button.' }, proposal };
+    }
+
+    return { result: { error: `Unknown tool: ${name}` } };
+  }
+}

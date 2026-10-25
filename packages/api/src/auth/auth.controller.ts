@@ -43,6 +43,6 @@ export class AuthController {
   @Get('me')
   @UseGuards(JwtAuthGuard)
   me(@CurrentUser() user: AuthUser) {
-    return { id: user.sub, role: user.role, hospitalId: user.hospitalId };
+    return this.auth.me(user);
   }
 }

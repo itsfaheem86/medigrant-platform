@@ -1,0 +1,207 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import * as bcrypt from 'bcryptjs';
+import { assertCanAddDoctor } from '../billing/plan-limits';
+import { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { AuthUser } from '../tenant/tenant';
+import {
+  CreateStaffDto,
+  DateOverrideDto,
+  SpecialtiesDto,
+  UpdateDoctorDto,
+  WorkingHoursDto,
+} from './dto/staff.dto';
+
+type Tx = Prisma.TransactionClient;
+
+@Injectable()
+export class StaffService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private hospitalCtx(user: AuthUser) {
+    return { role: 'staff' as const, hospitalId: user.hospitalId! };
+  }
+
+  list(user: AuthUser) {
+    return this.prisma.withTenant(this.hospitalCtx(user), (tx) =>
+      tx.staff.findMany({
+        where: { hospitalId: user.hospitalId! },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          createdAt: true,
+          doctor: { select: { id: true, displayName: true } },
+        },
+      }),
+    );
+  }
+
+  async createStaff(user: AuthUser, dto: CreateStaffDto) {
+    const hospitalId = user.hospitalId!;
+    const passwordHash = await bcrypt.hash(dto.password, 12);
+    try {
+      return await this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
+        // Doctors count against the plan limit, checked in the same transaction as the insert.
+        if (dto.role === 'doctor') await assertCanAddDoctor(tx, hospitalId);
+
+        const staff = await tx.staff.create({
+          data: { hospitalId, role: dto.role, name: dto.name, email: dto.email, passwordHash },
+          select: { id: true, name: true, email: true, role: true },
+        });
+        if (dto.role === 'doctor') {
+          await tx.doctor.create({
+            data: { hospitalId, staffId: staff.id, displayName: dto.displayName ?? dto.name },
+          });
+        }
+        return staff;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('That email is already in use');
+      }
+      throw error;
+    }
+  }
+
+  // Hospital admins can edit any doctor in their hospital. A doctor can edit only their own record.
+  private async loadEditableDoctor(tx: Tx, user: AuthUser, doctorId: string) {
+    const doctor = await tx.doctor.findFirst({ where: { id: doctorId, hospitalId: user.hospitalId! } });
+    if (!doctor) throw new NotFoundException('Doctor not found');
+    if (user.role === 'doctor' && doctor.staffId !== user.sub) {
+      throw new ForbiddenException('Doctors can only change their own schedule');
+    }
+    return doctor;
+  }
+
+  // Settings, weekly hours, date overrides and specialties, for the schedule editor.
+  getDoctor(user: AuthUser, doctorId: string) {
+    return this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
+      await this.loadEditableDoctor(tx, user, doctorId);
+      return tx.doctor.findUniqueOrThrow({
+        where: { id: doctorId },
+        select: {
+          id: true,
+          displayName: true,
+          slotIntervalMinutes: true,
+          durationMinutes: true,
+          bufferMinutes: true,
+          minNoticeMinutes: true,
+          workingHours: {
+            orderBy: [{ weekday: 'asc' }, { startMinute: 'asc' }],
+            select: { weekday: true, startMinute: true, endMinute: true },
+          },
+          dateOverrides: {
+            orderBy: { date: 'asc' },
+            select: { id: true, date: true, unavailable: true, startMinute: true, endMinute: true },
+          },
+          specialties: { select: { specialty: { select: { id: true, name: true } } } },
+        },
+      });
+    });
+  }
+
+  updateDoctor(user: AuthUser, doctorId: string, dto: UpdateDoctorDto) {
+    return this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
+      await this.loadEditableDoctor(tx, user, doctorId);
+      return tx.doctor.update({
+        where: { id: doctorId },
+        data: dto,
+        select: {
+          id: true,
+          displayName: true,
+          slotIntervalMinutes: true,
+          durationMinutes: true,
+          bufferMinutes: true,
+          minNoticeMinutes: true,
+        },
+      });
+    });
+  }
+
+  // Replaces the whole weekly schedule.
+  setWorkingHours(user: AuthUser, doctorId: string, dto: WorkingHoursDto) {
+    for (const w of dto.windows) {
+      if (w.startMinute >= w.endMinute) {
+        throw new BadRequestException('Each working window must end after it starts');
+      }
+    }
+    return this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
+      const doctor = await this.loadEditableDoctor(tx, user, doctorId);
+      await tx.workingHours.deleteMany({ where: { doctorId: doctor.id } });
+      if (dto.windows.length > 0) {
+        await tx.workingHours.createMany({
+          data: dto.windows.map((w) => ({
+            hospitalId: user.hospitalId!,
+            doctorId: doctor.id,
+            weekday: w.weekday,
+            startMinute: w.startMinute,
+            endMinute: w.endMinute,
+          })),
+        });
+      }
+      return tx.workingHours.findMany({
+        where: { doctorId: doctor.id },
+        orderBy: [{ weekday: 'asc' }, { startMinute: 'asc' }],
+        select: { weekday: true, startMinute: true, endMinute: true },
+      });
+    }).catch((error) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new BadRequestException('Two working windows start at the same minute on the same day');
+      }
+      throw error;
+    });
+  }
+
+  setSpecialties(user: AuthUser, doctorId: string, dto: SpecialtiesDto) {
+    return this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
+      const doctor = await this.loadEditableDoctor(tx, user, doctorId);
+      const unique = [...new Set(dto.specialtyIds)];
+      const found = await tx.specialty.count({ where: { id: { in: unique } } });
+      if (found !== unique.length) throw new BadRequestException('One or more specialties do not exist');
+
+      await tx.doctorSpecialty.deleteMany({ where: { doctorId: doctor.id } });
+      if (unique.length > 0) {
+        await tx.doctorSpecialty.createMany({
+          data: unique.map((specialtyId) => ({ doctorId: doctor.id, specialtyId, hospitalId: user.hospitalId! })),
+        });
+      }
+      return { doctorId: doctor.id, specialtyIds: unique };
+    });
+  }
+
+  addDateOverride(user: AuthUser, doctorId: string, dto: DateOverrideDto) {
+    if (!dto.unavailable && (dto.startMinute === undefined || dto.endMinute === undefined)) {
+      throw new BadRequestException('Special hours need a start and end minute');
+    }
+    if (dto.startMinute !== undefined && dto.endMinute !== undefined && dto.startMinute >= dto.endMinute) {
+      throw new BadRequestException('The override must end after it starts');
+    }
+    return this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
+      const doctor = await this.loadEditableDoctor(tx, user, doctorId);
+      return tx.dateOverride.create({
+        data: {
+          hospitalId: user.hospitalId!,
+          doctorId: doctor.id,
+          date: new Date(`${dto.date}T00:00:00Z`),
+          unavailable: dto.unavailable,
+          startMinute: dto.startMinute ?? null,
+          endMinute: dto.endMinute ?? null,
+        },
+        select: { id: true, date: true, unavailable: true, startMinute: true, endMinute: true },
+      });
+    });
+  }
+
+  deleteDateOverride(user: AuthUser, overrideId: string) {
+    return this.prisma.withTenant(this.hospitalCtx(user), async (tx) => {
+      const override = await tx.dateOverride.findFirst({ where: { id: overrideId, hospitalId: user.hospitalId! } });
+      if (!override) throw new NotFoundException('Override not found');
+      await this.loadEditableDoctor(tx, user, override.doctorId);
+      await tx.dateOverride.delete({ where: { id: overrideId } });
+      return { deleted: true };
+    });
+  }
+}

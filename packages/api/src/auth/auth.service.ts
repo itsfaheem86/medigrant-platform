@@ -8,6 +8,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, randomUUID } from 'crypto';
+import { BillingService } from '../billing/billing.service';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isValidTimeZone } from '../slots/slot-math';
@@ -28,6 +29,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
+    private readonly billing: BillingService,
   ) {}
 
   async login(dto: LoginDto) {
@@ -42,7 +44,7 @@ export class AuthService {
         (tx) => tx.hospital.findUnique({ where: { id: staff.hospitalId! }, select: { status: true } }),
       );
       if (!hospital || hospital.status !== 'active') {
-        throw new ForbiddenException('This hospital is not active');
+        throw new ForbiddenException('This hospital is not active yet. Complete payment or contact Medigrant.');
       }
     }
 
@@ -51,16 +53,27 @@ export class AuthService {
     return { token, user: { id: staff.id, name: staff.name, role: staff.role, hospitalId: staff.hospitalId } };
   }
 
-  // Free plan only for now. Pro needs Stripe checkout, which is built in the billing step.
+  // Who is signed in, and the doctor record if they are a doctor, so the UI can open their own schedule.
+  async me(user: AuthUser) {
+    const doctor =
+      user.role === 'doctor' && user.hospitalId
+        ? await this.prisma.withTenant({ role: 'staff', hospitalId: user.hospitalId }, (tx) =>
+            tx.doctor.findFirst({ where: { staffId: user.sub }, select: { id: true } }),
+          )
+        : null;
+    return { id: user.sub, role: user.role, hospitalId: user.hospitalId, doctorId: doctor?.id ?? null };
+  }
+
+  // Free signups are active at once. Pro signups stay pending until the Stripe webhook confirms payment.
   async registerHospital(dto: RegisterHospitalDto) {
-    if (dto.plan === 'pro') {
-      throw new BadRequestException('Pro signup needs Stripe checkout. It is built in the billing step.');
-    }
     if (!isValidTimeZone(dto.timezone)) {
       throw new BadRequestException(`Unknown timezone: ${dto.timezone}`);
     }
+    // Check Stripe before creating anything, so a Pro signup cannot leave a pending hospital with no payment link.
+    if (dto.plan === 'pro') this.billing.ensureConfigured();
 
-    const plan = await this.prisma.plan.findUniqueOrThrow({ where: { code: 'free' } });
+    const plan = await this.prisma.plan.findUniqueOrThrow({ where: { code: dto.plan } });
+    const isPro = dto.plan === 'pro';
     const hospitalId = randomUUID();
     const publicKey = `pk_${randomBytes(16).toString('hex')}`;
     const passwordHash = await bcrypt.hash(dto.password, 12);
@@ -74,7 +87,7 @@ export class AuthService {
             slug: dto.slug,
             address: dto.address,
             timezone: dto.timezone,
-            status: 'active',
+            status: isPro ? 'pending' : 'active',
             publicKey,
             allowedOrigins: [],
           },
@@ -89,7 +102,9 @@ export class AuthService {
           },
         });
         // createMany because the registration policy is INSERT-only, and create() needs RETURNING.
-        await tx.subscription.createMany({ data: [{ hospitalId, planId: plan.id, status: 'active' }] });
+        await tx.subscription.createMany({
+          data: [{ hospitalId, planId: plan.id, status: isPro ? 'incomplete' : 'active' }],
+        });
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -98,6 +113,13 @@ export class AuthService {
       throw error;
     }
 
-    return { hospitalId, slug: dto.slug };
+    if (!isPro) return { hospitalId, slug: dto.slug };
+
+    const checkoutUrl = await this.billing.createProCheckoutUrl({
+      hospitalId,
+      adminEmail: dto.adminEmail,
+      stripeCustomerId: null,
+    });
+    return { hospitalId, slug: dto.slug, checkoutUrl };
   }
 }

@@ -1,0 +1,123 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsEmail,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  Max,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
+
+export class CreateStaffDto {
+  @IsString()
+  @Length(2, 120)
+  name!: string;
+
+  @IsEmail()
+  email!: string;
+
+  @IsString()
+  @MinLength(10)
+  password!: string;
+
+  // Hospital admins are created with the hospital. Nurses are not part of the model.
+  @IsIn(['manager', 'doctor'])
+  role!: 'manager' | 'doctor';
+
+  // Public name for doctors. Defaults to the staff name.
+  @IsOptional()
+  @IsString()
+  @Length(2, 120)
+  displayName?: string;
+}
+
+export class UpdateDoctorDto {
+  @IsOptional()
+  @IsString()
+  @Length(2, 120)
+  displayName?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(5)
+  @Max(240)
+  slotIntervalMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(5)
+  @Max(480)
+  durationMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(120)
+  bufferMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10080)
+  minNoticeMinutes?: number;
+}
+
+export class WorkingWindowDto {
+  @IsInt()
+  @Min(0)
+  @Max(6)
+  weekday!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  startMinute!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  endMinute!: number;
+}
+
+export class WorkingHoursDto {
+  @IsArray()
+  @ArrayMaxSize(42)
+  @ValidateNested({ each: true })
+  @Type(() => WorkingWindowDto)
+  windows!: WorkingWindowDto[];
+}
+
+export class SpecialtiesDto {
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  specialtyIds!: string[];
+}
+
+export class DateOverrideDto {
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'date must be YYYY-MM-DD' })
+  date!: string;
+
+  @IsBoolean()
+  unavailable!: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  startMinute?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  endMinute?: number;
+}

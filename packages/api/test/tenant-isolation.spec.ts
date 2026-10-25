@@ -40,11 +40,16 @@ describe('tenant isolation (RLS as medigrant_app)', () => {
   });
 
   it('lets a hospital see only its own staff', async () => {
+    // Compare with the owner's view, so the test does not depend on how many rows the seed or other tests added.
+    const ownerView = await withTenant(db, { role: 'owner' }, (tx) =>
+      tx.staff.count({ where: { hospitalId: riversideId } }),
+    );
     const count = await withTenant(db, { role: 'staff', hospitalId: riversideId }, (tx) => tx.staff.count());
     const northgateVisible = await withTenant(db, { role: 'staff', hospitalId: riversideId }, (tx) =>
       tx.staff.count({ where: { email: { endsWith: 'northgate.test' } } }),
     );
-    expect(count).toBe(3);
+    expect(count).toBe(ownerView);
+    expect(count).toBeGreaterThan(0);
     expect(northgateVisible).toBe(0);
   });
 
@@ -60,16 +65,19 @@ describe('tenant isolation (RLS as medigrant_app)', () => {
     expect(doctor.displayName).not.toBe('hacked');
   });
 
-  it('lets the owner see every hospital', async () => {
-    const count = await withTenant(db, { role: 'owner' }, (tx) => tx.hospital.count());
-    expect(count).toBe(3);
+  it('lets the owner see every hospital, including pending ones', async () => {
+    const slugs = (await withTenant(db, { role: 'owner' }, (tx) =>
+      tx.hospital.findMany({ select: { slug: true } }),
+    )).map((h) => h.slug);
+    expect(slugs).toEqual(expect.arrayContaining(['riverside-medical', 'northgate-clinic', 'pending-health']));
   });
 
   it('lists only active hospitals to the public', async () => {
-    const hospitals = await withTenant(db, { role: 'public' }, (tx) =>
+    const slugs = (await withTenant(db, { role: 'public' }, (tx) =>
       tx.hospital.findMany({ select: { slug: true } }),
-    );
-    expect(hospitals.map((h) => h.slug).sort()).toEqual(['northgate-clinic', 'riverside-medical']);
+    )).map((h) => h.slug);
+    expect(slugs).toEqual(expect.arrayContaining(['riverside-medical', 'northgate-clinic']));
+    expect(slugs).not.toContain('pending-health');
   });
 
   it('returns busy time ranges without patient details', async () => {

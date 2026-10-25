@@ -1,0 +1,82 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { AuthUser } from '../tenant/tenant';
+import { BookingQueryDto, UpdateBookingStatusDto } from './dto/booking.dto';
+import { QaDto } from './dto/qa.dto';
+import { UpdateProfileDto } from './dto/profile.dto';
+import { BookingsAdminService } from './bookings-admin.service';
+import { DashboardService } from './dashboard.service';
+import { ProfileService } from './profile.service';
+import { QaService } from './qa.service';
+
+// Bookings, Q&A, dashboard, and the signed-in user's own profile.
+@ApiTags('admin')
+@Controller('admin')
+@UseGuards(JwtAuthGuard, RolesGuard)
+export class AdminPortalController {
+  constructor(
+    private readonly bookings: BookingsAdminService,
+    private readonly qa: QaService,
+    private readonly dashboard: DashboardService,
+    private readonly profile: ProfileService,
+  ) {}
+
+  @Get('bookings')
+  @Roles('hospital_admin', 'manager', 'doctor')
+  listBookings(@CurrentUser() user: AuthUser, @Query() query: BookingQueryDto) {
+    return this.bookings.list(user, query);
+  }
+
+  @Patch('bookings/:id')
+  @Roles('hospital_admin', 'manager', 'doctor')
+  updateBooking(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateBookingStatusDto) {
+    return this.bookings.updateStatus(user, id, dto.status);
+  }
+
+  @Get('qa')
+  @Roles('hospital_admin', 'manager', 'doctor')
+  listQa(@CurrentUser() user: AuthUser) {
+    return this.qa.list(user);
+  }
+
+  @Post('qa')
+  @Roles('hospital_admin')
+  createQa(@CurrentUser() user: AuthUser, @Body() dto: QaDto) {
+    return this.qa.create(user, dto);
+  }
+
+  @Patch('qa/:id')
+  @Roles('hospital_admin')
+  updateQa(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: QaDto) {
+    return this.qa.update(user, id, dto);
+  }
+
+  @Delete('qa/:id')
+  @Roles('hospital_admin')
+  @HttpCode(200)
+  deleteQa(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.qa.remove(user, id);
+  }
+
+  @Get('dashboard')
+  @Roles('hospital_admin', 'manager')
+  overview(@CurrentUser() user: AuthUser) {
+    return this.dashboard.overview(user);
+  }
+
+  @Get('profile')
+  @Roles('hospital_admin', 'manager', 'doctor', 'owner')
+  getProfile(@CurrentUser() user: AuthUser) {
+    return this.profile.get(user);
+  }
+
+  @Patch('profile')
+  @Roles('hospital_admin', 'manager', 'doctor', 'owner')
+  updateProfile(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDto) {
+    return this.profile.update(user, dto);
+  }
+}

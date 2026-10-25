@@ -1,5 +1,5 @@
 import { plainToInstance, Type } from 'class-transformer';
-import { IsNotEmpty, IsNumber, IsString, validateSync } from 'class-validator';
+import { IsNotEmpty, IsNumber, IsOptional, IsString, validateSync } from 'class-validator';
 
 class EnvironmentVariables {
   @IsString()
@@ -16,6 +16,18 @@ class EnvironmentVariables {
 
   @IsString()
   CORS_ORIGINS: string = '';
+
+  // Stripe is optional at startup. Billing endpoints return 503 when these are missing.
+  @IsOptional() @IsString() STRIPE_SECRET_KEY?: string;
+  @IsOptional() @IsString() STRIPE_WEBHOOK_SECRET?: string;
+  @IsOptional() @IsString() STRIPE_PRO_PRICE_ID?: string;
+
+  // Where Stripe sends the browser after checkout.
+  @IsOptional() @IsString() APP_PUBLIC_URL?: string;
+
+  // The chat assistant is optional at startup. Chat endpoints return 503 without a key.
+  @IsOptional() @IsString() ANTHROPIC_API_KEY?: string;
+  @IsOptional() @IsString() ANTHROPIC_MODEL?: string;
 }
 
 export function validateEnv(config: Record<string, unknown>) {

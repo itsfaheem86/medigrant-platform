@@ -1,8 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
+import { BillingModule } from './billing/billing.module';
+import { BookingsModule } from './bookings/bookings.module';
+import { CatalogModule } from './catalog/catalog.module';
+import { ChatModule } from './chat/chat.module';
 import { validateEnv } from './config/env.validation';
 import { HealthModule } from './health/health.module';
+import { PlatformModule } from './platform/platform.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SlotsModule } from './slots/slots.module';
 
@@ -13,6 +19,12 @@ import { SlotsModule } from './slots/slots.module';
     HealthModule,
     AuthModule,
     SlotsModule,
+    BookingsModule,
+    BillingModule,
+    AdminModule,
+    PlatformModule,
+    ChatModule,
+    CatalogModule,
   ],
 })
 export class AppModule {}

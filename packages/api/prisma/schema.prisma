@@ -28,6 +28,7 @@ enum StaffRole {
 }
 
 enum SubscriptionStatus {
+  incomplete
   active
   past_due
   canceled
@@ -170,9 +171,10 @@ model DateOverride {
   @@index([hospitalId])
 }
 
-// The unique (doctorId, startUtc) blocks a slot even after cancellation.
-// Freeing cancelled slots needs a partial unique index, which Prisma cannot
-// express yet. This is a known gap to fix before cancellation ships.
+// One active booking per doctor and start time. The uniqueness is a partial index
+// (WHERE status <> 'cancelled') that Prisma cannot express, so it lives in
+// migrations/20261025000200_booking_active_slot_index. Do not add @@unique here,
+// and do not let `prisma migrate dev` drop that index.
 model Booking {
   id           String        @id @default(cuid())
   hospitalId   String
@@ -189,7 +191,6 @@ model Booking {
   reason       String?
   createdAt    DateTime      @default(now())
 
-  @@unique([doctorId, startUtc])
   @@index([hospitalId, startUtc])
 }
 

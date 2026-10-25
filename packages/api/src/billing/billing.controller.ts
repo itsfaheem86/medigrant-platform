@@ -1,0 +1,27 @@
+import { Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { AuthUser } from '../tenant/tenant';
+import { BillingService } from './billing.service';
+
+@ApiTags('billing')
+@Controller('admin/billing')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('hospital_admin')
+export class BillingController {
+  constructor(private readonly billing: BillingService) {}
+
+  @Get()
+  current(@CurrentUser() user: AuthUser) {
+    return this.billing.currentPlan(user);
+  }
+
+  @Post('checkout')
+  @HttpCode(200)
+  checkout(@CurrentUser() user: AuthUser) {
+    return this.billing.startCheckout(user);
+  }
+}
