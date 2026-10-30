@@ -116,7 +116,7 @@ export function BookingsPage({ role }: { role: Role }) {
                     <TableCell className="font-medium">{b.patientName}</TableCell>
                     <TableCell className="text-muted-foreground">{b.patientEmail ?? b.patientPhone ?? '-'}</TableCell>
                     <TableCell>
-                      <VisitCell booking={b} />
+                      <VisitCell booking={b} role={role} />
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className="capitalize">{b.source}</Badge>
