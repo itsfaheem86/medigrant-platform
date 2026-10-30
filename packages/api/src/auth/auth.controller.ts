@@ -1,7 +1,7 @@
-import { Body, Controller, Get, HttpCode, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Request, Response } from 'express';
-import { enforceRateLimit, FIFTEEN_MINUTES, MINUTE } from '../common/rate-limit';
+import { Response } from 'express';
+import { FIFTEEN_MINUTES, MINUTE, RateLimit } from '../common/rate-limit';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './current-user.decorator';
 import { ChoosePlanDto } from './dto/choose-plan.dto';
@@ -20,9 +20,8 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(200)
-  async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    // Brute-force guard: 10 attempts per IP and email every 15 minutes.
-    enforceRateLimit(`login:${req.ip}:${dto.email.toLowerCase()}`, 10, FIFTEEN_MINUTES);
+  @RateLimit({ scope: 'login', max: 10, windowMs: FIFTEEN_MINUTES, byEmail: true })
+  async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const { token, user } = await this.auth.login(dto);
     res.cookie(ACCESS_COOKIE, token, {
       httpOnly: true,
@@ -48,23 +47,23 @@ export class AuthController {
   // Password reset, step 1: emails a link. Same answer whether or not the account exists.
   @Post('password/forgot')
   @HttpCode(200)
-  forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request) {
-    enforceRateLimit(`forgot:${req.ip}`, 5, FIFTEEN_MINUTES);
+  @RateLimit({ scope: 'forgot', max: 5, windowMs: FIFTEEN_MINUTES })
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.auth.requestPasswordReset(dto.email);
   }
 
   // Password reset, step 2: sets the new password from the emailed token.
   @Post('password/reset')
   @HttpCode(200)
-  resetPassword(@Body() dto: ResetPasswordDto, @Req() req: Request) {
-    enforceRateLimit(`reset:${req.ip}`, 10, FIFTEEN_MINUTES);
+  @RateLimit({ scope: 'reset', max: 10, windowMs: FIFTEEN_MINUTES })
+  resetPassword(@Body() dto: ResetPasswordDto) {
     return this.auth.resetPassword(dto.token, dto.password);
   }
 
   // Live check while the admin types the profile link. Only the answer (free or taken) is returned.
   @Get('hospital-slug-available')
-  hospitalSlugAvailable(@Query('slug') slug: string, @Req() req: Request) {
-    enforceRateLimit(`slug:${req.ip}`, 60, MINUTE);
+  @RateLimit({ scope: 'slug', max: 60, windowMs: MINUTE })
+  hospitalSlugAvailable(@Query('slug') slug: string) {
     if (!/^[a-z0-9-]{3,60}$/.test(slug ?? '')) return { available: false };
     return this.auth.hospitalSlugAvailable(slug);
   }

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
-import { enforceRateLimit, FIFTEEN_MINUTES, MINUTE } from '../common/rate-limit';
+import { FIFTEEN_MINUTES, HOUR, RateLimit } from '../common/rate-limit';
 import { PatientAuthGuard } from './patient-auth.guard';
 import {
   PatientForgotDto,
@@ -14,7 +14,6 @@ import {
 import { PATIENT_COOKIE, PatientsService } from './patients.service';
 
 const COOKIE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
-const HOUR = 60 * MINUTE;
 
 // Patient sign-up, sign-in, password reset, and the patient's own bookings. Patients use their own cookie, so a
 // staff session never works here.
@@ -24,8 +23,8 @@ export class PatientsController {
   constructor(private readonly patients: PatientsService) {}
 
   @Post('auth/register')
-  async register(@Body() dto: PatientRegisterDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    enforceRateLimit(`patient-register:${req.ip}`, 10, HOUR);
+  @RateLimit({ scope: 'patient-register', max: 10, windowMs: HOUR })
+  async register(@Body() dto: PatientRegisterDto, @Res({ passthrough: true }) res: Response) {
     const patient = await this.patients.register(dto);
     await this.setSession(res, patient.id);
     return patient;
@@ -33,8 +32,8 @@ export class PatientsController {
 
   @Post('auth/login')
   @HttpCode(200)
-  async login(@Body() dto: PatientLoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    enforceRateLimit(`patient-login:${req.ip}:${dto.email.toLowerCase()}`, 10, FIFTEEN_MINUTES);
+  @RateLimit({ scope: 'patient-login', max: 10, windowMs: FIFTEEN_MINUTES, byEmail: true })
+  async login(@Body() dto: PatientLoginDto, @Res({ passthrough: true }) res: Response) {
     const patient = await this.patients.login(dto.email, dto.password);
     await this.setSession(res, patient.id);
     return patient;
@@ -76,15 +75,15 @@ export class PatientsController {
 
   @Post('auth/forgot')
   @HttpCode(200)
-  forgot(@Body() dto: PatientForgotDto, @Req() req: Request) {
-    enforceRateLimit(`patient-forgot:${req.ip}`, 5, FIFTEEN_MINUTES);
+  @RateLimit({ scope: 'patient-forgot', max: 5, windowMs: FIFTEEN_MINUTES })
+  forgot(@Body() dto: PatientForgotDto) {
     return this.patients.requestPasswordReset(dto.email);
   }
 
   @Post('auth/reset')
   @HttpCode(200)
-  reset(@Body() dto: PatientResetDto, @Req() req: Request) {
-    enforceRateLimit(`patient-reset:${req.ip}`, 10, FIFTEEN_MINUTES);
+  @RateLimit({ scope: 'patient-reset', max: 10, windowMs: FIFTEEN_MINUTES })
+  reset(@Body() dto: PatientResetDto) {
     return this.patients.resetPassword(dto.token, dto.password);
   }
 
