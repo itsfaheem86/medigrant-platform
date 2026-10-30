@@ -8,17 +8,8 @@ import { Label } from '@/components/ui/label';
 import { AccountError, PatientMe } from '../api';
 import { useChangePatientPassword, useUpdatePatient } from '../hooks/use-patient';
 
-// Name and phone, and the password. Changing the password signs out other devices, not this one.
-export function AccountSettings({ me }: { me: PatientMe }) {
-  return (
-    <div className="grid gap-6 md:grid-cols-2">
-      <DetailsForm me={me} />
-      <PasswordForm />
-    </div>
-  );
-}
-
-function DetailsForm({ me }: { me: PatientMe }) {
+// Name and phone. Shown on the Details screen.
+export function DetailsForm({ me }: { me: PatientMe }) {
   const update = useUpdatePatient();
   const [name, setName] = useState(me.name);
   const [phone, setPhone] = useState(me.phone ?? '');
@@ -65,7 +56,8 @@ function DetailsForm({ me }: { me: PatientMe }) {
   );
 }
 
-function PasswordForm() {
+// Changing the password signs out other devices, not this one. Shown on the Password screen.
+export function PasswordForm() {
   const change = useChangePatientPassword();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');

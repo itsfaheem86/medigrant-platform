@@ -4,33 +4,16 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { AccountSettings } from '@/features/account/components/account-settings';
 import { AccountBooking, AccountError } from '@/features/account/api';
 import { useAccountBookings, useCancelBooking } from '@/features/account/hooks/use-account-bookings';
 import { usePatientMe } from '@/features/account/hooks/use-patient';
 
-export default function AccountPage() {
+// Appointments screen: upcoming and past bookings. Details and password are on their own screens.
+export default function AccountAppointmentsPage() {
   const me = usePatientMe();
   const bookings = useAccountBookings(Boolean(me.data));
 
-  if (me.isLoading) return <p className="py-16 text-center text-sm text-muted-foreground">Loading your account...</p>;
-
-  if (!me.data) {
-    return (
-      <div className="mx-auto max-w-md py-16 text-center">
-        <h1 className="text-2xl font-semibold">Sign in to see your appointments</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Bookings made while signed in are saved here.</p>
-        <div className="mt-6 flex justify-center gap-3">
-          <Button asChild>
-            <Link href="/login">Sign in</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/register">Create account</Link>
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  if (!me.data) return null;
 
   const now = Date.now();
   const all = bookings.data ?? [];
@@ -38,14 +21,7 @@ export default function AccountPage() {
   const past = all.filter((b) => !upcoming.includes(b)).sort(byStart).reverse();
 
   return (
-    <div className="space-y-10 py-10">
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Hello, {me.data.name.split(' ')[0]}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{me.data.email}</p>
-      </div>
-
-      <AccountSettings me={me.data} />
-
+    <div className="space-y-10">
       <section className="space-y-4">
         <h2 className="text-lg font-semibold">Upcoming appointments</h2>
         {bookings.isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
