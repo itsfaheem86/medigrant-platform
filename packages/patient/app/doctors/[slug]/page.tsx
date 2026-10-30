@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { API_URL, DoctorProfile, getJson, initialsOf } from '@/lib/api';
 import { toneFor } from '@/lib/tones';
+import { Info } from '@/features/doctors/components/info-tile';
 
 export default async function DoctorPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -81,18 +82,3 @@ export default async function DoctorPage({ params }: { params: Promise<{ slug: s
   );
 }
 
-function Info({ icon: Icon, title, text }: { icon: React.ComponentType<{ className?: string }>; title: string; text: string }) {
-  return (
-    <Card>
-      <CardContent className="flex items-start gap-3 p-4">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Icon className="size-4" />
-        </span>
-        <div className="min-w-0">
-          <p className="text-xs text-muted-foreground">{title}</p>
-          <p className="text-sm font-medium">{text}</p>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}

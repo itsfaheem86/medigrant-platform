@@ -1,6 +1,6 @@
 'use client';
 
-import { DetailsForm } from '@/features/account/components/account-settings';
+import { DetailsForm } from '@/features/account/components/details-form';
 import { usePatientMe } from '@/features/account/hooks/use-patient';
 
 // Details screen: name and phone.

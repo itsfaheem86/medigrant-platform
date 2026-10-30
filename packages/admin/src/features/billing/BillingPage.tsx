@@ -1,4 +1,4 @@
-import { Check, Sparkles, X } from 'lucide-react';
+import { Check, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getErrorMessage } from '@/lib/errors';
 import { useCurrentPlanQuery, useStartCheckoutMutation } from '@/services/api';
+import { Feature } from '@/features/billing/components/plan-feature';
 
 // Current plan, usage against the plan's limits, and the upgrade path. Stripe Checkout takes over for payment.
 export function BillingPage() {
@@ -122,18 +123,3 @@ export function BillingPage() {
   );
 }
 
-// Included features get a green check. Features outside the plan get a muted cross, without strikethrough.
-function Feature({ included, children }: { included: boolean; children: React.ReactNode }) {
-  return (
-    <li className="flex items-center gap-3">
-      <span
-        className={`flex size-5 shrink-0 items-center justify-center rounded-full ${
-          included ? 'bg-emerald-100 text-emerald-700' : 'bg-muted text-muted-foreground'
-        }`}
-      >
-        {included ? <Check className="size-3.5" /> : <X className="size-3" />}
-      </span>
-      <span className={included ? 'text-foreground' : 'text-muted-foreground'}>{children}</span>
-    </li>
-  );
-}

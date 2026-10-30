@@ -1,12 +1,10 @@
 'use client';
 
-import Link from 'next/link';
-import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { AccountBooking, AccountError } from '@/features/account/api';
-import { useAccountBookings, useCancelBooking } from '@/features/account/hooks/use-account-bookings';
+import { AccountBooking } from '@/features/account/api';
+import { useAccountBookings } from '@/features/account/hooks/use-account-bookings';
 import { usePatientMe } from '@/features/account/hooks/use-patient';
+import { BookingCard } from '@/features/account/components/booking-card';
+import { EmptyState } from '@/features/account/components/empty-state';
 
 // Appointments screen: upcoming and past bookings. Details and password are on their own screens.
 export default function AccountAppointmentsPage() {
@@ -52,76 +50,3 @@ function byStart(a: AccountBooking, b: AccountBooking) {
   return new Date(a.startUtc).getTime() - new Date(b.startUtc).getTime();
 }
 
-function EmptyState({ text, actionHref, actionLabel }: { text: string; actionHref?: string; actionLabel?: string }) {
-  return (
-    <div className="rounded-xl border border-dashed py-8 text-center text-sm text-muted-foreground">
-      <p>{text}</p>
-      {actionHref && (
-        <Link href={actionHref} className="mt-2 inline-block font-medium text-foreground underline-offset-4 hover:underline">
-          {actionLabel}
-        </Link>
-      )}
-    </div>
-  );
-}
-
-function BookingCard({ booking, cancellable = false }: { booking: AccountBooking; cancellable?: boolean }) {
-  const cancel = useCancelBooking();
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const start = new Date(booking.startUtc);
-
-  async function onCancel() {
-    setError(null);
-    try {
-      await cancel.mutateAsync(booking.id);
-      setConfirming(false);
-    } catch (err) {
-      setError(err instanceof AccountError ? err.message : 'Could not cancel. Please try again.');
-    }
-  }
-
-  return (
-    <Card>
-      <CardContent className="space-y-3 p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="font-semibold">{booking.doctor.displayName}</p>
-            <p className="text-sm text-muted-foreground">{booking.hospital.name}</p>
-          </div>
-          <StatusPill status={booking.status} />
-        </div>
-        <p className="text-sm">
-          {start.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-          {' · '}
-          {start.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
-        </p>
-        {booking.hospital.address && <p className="text-xs text-muted-foreground">{booking.hospital.address}</p>}
-
-        {cancellable &&
-          (confirming ? (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className="text-sm">Cancel this appointment?</span>
-              <Button size="sm" variant="destructive" onClick={onCancel} disabled={cancel.isPending}>
-                {cancel.isPending ? 'Cancelling...' : 'Yes, cancel'}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-                Keep it
-              </Button>
-            </div>
-          ) : (
-            <Button size="sm" variant="outline" onClick={() => setConfirming(true)}>
-              Cancel appointment
-            </Button>
-          ))}
-        {error && <p className="text-sm text-destructive">{error}</p>}
-      </CardContent>
-    </Card>
-  );
-}
-
-function StatusPill({ status }: { status: AccountBooking['status'] }) {
-  const label = status === 'confirmed' ? 'Confirmed' : status === 'cancelled' ? 'Cancelled' : 'Completed';
-  const tone = status === 'confirmed' ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-muted-foreground';
-  return <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${tone}`}>{label}</span>;
-}

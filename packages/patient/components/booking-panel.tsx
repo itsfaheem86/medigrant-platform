@@ -20,6 +20,7 @@ import { BookingError } from '@/features/booking/api';
 import { useBookingDraft } from '@/features/booking/hooks/use-booking-draft';
 import { useCreateBooking } from '@/features/booking/hooks/use-create-booking';
 import { useDaySlots } from '@/features/booking/hooks/use-day-slots';
+import { Required } from '@/features/booking/components/required-mark';
 
 const schema = z.object({
   patientName: z.string().trim().min(2, 'Enter your full name').max(120),
@@ -32,11 +33,6 @@ type FormValues = z.infer<typeof schema>;
 function localDateString(date: Date) {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-// Red asterisk for required fields. The form footer explains it.
-function Required() {
-  return <span className="ml-0.5 text-destructive" aria-hidden="true">*</span>;
 }
 
 // Choose a day, choose a time, and book. Only days with open slots can be picked.

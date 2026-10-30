@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { accountApi, AccountError } from '@/features/account/api';
-import { AuthCard, FieldError, TextLink } from '@/features/account/components/auth-card';
+import { AuthCard } from '@/features/account/components/auth-card';
+import { FieldError } from '@/features/account/components/field-error';
+import { TextLink } from '@/features/account/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

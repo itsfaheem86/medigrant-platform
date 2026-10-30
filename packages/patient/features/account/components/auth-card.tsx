@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 // Shared layout for the patient sign-in, sign-up and password pages.
@@ -25,19 +24,3 @@ export function AuthCard({
   );
 }
 
-export function FieldError({ message }: { message?: string }) {
-  if (!message) return null;
-  return (
-    <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-      {message}
-    </p>
-  );
-}
-
-export function TextLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Link href={href} className="font-medium text-foreground underline-offset-4 hover:underline">
-      {children}
-    </Link>
-  );
-}

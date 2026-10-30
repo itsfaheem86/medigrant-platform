@@ -1,6 +1,6 @@
 'use client';
 
-import { PasswordForm } from '@/features/account/components/account-settings';
+import { PasswordForm } from '@/features/account/components/password-form';
 import { usePatientMe } from '@/features/account/hooks/use-patient';
 
 // Password screen. Changing it signs out other devices.

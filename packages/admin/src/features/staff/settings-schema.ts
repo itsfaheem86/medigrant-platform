@@ -1,0 +1,17 @@
+import { z } from 'zod';
+import { SLUG_RE } from '@/features/staff/hooks/use-slug-check';
+
+export const settingsSchema = z.object({
+  displayName: z.string().trim().min(2, 'Enter a public name').max(120),
+  slug: z
+    .string()
+    .trim()
+    .min(3, 'At least 3 characters')
+    .max(60)
+    .regex(SLUG_RE, 'Use lowercase letters, numbers and single hyphens'),
+  durationMinutes: z.number().int().min(5).max(480),
+  slotIntervalMinutes: z.number().int().min(5).max(240),
+  bufferMinutes: z.number().int().min(0).max(120),
+  minNoticeMinutes: z.number().int().min(0).max(10080),
+});
+export type SettingsValues = z.infer<typeof settingsSchema>;

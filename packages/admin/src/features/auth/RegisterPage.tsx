@@ -1,50 +1,21 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, Globe2, MapPin, Sparkles, UserRound, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, CheckCircle2, Globe2, MapPin, Sparkles, UserRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useForm, type FieldPath, type UseFormRegisterReturn } from 'react-hook-form';
+import { useForm, type FieldPath } from 'react-hook-form';
 import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/password-input';
-import { Label } from '@/components/ui/label';
 import { getErrorMessage } from '@/lib/errors';
 import { useChoosePlanMutation, useHospitalSlugAvailableQuery, useRegisterHospitalMutation } from '@/services/api';
-
-const schema = z.object({
-  hospitalName: z.string().trim().min(2, 'Enter the hospital name').max(120),
-  slug: z
-    .string()
-    .trim()
-    .min(3, 'At least 3 characters')
-    .max(60)
-    .regex(/^[a-z0-9-]+$/, 'Use lowercase letters, numbers and hyphens'),
-  address: z.string().trim().max(300).optional(),
-  timezone: z.string().min(1, 'Pick a timezone'),
-  adminName: z.string().trim().min(2, 'Enter your name').max(120),
-  adminEmail: z.email('Enter a valid email'),
-  password: z.string().min(8, 'At least 8 characters'),
-  plan: z.enum(['free', 'pro']),
-});
-type FormValues = z.infer<typeof schema>;
-
-type Step = {
-  title: string;
-  label: string;
-  icon: LucideIcon;
-  fields: FieldPath<FormValues>[];
-};
-
-// Steps 1-3 create the hospital account when step 3 is continued. Step 4 chooses the plan for that hospital.
-const STEPS: Step[] = [
-  { title: 'Tell us about your hospital', label: 'Hospital', icon: Building2, fields: ['hospitalName', 'slug', 'address'] },
-  { title: 'Where and when you open', label: 'Location', icon: MapPin, fields: ['timezone'] },
-  { title: 'Create the admin account', label: 'Admin', icon: UserRound, fields: ['adminName', 'adminEmail', 'password'] },
-  { title: 'Choose a plan', label: 'Plan', icon: Sparkles, fields: ['plan'] },
-];
-const ACCOUNT_STEP = 2;
-const PLAN_STEP = 3;
+import { ACCOUNT_STEP, PLAN_STEP, STEPS, schema, type FormValues } from '@/features/auth/registration-steps';
+import { Progress } from '@/features/auth/components/registration-progress';
+import { Field } from '@/features/auth/components/form-field';
+import { PlanCard } from '@/features/auth/components/plan-card';
+import { Summary } from '@/features/auth/components/registration-summary';
+import { SlugHint, type SlugStatus } from '@/features/auth/components/slug-hint';
 
 // Drafts survive a refresh. They are kept in sessionStorage, which clears when the tab closes.
 // The password is never stored. Once the account exists, the setup token is stored so the plan step can finish.
@@ -454,149 +425,3 @@ export function RegisterPage() {
   );
 }
 
-type SlugStatus = 'hidden' | 'invalid' | 'checking' | 'available' | 'taken';
-
-// What the live check says about the profile link, shown above the field.
-function SlugHint({ status }: { status: SlugStatus }) {
-  const hint: Record<SlugStatus, { label: string; className: string } | null> = {
-    hidden: null,
-    invalid: null,
-    checking: { label: 'Checking...', className: 'text-muted-foreground' },
-    available: { label: 'Available', className: 'text-emerald-700' },
-    taken: { label: 'Already taken. Choose another profile link.', className: 'text-destructive' },
-  };
-  const current = hint[status];
-  if (!current) return null;
-  return <p className={`text-xs font-medium ${current.className}`}>{current.label}</p>;
-}
-
-function Progress({ step }: { step: number }) {
-  return (
-    <ol className="grid grid-cols-4 gap-2 border-b px-6 py-5 md:px-8">
-      {STEPS.map((s, index) => {
-        const done = index < step;
-        const active = index === step;
-        const Icon = s.icon;
-        return (
-          <li key={s.label} className="flex flex-col items-center gap-2 text-center">
-            <span
-              className={[
-                'flex size-10 items-center justify-center rounded-full border-2 transition-colors',
-                done && 'border-emerald-600 bg-emerald-600 text-white',
-                active && 'border-emerald-600 bg-emerald-50 text-emerald-700 shadow-md shadow-emerald-600/20',
-                !done && !active && 'border-muted bg-background text-muted-foreground',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            >
-              {done ? <Check className="size-5" /> : <Icon className="size-5" />}
-            </span>
-            <span className={`text-xs font-medium ${active ? 'text-foreground' : 'text-muted-foreground'}`}>{s.label}</span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-function Field({
-  label,
-  hint,
-  error,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-2">
-      <Label className="text-sm font-medium">{label}</Label>
-      {children}
-      {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {error && <p className="text-xs text-destructive">{error}</p>}
-    </div>
-  );
-}
-
-function PlanCard({
-  value,
-  title,
-  price,
-  note,
-  points,
-  register,
-  selected,
-  highlight,
-}: {
-  value: 'free' | 'pro';
-  title: string;
-  price: string;
-  note: string;
-  points: string[];
-  register: UseFormRegisterReturn<'plan'>;
-  selected: boolean;
-  highlight?: boolean;
-}) {
-  return (
-    <label
-      className={[
-        'relative flex cursor-pointer flex-col gap-3 rounded-2xl border-2 p-5 transition',
-        selected ? 'border-emerald-600 bg-emerald-50/60 shadow-lg shadow-emerald-600/10' : 'border-border hover:border-emerald-300',
-      ].join(' ')}
-    >
-      <input type="radio" value={value} className="sr-only" {...register} />
-      {highlight && (
-        <span className="absolute -top-3 right-4 rounded-full bg-gradient-to-r from-teal-600 to-cyan-600 px-3 py-0.5 text-xs font-medium text-white">
-          Most popular
-        </span>
-      )}
-      <div className="flex items-center justify-between">
-        <span className="text-lg font-semibold">{title}</span>
-        <span
-          className={`flex size-6 items-center justify-center rounded-full border-2 ${
-            selected ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-muted-foreground/40'
-          }`}
-        >
-          {selected && <Check className="size-3.5" />}
-        </span>
-      </div>
-      <div>
-        <span className="text-3xl font-semibold tracking-tight">{price}</span>
-        <p className="text-xs text-muted-foreground">{note}</p>
-      </div>
-      <ul className="space-y-1.5 text-sm text-muted-foreground">
-        {points.map((p) => (
-          <li key={p} className="flex items-center gap-2">
-            <Check className="size-4 text-emerald-600" />
-            {p}
-          </li>
-        ))}
-      </ul>
-    </label>
-  );
-}
-
-// What will be created, shown before the admin chooses a plan. The password is not shown.
-function Summary({ values }: { values: Partial<FormValues> }) {
-  const rows: [string, string | undefined][] = [
-    ['Hospital', values.hospitalName],
-    ['Profile link', values.slug ? `/hospitals/${values.slug}` : undefined],
-    ['Timezone', values.timezone],
-    ['Admin', values.adminName && values.adminEmail ? `${values.adminName} · ${values.adminEmail}` : undefined],
-  ];
-  return (
-    <div className="rounded-2xl bg-muted/50 p-5">
-      <p className="mb-3 text-sm font-semibold">Review</p>
-      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="truncate font-medium">{value || '—'}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}

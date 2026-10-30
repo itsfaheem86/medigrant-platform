@@ -11,40 +11,17 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { DateOverrides } from '@/features/staff/DateOverrides';
-import { SLUG_RE, useSlugCheck, type SlugStatus } from '@/features/staff/hooks/use-slug-check';
+import { SLUG_RE, useSlugCheck } from '@/features/staff/hooks/use-slug-check';
 import { getErrorMessage } from '@/lib/errors';
-import { ChangeEvent } from 'react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import {
-  DoctorDetail,
-  useConfirmPhotoMutation,
-  useDoctorQuery,
-  usePresignPhotoMutation,
-  useRemovePhotoMutation,
-  useSetWorkingHoursMutation,
-  useUpdateDoctorMutation,
-  WorkingWindow,
-} from '@/services/api';
+import { DoctorDetail, useDoctorQuery, useSetWorkingHoursMutation, useUpdateDoctorMutation, WorkingWindow } from '@/services/api';
+import { PhotoUploader } from '@/features/staff/components/photo-uploader';
+import { SlugHint } from '@/features/staff/components/staff-slug-hint';
+import { NumberField } from '@/features/staff/components/number-field';
+import { settingsSchema, type SettingsValues } from '@/features/staff/settings-schema';
 
-const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 
 // Cal.com-style settings: appointment length, how often a new slot starts, the gap around each
 // appointment, and the minimum notice a patient needs.
-const schema = z.object({
-  displayName: z.string().trim().min(2, 'Enter a public name').max(120),
-  slug: z
-    .string()
-    .trim()
-    .min(3, 'At least 3 characters')
-    .max(60)
-    .regex(SLUG_RE, 'Use lowercase letters, numbers and single hyphens'),
-  durationMinutes: z.number().int().min(5).max(480),
-  slotIntervalMinutes: z.number().int().min(5).max(240),
-  bufferMinutes: z.number().int().min(0).max(120),
-  minNoticeMinutes: z.number().int().min(0).max(10080),
-});
-type SettingsValues = z.infer<typeof schema>;
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 // The API uses 0 = Sunday. The list above starts on Monday, so map between the two.
@@ -81,7 +58,7 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
   const [rows, setRows] = useState<DayRow[]>(rowsFrom([]).rows);
   const [hasExtraWindows, setHasExtraWindows] = useState(false);
 
-  const form = useForm<SettingsValues>({ resolver: zodResolver(schema) });
+  const form = useForm<SettingsValues>({ resolver: zodResolver(settingsSchema) });
   const slugValue = form.watch('slug') ?? '';
   const slugStatus = useSlugCheck(doctorId, slugValue, data?.slug ?? '');
 
@@ -243,112 +220,3 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
   );
 }
 
-// Photo upload goes straight from the browser to S3 with a presigned POST. The API only issues the
-// policy and confirms the object afterwards. The type and size checks here are for a quick error;
-// the signed policy enforces them in S3.
-function PhotoUploader({ doctorId, name, photoUrl }: { doctorId: string; name: string; photoUrl: string | null }) {
-  const [presign] = usePresignPhotoMutation();
-  const [confirm] = useConfirmPhotoMutation();
-  const [remove] = useRemovePhotoMutation();
-  const [busy, setBusy] = useState(false);
-
-  async function onPick(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    if (!PHOTO_TYPES.includes(file.type)) {
-      toast.error('Use a JPEG, PNG or WebP image');
-      return;
-    }
-    if (file.size > PHOTO_MAX_BYTES) {
-      toast.error('Photos must be 2 MB or smaller');
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const target = await presign({ doctorId, contentType: file.type }).unwrap();
-      const form = new FormData();
-      Object.entries(target.fields).forEach(([key, value]) => form.append(key, value));
-      form.append('file', file); // the file must be the last field
-      const upload = await fetch(target.url, { method: 'POST', body: form });
-      if (!upload.ok) throw new Error('The photo could not be uploaded to storage');
-      await confirm({ doctorId, key: target.key }).unwrap();
-      toast.success('Photo updated');
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onRemove() {
-    try {
-      await remove(doctorId).unwrap();
-      toast.success('Photo removed');
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    }
-  }
-
-  const initials = name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Photo</CardTitle>
-        <CardDescription>Shown to patients on your profile. JPEG, PNG or WebP, up to 2 MB.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-wrap items-center gap-4">
-        <Avatar className="size-20">
-          {photoUrl && <AvatarImage src={photoUrl} alt={name} />}
-          <AvatarFallback className="text-lg">{initials}</AvatarFallback>
-        </Avatar>
-        <div className="flex flex-wrap gap-2">
-          <Label htmlFor="photo" className="inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-sm font-medium hover:bg-accent">
-            {busy ? 'Uploading...' : photoUrl ? 'Replace photo' : 'Upload photo'}
-          </Label>
-          <input id="photo" type="file" accept={PHOTO_TYPES.join(',')} className="sr-only" onChange={onPick} disabled={busy} />
-          {photoUrl && (
-            <Button type="button" variant="ghost" onClick={onRemove} disabled={busy}>
-              Remove
-            </Button>
-          )}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-// What the patient link check says, shown under the field.
-function SlugHint({ status }: { status: SlugStatus }) {
-  const text: Record<SlugStatus, { label: string; className: string } | null> = {
-    unchanged: null,
-    invalid: { label: 'Use lowercase letters, numbers and single hyphens', className: 'text-muted-foreground' },
-    checking: { label: 'Checking...', className: 'text-muted-foreground' },
-    available: { label: 'Available', className: 'text-emerald-700' },
-    taken: { label: 'Already in use. Choose another link.', className: 'text-destructive' },
-  };
-  const hint = text[status];
-  if (!hint) return null;
-  return <p className={`text-xs ${hint.className}`}>{hint.label}</p>;
-}
-
-function NumberField({
-  id,
-  label,
-  form,
-}: {
-  id: 'durationMinutes' | 'slotIntervalMinutes' | 'bufferMinutes' | 'minNoticeMinutes';
-  label: string;
-  form: ReturnType<typeof useForm<SettingsValues>>;
-}) {
-  const error = form.formState.errors[id];
-  return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
-      <Input id={id} type="number" min={0} {...form.register(id, { valueAsNumber: true })} />
-      {error && <p className="text-xs text-destructive">{error.message}</p>}
-    </div>
-  );
-}
