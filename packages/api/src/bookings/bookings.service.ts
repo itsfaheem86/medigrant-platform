@@ -5,13 +5,21 @@ import { Prisma } from '../generated/prisma/client';
 import { formatInZone } from '../slots/slot-math';
 import { SlotsService } from '../slots/slots.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
+import { MailerService } from '../mail/mailer.service';
+import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class BookingsService {
+  private readonly patientSiteUrl: string;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly slots: SlotsService,
-  ) {}
+    private readonly mailer: MailerService,
+    config: ConfigService,
+  ) {
+    this.patientSiteUrl = (config.get<string>('PATIENT_SITE_URL') ?? 'http://localhost:4000').replace(/\/$/, '');
+  }
 
   // What the confirmation page may show: time, doctor and hospital. No patient details.
   async confirmation(bookingId: string) {
@@ -45,7 +53,13 @@ export class BookingsService {
     const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
       tx.doctor.findUnique({
         where: { id: dto.doctorId, active: true },
-        select: { hospitalId: true, offersInPerson: true, offersVideo: true, hospital: { select: { timezone: true } } },
+        select: {
+          hospitalId: true,
+          offersInPerson: true,
+          offersVideo: true,
+          displayName: true,
+          hospital: { select: { timezone: true, name: true } },
+        },
       }),
     );
     if (!doctor) throw new NotFoundException('Doctor not found');
@@ -64,7 +78,7 @@ export class BookingsService {
     // The unique index on active bookings is the real guard. Two requests can both pass
     // the check above, and only one insert succeeds.
     try {
-      return await this.prisma.withTenant({ role: 'booking', hospitalId: doctor.hospitalId }, (tx) =>
+      const booking = await this.prisma.withTenant({ role: 'booking', hospitalId: doctor.hospitalId }, (tx) =>
         tx.booking.create({
           data: {
             hospitalId: doctor.hospitalId,
@@ -88,6 +102,28 @@ export class BookingsService {
           select: { id: true, startUtc: true, endUtc: true, status: true, receiptToken: true },
         }),
       );
+
+      // Confirmation email, when the patient gave an address. The mailer logs failures and never throws.
+      if (booking && dto.patientEmail) {
+        const when = new Date(booking.startUtc).toLocaleString('en-GB', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: doctor.hospital.timezone,
+        });
+        await this.mailer.sendBookingConfirmation({
+          to: dto.patientEmail,
+          patientName: dto.patientName,
+          doctorName: doctor.displayName,
+          hospitalName: doctor.hospital.name,
+          when: `${when} (${doctor.hospital.timezone})`,
+          confirmationUrl: `${this.patientSiteUrl}/booking/confirmed?ref=${encodeURIComponent(booking.id)}&t=${encodeURIComponent(booking.receiptToken)}`,
+        });
+      }
+      return booking;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('That slot was just booked. Please choose another.');
