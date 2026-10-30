@@ -228,18 +228,6 @@ export class PatientsService {
     });
   }
 
-  // The join link. Only after the doctor has accepted, including after a dropped connection.
-  async joinVideo(patientId: string, bookingId: string) {
-    return this.prisma.withTenant({ role: 'owner' }, async (tx) => {
-      const booking = await this.videoBooking(tx, patientId, bookingId);
-      if (!booking.videoAcceptedAt || !booking.videoRoom) {
-        throw new ForbiddenException('The doctor has not accepted your request yet');
-      }
-      const base = process.env.VIDEO_BASE_URL ?? 'https://meet.jit.si';
-      return { joinUrl: `${base}/${booking.videoRoom}` };
-    });
-  }
-
   private async videoBooking(tx: Prisma.TransactionClient, patientId: string, bookingId: string) {
     const booking = await tx.booking.findFirst({
       where: { id: bookingId, patientId, visitType: 'video', status: 'confirmed' },

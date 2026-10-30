@@ -89,6 +89,5 @@ export const accountApi = {
   visitNote: (id: string) => request<VisitNote>(`/patient/account/bookings/${id}/note`),
   videoSession: (id: string) => post<CallSession>(`/patient/account/bookings/${id}/video/session`),
   requestVideo: (id: string) => post<{ videoStatus: string }>(`/patient/account/bookings/${id}/video/request`),
-  joinVideo: (id: string) => post<{ joinUrl: string }>(`/patient/account/bookings/${id}/video/join`),
   cancelBooking: (id: string) => post<{ id: string; status: string }>(`/patient/account/bookings/${id}/cancel`),
 };

@@ -17,10 +17,6 @@ export function useRequestVideo() {
   });
 }
 
-export function useJoinVideo() {
-  return useMutation({ mutationFn: accountApi.joinVideo });
-}
-
 export function useCancelBooking() {
   const queryClient = useQueryClient();
   return useMutation({
