@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { BookingRow } from '@/services/api';
 import { DayColumn } from '@/features/calendar/components/day-column';
 import { FIRST_HOUR, LAST_HOUR, formatDay, todayKey } from '@/features/calendar/week-utils';
@@ -17,6 +18,12 @@ export function WeekGrid({
 }) {
   const today = todayKey(timezone);
   const hours = LAST_HOUR - FIRST_HOUR;
+  // The current-time line moves once a minute, like the one in Google Calendar.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
   const columns = { gridTemplateColumns: '56px repeat(7, minmax(0, 1fr))' };
 
   return (
@@ -45,7 +52,7 @@ export function WeekGrid({
           ))}
         </div>
         {days.map((day) => (
-          <DayColumn key={day} day={day} timezone={timezone} bookings={bookings} onSelect={onSelect} />
+          <DayColumn key={day} day={day} timezone={timezone} bookings={bookings} onSelect={onSelect} now={now} />
         ))}
       </div>
     </div>
