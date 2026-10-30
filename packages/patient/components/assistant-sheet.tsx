@@ -18,7 +18,7 @@ export function AssistantSheet() {
           <span className="hidden sm:inline">Ask the assistant</span>
         </Button>
       </SheetTrigger>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md [--chat-brand:#0f766e] [--chat-brand-ink:#ffffff]">
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-xl data-[side=right]:sm:max-w-xl [--chat-brand:#0f766e] [--chat-brand-ink:#ffffff]">
         <SheetHeader className="border-b px-6 py-4">
           <SheetTitle>Booking assistant</SheetTitle>
           <SheetDescription>Describe what you need. The assistant finds a doctor and a time.</SheetDescription>
