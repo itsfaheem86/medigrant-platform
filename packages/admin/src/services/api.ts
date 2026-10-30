@@ -244,6 +244,13 @@ export const api = createApi({
     hospitalSlugAvailable: build.query<{ available: boolean }, { slug: string }>({
       query: ({ slug }) => ({ url: '/auth/hospital-slug-available', params: { slug } }),
     }),
+    // Public. Always answers the same way, so it cannot show which emails have accounts.
+    forgotPassword: build.mutation<{ ok: boolean }, { email: string }>({
+      query: (body) => ({ url: '/auth/password/forgot', method: 'POST', body }),
+    }),
+    resetPassword: build.mutation<{ ok: boolean }, { token: string; password: string }>({
+      query: (body) => ({ url: '/auth/password/reset', method: 'POST', body }),
+    }),
     choosePlan: build.mutation<ChoosePlanResult, ChoosePlanBody>({
       query: (body) => ({ url: '/auth/register-hospital/plan', method: 'POST', body }),
     }),
@@ -287,4 +294,6 @@ export const {
   useRegisterHospitalMutation,
   useChoosePlanMutation,
   useHospitalSlugAvailableQuery,
+  useForgotPasswordMutation,
+  useResetPasswordMutation,
 } = api;

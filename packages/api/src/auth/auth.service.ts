@@ -7,8 +7,9 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
-import { randomBytes, randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import { BillingService } from '../billing/billing.service';
+import { MailerService } from '../mail/mailer.service';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isValidTimeZone } from '../slots/slot-math';
@@ -21,6 +22,9 @@ import { RegisterHospitalDto } from './dto/register-hospital.dto';
 // purpose claim keeps it from being used anywhere else.
 const SETUP_PURPOSE = 'hospital-setup';
 const SETUP_TOKEN_TTL = '2h';
+const RESET_TTL_MS = 60 * 60 * 1000;
+
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 type SetupClaims = { purpose: string; hospitalId: string; adminEmail: string; staffId: string };
 
@@ -39,6 +43,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly billing: BillingService,
+    private readonly mailer: MailerService,
   ) {}
 
   async login(dto: LoginDto) {
@@ -200,6 +205,53 @@ export class AuthService {
       tx.hospital.findUnique({ where: { slug }, select: { id: true } }),
     );
     return { available: !taken };
+  }
+
+  // Step 1 of password reset, for every account type. The answer is the same whether or not the email has an
+  // account, so the form cannot be used to find accounts. Only the hash of the token is stored.
+  async requestPasswordReset(email: string) {
+    const staff = await this.prisma.withTenant({ role: 'owner' }, (tx) =>
+      tx.staff.findUnique({ where: { email }, select: { id: true, deactivatedAt: true } }),
+    );
+    if (staff && !staff.deactivatedAt) {
+      const token = randomBytes(32).toString('base64url');
+      await this.prisma.withTenant({ role: 'owner' }, (tx) =>
+        tx.staff.update({
+          where: { id: staff.id },
+          data: { passwordResetTokenHash: hashToken(token), passwordResetExpiresAt: new Date(Date.now() + RESET_TTL_MS) },
+        }),
+      );
+      const base = process.env.APP_PUBLIC_URL ?? 'http://localhost:5173';
+      await this.mailer.sendPasswordReset(email, `${base}/reset-password?token=${token}`);
+    }
+    return { ok: true };
+  }
+
+  // Step 2 of password reset. The token works once and only until it expires. Sessions started before the
+  // change are ended by the guard, through passwordChangedAt.
+  async resetPassword(token: string, password: string) {
+    const staff = await this.prisma.withTenant({ role: 'owner' }, (tx) =>
+      tx.staff.findUnique({
+        where: { passwordResetTokenHash: hashToken(token) },
+        select: { id: true, passwordResetExpiresAt: true },
+      }),
+    );
+    if (!staff || !staff.passwordResetExpiresAt || staff.passwordResetExpiresAt < new Date()) {
+      throw new BadRequestException('This link is invalid or has expired. Request a new one.');
+    }
+    const passwordHash = await bcrypt.hash(password, 12);
+    await this.prisma.withTenant({ role: 'owner' }, (tx) =>
+      tx.staff.update({
+        where: { id: staff.id },
+        data: {
+          passwordHash,
+          passwordResetTokenHash: null,
+          passwordResetExpiresAt: null,
+          passwordChangedAt: new Date(),
+        },
+      }),
+    );
+    return { ok: true };
   }
 
   private async verifySetupToken(token: string): Promise<SetupClaims> {

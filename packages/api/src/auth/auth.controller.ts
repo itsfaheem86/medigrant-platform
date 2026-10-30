@@ -4,6 +4,7 @@ import { Response } from 'express';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './current-user.decorator';
 import { ChoosePlanDto } from './dto/choose-plan.dto';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterHospitalDto } from './dto/register-hospital.dto';
 import { ACCESS_COOKIE, JwtAuthGuard } from './jwt-auth.guard';
@@ -39,6 +40,20 @@ export class AuthController {
   @Post('register-hospital')
   registerHospital(@Body() dto: RegisterHospitalDto) {
     return this.auth.registerHospital(dto);
+  }
+
+  // Password reset, step 1: emails a link. Same answer whether or not the account exists.
+  @Post('password/forgot')
+  @HttpCode(200)
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.auth.requestPasswordReset(dto.email);
+  }
+
+  // Password reset, step 2: sets the new password from the emailed token.
+  @Post('password/reset')
+  @HttpCode(200)
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.auth.resetPassword(dto.token, dto.password);
   }
 
   // Live check while the admin types the profile link. Only the answer (free or taken) is returned.

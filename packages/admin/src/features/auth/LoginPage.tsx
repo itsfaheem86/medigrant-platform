@@ -73,6 +73,11 @@ export function LoginPage() {
                 <PasswordInput id="password" autoComplete="current-password" className="h-11 pl-9" {...form.register('password')} />
               </div>
               {form.formState.errors.password && <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>}
+              <div className="text-right">
+                <Link to="/forgot-password" className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
             </div>
 
             {error && (

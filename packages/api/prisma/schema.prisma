@@ -100,7 +100,12 @@ model Staff {
   createdAt     DateTime  @default(now())
   // Set when an admin deactivates the person. Deactivated staff cannot sign in.
   deactivatedAt DateTime?
-  doctor        Doctor?
+  // Password reset: SHA-256 of the one-time token, and when it stops working.
+  passwordResetTokenHash String?   @unique
+  passwordResetExpiresAt DateTime?
+  // Sessions issued before this time are rejected by the guard.
+  passwordChangedAt      DateTime?
+  doctor                 Doctor?
 
   @@index([hospitalId])
 }

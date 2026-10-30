@@ -30,10 +30,15 @@ export class JwtAuthGuard implements CanActivate {
     const staff = await this.prisma.withTenant(tenantFromUser(user), (tx) =>
       tx.staff.findUnique({
         where: { id: user.sub },
-        select: { deactivatedAt: true, hospital: { select: { status: true } } },
+        select: { deactivatedAt: true, passwordChangedAt: true, hospital: { select: { status: true } } },
       }),
     );
     if (!staff || staff.deactivatedAt) throw new UnauthorizedException();
+    // A password change ends sessions that were issued before it (iat is in seconds).
+    const issuedAt = (user as AuthUser & { iat?: number }).iat ?? 0;
+    if (staff.passwordChangedAt && Math.floor(staff.passwordChangedAt.getTime() / 1000) > issuedAt) {
+      throw new UnauthorizedException();
+    }
     if (user.role !== 'owner' && staff.hospital?.status !== 'active') throw new UnauthorizedException();
     req.user = user;
     return true;

@@ -6,6 +6,7 @@ import { BillingPage } from '@/features/billing/BillingPage';
 import { BookingsPage } from '@/features/bookings/BookingsPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { LoginPage } from '@/features/auth/LoginPage';
+import { ForgotPasswordPage, ResetPasswordPage } from '@/features/auth/PasswordResetPages';
 import { hasPendingSetup, RegisterPage } from '@/features/auth/RegisterPage';
 import { PlatformPage } from '@/features/platform/PlatformPage';
 import { PlatformQaPage } from '@/features/platform/PlatformQaPage';
@@ -34,9 +35,14 @@ export default function App() {
   if (me.isError || !me.data) {
     // This tab is partway through hospital sign-up. Go back to the plan step instead of the sign-in page.
     if (location.pathname === '/' && hasPendingSetup()) return <Navigate to="/register" replace />;
+    const page =
+      location.pathname === '/register' ? <RegisterPage />
+      : location.pathname === '/forgot-password' ? <ForgotPasswordPage />
+      : location.pathname === '/reset-password' ? <ResetPasswordPage />
+      : <LoginPage />;
     return (
       <>
-        {location.pathname === '/register' ? <RegisterPage /> : <LoginPage />}
+        {page}
         <Toaster />
       </>
     );
