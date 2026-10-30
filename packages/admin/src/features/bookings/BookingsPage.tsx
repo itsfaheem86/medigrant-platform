@@ -1,7 +1,8 @@
-import { CalendarX } from 'lucide-react';
+import { CalendarX, Pencil, Plus, Receipt } from 'lucide-react';
 import { BookingStatusSelect } from '@/components/booking-status-select';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,6 +11,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { getErrorMessage } from '@/lib/errors';
 import { BookingRow, Role, useBookingsQuery } from '@/services/api';
+import { EditBookingDialog } from '@/features/bookings/components/edit-booking-dialog';
+import { NewBookingDialog } from '@/features/bookings/components/new-booking-dialog';
+import { ReceiptDialog } from '@/features/bookings/components/receipt-dialog';
 import { VisitCell } from '@/features/bookings/components/visit-cell';
 import { useState } from 'react';
 
@@ -24,18 +28,30 @@ export function BookingsPage({ role }: { role: Role }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [status, setStatus] = useState<string>('all');
+  const [newOpen, setNewOpen] = useState(false);
+  const [editing, setEditing] = useState<BookingRow | null>(null);
+  const [receiptId, setReceiptId] = useState<string | null>(null);
   const { data: bookings = [], isLoading, error } = useBookingsQuery({
     from: from || undefined,
     to: to || undefined,
     status: status === 'all' ? undefined : status,
   });
   const canChange = role !== 'owner';
+  // Front desk, managers and hospital admins book and correct bookings. Doctors only see and print their own.
+  const canBook = role === 'hospital_admin' || role === 'manager' || role === 'front_desk';
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={role === 'doctor' ? 'My bookings' : 'Bookings'}
         description="Appointments booked on the patient site, the chat assistant, or by staff."
+        actions={
+          canBook && (
+            <Button onClick={() => setNewOpen(true)}>
+              <Plus /> New booking
+            </Button>
+          )
+        }
       />
 
       <Card>
@@ -96,6 +112,7 @@ export function BookingsPage({ role }: { role: Role }) {
                   <TableHead>Visit</TableHead>
                   <TableHead>Source</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -121,6 +138,18 @@ export function BookingsPage({ role }: { role: Role }) {
                         <Badge variant={STATUS_VARIANT[b.status]} className="capitalize">{b.status}</Badge>
                       )}
                     </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-2">
+                        {canBook && (
+                          <Button variant="outline" size="sm" onClick={() => setEditing(b)}>
+                            <Pencil /> Edit
+                          </Button>
+                        )}
+                        <Button variant="outline" size="sm" onClick={() => setReceiptId(b.id)}>
+                          <Receipt /> Receipt
+                        </Button>
+                      </div>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -128,6 +157,10 @@ export function BookingsPage({ role }: { role: Role }) {
           )}
         </CardContent>
       </Card>
+
+      {canBook && <NewBookingDialog open={newOpen} onOpenChange={setNewOpen} />}
+      {canBook && <EditBookingDialog booking={editing} onOpenChange={(open) => !open && setEditing(null)} />}
+      <ReceiptDialog bookingId={receiptId} onOpenChange={(open) => !open && setReceiptId(null)} />
     </div>
   );
 }

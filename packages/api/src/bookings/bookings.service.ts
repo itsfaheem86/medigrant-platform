@@ -33,7 +33,12 @@ export class BookingsService {
   }
 
   // source records how the booking was made: the patient form ('manual') or the chatbot ('chat').
-  async createBooking(dto: CreateBookingDto, source: 'manual' | 'chat' = 'manual', patientId: string | null = null) {
+  // Front desk bookings may have no email, so the email is optional here. The public form still requires it.
+  async createBooking(
+    dto: Omit<CreateBookingDto, 'patientEmail'> & { patientEmail?: string | null },
+    source: 'manual' | 'chat' = 'manual',
+    patientId: string | null = null,
+  ) {
     const requested = new Date(dto.startUtc);
 
     // Public lookup of the doctor's hospital, to get the timezone and tenant for the insert.
@@ -79,6 +84,39 @@ export class BookingsService {
             videoRoom: visitType === 'video' ? `medigrant-${randomBytes(12).toString('hex')}` : null,
           },
           select: { id: true, startUtc: true, endUtc: true, status: true },
+        }),
+      );
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('That slot was just booked. Please choose another.');
+      }
+      throw error;
+    }
+  }
+
+  // Moves a confirmed booking to another open slot of the same doctor. The new time is checked the same way a new
+  // booking is, and the booking takes the hospital's current timezone, since the agreed time is now a new one.
+  async moveBooking(hospitalId: string, bookingId: string, startUtc: string) {
+    const ctx = { role: 'staff' as const, hospitalId };
+    const booking = await this.prisma.withTenant(ctx, (tx) =>
+      tx.booking.findFirst({ where: { id: bookingId, hospitalId }, select: { id: true, doctorId: true, status: true } }),
+    );
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.status !== 'confirmed') throw new BadRequestException('Only confirmed bookings can be moved');
+
+    const hospital = await this.prisma.withTenant(ctx, (tx) => tx.hospital.findUniqueOrThrow({ where: { id: hospitalId }, select: { timezone: true } }));
+    const requested = new Date(startUtc);
+    const localDate = formatInZone(requested, hospital.timezone).slice(0, 10);
+    const { slots } = await this.slots.getOpenSlots(booking.doctorId, localDate, localDate);
+    const slot = slots.find((s) => Date.parse(s.startUtc) === requested.getTime());
+    if (!slot) throw new ConflictException('That slot is not available');
+
+    try {
+      return await this.prisma.withTenant(ctx, (tx) =>
+        tx.booking.update({
+          where: { id: bookingId },
+          data: { startUtc: new Date(slot.startUtc), endUtc: new Date(slot.endUtc), timezone: hospital.timezone },
+          select: { id: true, startUtc: true, endUtc: true, timezone: true },
         }),
       );
     } catch (error) {

@@ -4,11 +4,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { browserTimezone } from '@/lib/timezone';
 import { BookingDialog } from '@/features/calendar/components/booking-dialog';
+import { EditBookingDialog } from '@/features/bookings/components/edit-booking-dialog';
+import { ReceiptDialog } from '@/features/bookings/components/receipt-dialog';
 import { WeekGrid } from '@/features/calendar/components/week-grid';
 import { WeekToolbar } from '@/features/calendar/components/week-toolbar';
 import { addDays, startOfWeek, todayKey, weekDays } from '@/features/calendar/week-utils';
 import { getErrorMessage } from '@/lib/errors';
-import { Role, useBookingsQuery, useMeQuery } from '@/services/api';
+import { BookingRow, Role, useBookingsQuery, useMeQuery } from '@/services/api';
 
 // Week calendar of appointments, in the hospital's timezone. Doctors see their own visits. Admins, managers and
 // front desk see the whole hospital.
@@ -18,6 +20,8 @@ export function CalendarPage({ role }: { role: Role }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(todayKey(timezone)));
   const [doctorId, setDoctorId] = useState('all');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<BookingRow | null>(null);
+  const [receiptId, setReceiptId] = useState<string | null>(null);
   const days = weekDays(weekStart);
 
   // Padded by a day on each side. The API filters by UTC day, and the grid then keeps only the days shown in the
@@ -68,7 +72,23 @@ export function CalendarPage({ role }: { role: Role }) {
         <WeekGrid days={days} timezone={timezone} bookings={visible} onSelect={(b) => setOpenId(b.id)} />
       )}
 
-      <BookingDialog booking={open} role={role} onOpenChange={(isOpen) => !isOpen && setOpenId(null)} />
+      <BookingDialog
+        booking={open}
+        role={role}
+        onOpenChange={(isOpen) => !isOpen && setOpenId(null)}
+        onEdit={(b) => {
+          setOpenId(null);
+          setEditing(b);
+        }}
+        onReceipt={(id) => {
+          setOpenId(null);
+          setReceiptId(id);
+        }}
+      />
+      <ReceiptDialog bookingId={receiptId} onOpenChange={(isOpen) => !isOpen && setReceiptId(null)} />
+      {role !== 'doctor' && role !== 'owner' && (
+        <EditBookingDialog booking={editing} onOpenChange={(isOpen) => !isOpen && setEditing(null)} />
+      )}
     </div>
   );
 }

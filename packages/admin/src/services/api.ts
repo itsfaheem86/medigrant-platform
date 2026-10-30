@@ -10,6 +10,48 @@ export type Me = { id: string; role: Role; hospitalId: string | null; doctorId: 
 
 export type PhotoPresign = { url: string; fields: Record<string, string>; key: string; maxBytes: number };
 
+// Front desk booking: the doctors they can book with, their open slots, and the printable receipt.
+export type BookableDoctor = {
+  id: string;
+  displayName: string;
+  offersInPerson: boolean;
+  offersVideo: boolean;
+  durationMinutes: number;
+};
+export type SlotsResponse = { hospitalTimezone: string; slots: { startUtc: string; endUtc: string }[] };
+export type StaffBookingBody = {
+  doctorId: string;
+  startUtc: string;
+  patientName: string;
+  patientEmail?: string;
+  patientPhone?: string;
+  reason?: string;
+  visitType?: 'in_person' | 'video';
+};
+export type BookingDetailsBody = {
+  patientName?: string;
+  patientEmail?: string | null;
+  patientPhone?: string | null;
+  reason?: string | null;
+};
+export type Receipt = {
+  receiptNumber: string;
+  issuedAt: string;
+  hospital: { name: string; address: string | null; logoUrl: string | null };
+  booking: {
+    startUtc: string;
+    endUtc: string;
+    timezone: string;
+    status: 'confirmed' | 'completed' | 'cancelled';
+    visitType: 'in_person' | 'video';
+    patientName: string;
+    patientEmail: string | null;
+    patientPhone: string | null;
+    reason: string | null;
+    doctorName: string;
+  };
+};
+
 // The hospital's own profile. The timezone is set at sign-up and cannot be changed here.
 export type HospitalProfile = {
   id: string;
@@ -230,6 +272,23 @@ export const api = createApi({
       query: () => ({ url: '/admin/hospital/logo', method: 'DELETE' }),
       invalidatesTags: ['HospitalProfile'],
     }),
+    bookableDoctors: build.query<BookableDoctor[], void>({ query: () => '/admin/bookings/doctors', providesTags: ['Staff'] }),
+    doctorSlots: build.query<SlotsResponse, { doctorId: string; from: string; to: string }>({
+      query: ({ doctorId, from, to }) => `/admin/bookings/doctors/${doctorId}/slots?from=${from}&to=${to}`,
+    }),
+    createBooking: build.mutation<{ id: string; startUtc: string }, StaffBookingBody>({
+      query: (body) => ({ url: '/admin/bookings', method: 'POST', body }),
+      invalidatesTags: ['Bookings'],
+    }),
+    updateBookingDetails: build.mutation<BookingRow, { id: string } & BookingDetailsBody>({
+      query: ({ id, ...body }) => ({ url: `/admin/bookings/${id}/details`, method: 'PATCH', body }),
+      invalidatesTags: ['Bookings'],
+    }),
+    moveBooking: build.mutation<{ id: string; startUtc: string; endUtc: string; timezone: string }, { id: string; startUtc: string }>({
+      query: ({ id, startUtc }) => ({ url: `/admin/bookings/${id}/time`, method: 'PATCH', body: { startUtc } }),
+      invalidatesTags: ['Bookings'],
+    }),
+    bookingReceipt: build.query<Receipt, string>({ query: (id) => `/admin/bookings/${id}/receipt` }),
     deleteQa: build.mutation<{ deleted: boolean }, string>({
       query: (id) => ({ url: `/admin/qa/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Qa'],
@@ -325,6 +384,12 @@ export const {
   usePresignLogoMutation,
   useConfirmLogoMutation,
   useRemoveLogoMutation,
+  useBookableDoctorsQuery,
+  useDoctorSlotsQuery,
+  useCreateBookingMutation,
+  useUpdateBookingDetailsMutation,
+  useMoveBookingMutation,
+  useBookingReceiptQuery,
   useCurrentPlanQuery,
   useStartCheckoutMutation,
   usePlatformHospitalsQuery,

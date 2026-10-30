@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { getErrorMessage } from '@/lib/errors';
 import { timezoneLabel } from '@/lib/timezone';
+import { Pencil, Receipt } from 'lucide-react';
 import { BookingRow, Role, useAcceptVideoMutation } from '@/services/api';
 import { toast } from 'sonner';
 
@@ -16,13 +17,19 @@ export function BookingDialog({
   booking,
   role,
   onOpenChange,
+  onEdit,
+  onReceipt,
 }: {
   booking: BookingRow | null;
   role: Role;
   onOpenChange: (open: boolean) => void;
+  // The calendar page opens the edit and receipt dialogs, so this one closes first and they never stack.
+  onEdit?: (booking: BookingRow) => void;
+  onReceipt?: (bookingId: string) => void;
 }) {
   const [acceptVideo, acceptState] = useAcceptVideoMutation();
   const canChange = role !== 'owner';
+  const canBook = role === 'hospital_admin' || role === 'manager' || role === 'front_desk';
   const isDoctor = role === 'doctor';
 
   async function onAccept() {
@@ -101,6 +108,19 @@ export function BookingDialog({
                 <BookingStatusSelect booking={booking} triggerClassName="w-44" />
               ) : (
                 <Badge variant="outline" className="capitalize">{booking.status}</Badge>
+              )}
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+              {canBook && onEdit && (
+                <Button variant="outline" size="sm" onClick={() => onEdit(booking)}>
+                  <Pencil /> Edit booking
+                </Button>
+              )}
+              {onReceipt && (
+                <Button variant="outline" size="sm" onClick={() => onReceipt(booking.id)}>
+                  <Receipt /> Receipt
+                </Button>
               )}
             </div>
           </>

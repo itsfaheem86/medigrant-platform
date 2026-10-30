@@ -9,6 +9,7 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { AuthUser } from '../tenant/tenant';
 import { BookingQueryDto, UpdateBookingStatusDto } from './dto/booking.dto';
+import { BookingDetailsDto, MoveBookingDto, SlotRangeDto, StaffBookingDto } from './dto/staff-booking.dto';
 import { QaDto } from './dto/qa.dto';
 import { UpdateProfileDto } from './dto/profile.dto';
 import { BookingsAdminService } from './bookings-admin.service';
@@ -39,6 +40,43 @@ export class AdminPortalController {
   @Roles('hospital_admin', 'manager', 'doctor', 'front_desk')
   updateBooking(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateBookingStatusDto) {
     return this.bookings.updateStatus(user, id, dto.status);
+  }
+
+  // Front desk booking. Doctors and their slots are listed here so front desk never needs the staff list.
+  @Get('bookings/doctors')
+  @Roles('hospital_admin', 'manager', 'front_desk')
+  bookableDoctors(@CurrentUser() user: AuthUser) {
+    return this.bookings.bookableDoctors(user);
+  }
+
+  @Get('bookings/doctors/:id/slots')
+  @Roles('hospital_admin', 'manager', 'front_desk')
+  doctorSlots(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: SlotRangeDto) {
+    return this.bookings.doctorSlots(user, id, query.from, query.to);
+  }
+
+  @Post('bookings')
+  @Roles('hospital_admin', 'manager', 'front_desk')
+  createBooking(@CurrentUser() user: AuthUser, @Body() dto: StaffBookingDto) {
+    return this.bookings.createBooking(user, dto);
+  }
+
+  @Patch('bookings/:id/details')
+  @Roles('hospital_admin', 'manager', 'front_desk')
+  updateBookingDetails(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: BookingDetailsDto) {
+    return this.bookings.updateDetails(user, id, dto);
+  }
+
+  @Patch('bookings/:id/time')
+  @Roles('hospital_admin', 'manager', 'front_desk')
+  moveBooking(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: MoveBookingDto) {
+    return this.bookings.move(user, id, dto.startUtc);
+  }
+
+  @Get('bookings/:id/receipt')
+  @Roles('hospital_admin', 'manager', 'doctor', 'front_desk')
+  receipt(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.bookings.receipt(user, id);
   }
 
   @Get('qa')

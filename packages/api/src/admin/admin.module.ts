@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { jwtOptions } from '../auth/jwt.config';
+import { BookingsModule } from '../bookings/bookings.module';
+import { SlotsModule } from '../slots/slots.module';
 import { AdminHospitalController } from './admin-hospital.controller';
 import { AdminPortalController } from './admin-portal.controller';
 import { AdminStaffController } from './admin-staff.controller';
@@ -13,7 +15,7 @@ import { QaService } from './qa.service';
 import { StaffService } from './staff.service';
 
 @Module({
-  imports: [JwtModule.registerAsync({ inject: [ConfigService], useFactory: jwtOptions })],
+  imports: [JwtModule.registerAsync({ inject: [ConfigService], useFactory: jwtOptions }), BookingsModule, SlotsModule],
   controllers: [AdminStaffController, AdminPortalController, AdminHospitalController],
   providers: [StaffService, BookingsAdminService, QaService, DashboardService, ProfileService, HospitalService],
 })

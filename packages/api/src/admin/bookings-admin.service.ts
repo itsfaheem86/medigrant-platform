@@ -3,6 +3,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../tenant/tenant';
 import { Prisma } from '../generated/prisma/client';
 import { BookingQueryDto } from './dto/booking.dto';
+import { BookingDetailsDto, StaffBookingDto } from './dto/staff-booking.dto';
+import { BookingsService } from '../bookings/bookings.service';
+import { SlotsService } from '../slots/slots.service';
+import { StorageService } from '../storage/storage.service';
 
 const BOOKING_SELECT = {
   id: true,
@@ -24,7 +28,12 @@ const BOOKING_SELECT = {
 
 @Injectable()
 export class BookingsAdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly bookings: BookingsService,
+    private readonly slots: SlotsService,
+    private readonly storage: StorageService,
+  ) {}
 
   private ctx(user: AuthUser) {
     return { role: 'staff' as const, hospitalId: user.hospitalId! };
@@ -94,5 +103,108 @@ export class BookingsAdminService {
 
       return tx.booking.update({ where: { id: bookingId }, data: { status }, select: BOOKING_SELECT });
     });
+  }
+
+  // Active doctors of this hospital, for front desk to book with.
+  bookableDoctors(user: AuthUser) {
+    return this.prisma.withTenant(this.ctx(user), (tx) =>
+      tx.doctor.findMany({
+        where: { hospitalId: user.hospitalId!, active: true },
+        orderBy: { displayName: 'asc' },
+        select: { id: true, displayName: true, offersInPerson: true, offersVideo: true, durationMinutes: true },
+      }),
+    );
+  }
+
+  // Open slots for one of this hospital's doctors, computed the same way the patient site computes them.
+  async doctorSlots(user: AuthUser, doctorId: string, from: string, to: string) {
+    await this.assertOwnDoctor(user, doctorId);
+    return this.slots.getOpenSlots(doctorId, from, to);
+  }
+
+  private async assertOwnDoctor(user: AuthUser, doctorId: string) {
+    const doctor = await this.prisma.withTenant(this.ctx(user), (tx) =>
+      tx.doctor.findFirst({ where: { id: doctorId, hospitalId: user.hospitalId! }, select: { id: true } }),
+    );
+    if (!doctor) throw new NotFoundException('Doctor not found');
+  }
+
+  // Front desk books a patient in. The same rules as the patient form apply: an open slot, an offered visit type, and
+  // no double booking. The email is optional here.
+  async createBooking(user: AuthUser, dto: StaffBookingDto) {
+    await this.assertOwnDoctor(user, dto.doctorId);
+    return this.bookings.createBooking({ ...dto, patientEmail: dto.patientEmail ?? null }, 'manual', null);
+  }
+
+  // Corrects the patient's details or reason. An empty value clears the field.
+  async updateDetails(user: AuthUser, bookingId: string, dto: BookingDetailsDto) {
+    return this.prisma.withTenant(this.ctx(user), async (tx) => {
+      const booking = await tx.booking.findFirst({ where: { id: bookingId, hospitalId: user.hospitalId! }, select: { id: true } });
+      if (!booking) throw new NotFoundException('Booking not found');
+      return tx.booking.update({
+        where: { id: bookingId },
+        data: {
+          ...(dto.patientName !== undefined ? { patientName: dto.patientName } : {}),
+          ...(dto.patientEmail !== undefined ? { patientEmail: dto.patientEmail || null } : {}),
+          ...(dto.patientPhone !== undefined ? { patientPhone: dto.patientPhone || null } : {}),
+          ...(dto.reason !== undefined ? { reason: dto.reason || null } : {}),
+        },
+        select: BOOKING_SELECT,
+      });
+    });
+  }
+
+  // Moves a confirmed booking to another open slot. The check lives in BookingsService.
+  move(user: AuthUser, bookingId: string, startUtc: string) {
+    return this.bookings.moveBooking(user.hospitalId!, bookingId, startUtc);
+  }
+
+  // The printable receipt for one booking. Doctors can print only their own bookings' receipts.
+  async receipt(user: AuthUser, bookingId: string) {
+    const row = await this.prisma.withTenant(this.ctx(user), async (tx) => {
+      const doctorId = await this.ownDoctorId(tx, user);
+      const booking = await tx.booking.findFirst({
+        where: { id: bookingId, hospitalId: user.hospitalId! },
+        select: {
+          id: true,
+          doctorId: true,
+          startUtc: true,
+          endUtc: true,
+          timezone: true,
+          status: true,
+          visitType: true,
+          patientName: true,
+          patientEmail: true,
+          patientPhone: true,
+          reason: true,
+          doctor: { select: { displayName: true } },
+          hospital: { select: { name: true, address: true, logoKey: true } },
+        },
+      });
+      if (!booking) throw new NotFoundException('Booking not found');
+      if (doctorId !== undefined && booking.doctorId !== doctorId) {
+        throw new ForbiddenException('Doctors can only print receipts for their own bookings');
+      }
+      return booking;
+    });
+
+    return {
+      // The last eight characters of the booking id. Short enough to read out, and unique per booking.
+      receiptNumber: `RCP-${row.id.slice(-8).toUpperCase()}`,
+      issuedAt: new Date().toISOString(),
+      hospital: { name: row.hospital.name, address: row.hospital.address, logoUrl: this.storage.publicUrl(row.hospital.logoKey) },
+      booking: {
+        startUtc: row.startUtc,
+        endUtc: row.endUtc,
+        timezone: row.timezone,
+        status: row.status,
+        visitType: row.visitType,
+        patientName: row.patientName,
+        patientEmail: row.patientEmail,
+        patientPhone: row.patientPhone,
+        reason: row.reason,
+        doctorName: row.doctor.displayName,
+      },
+    };
   }
 }
