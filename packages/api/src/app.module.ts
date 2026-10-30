@@ -9,6 +9,7 @@ import { ChatModule } from './chat/chat.module';
 import { validateEnv } from './config/env.validation';
 import { HealthModule } from './health/health.module';
 import { PatientsModule } from './patients/patients.module';
+import { VisitsModule } from './visits/visits.module';
 import { PlatformModule } from './platform/platform.module';
 import { StorageModule } from './storage/storage.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -29,6 +30,7 @@ import { SlotsModule } from './slots/slots.module';
     ChatModule,
     CatalogModule,
     PatientsModule,
+    VisitsModule,
   ],
 })
 export class AppModule {}

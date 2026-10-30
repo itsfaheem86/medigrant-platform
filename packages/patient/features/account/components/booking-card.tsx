@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2, CalendarClock, MapPin, Receipt, Video, XCircle } from 'lucide-react';
+import { Building2, CalendarClock, FileText, MapPin, Receipt, Video, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import { AccountBooking, AccountError } from '@/features/account/api';
 import { useCancelBooking } from '@/features/account/hooks/use-account-bookings';
 import { StatusPill } from '@/features/account/components/status-pill';
-import { VideoActions } from '@/features/account/components/video-actions';
 
 export function BookingCard({ booking, cancellable = false }: { booking: AccountBooking; cancellable?: boolean }) {
   const cancel = useCancelBooking();
@@ -66,12 +65,29 @@ export function BookingCard({ booking, cancellable = false }: { booking: Account
               )}
             </div>
 
-            {cancellable && isVideo && <VideoActions booking={booking} />}
           </div>
         </div>
 
         {(booking.status !== 'cancelled' || (cancellable && confirming)) && (
           <div className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-5 py-3">
+            {booking.status === 'confirmed' && isVideo && (
+              <Link
+                href={`/account/visits/${booking.id}`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-white px-3 text-sm font-medium hover:bg-accent"
+              >
+                <Video className="size-4" />
+                Video visit
+              </Link>
+            )}
+            {booking.status === 'completed' && (
+              <Link
+                href={`/account/visits/${booking.id}`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-white px-3 text-sm font-medium hover:bg-accent"
+              >
+                <FileText className="size-4" />
+                Visit notes
+              </Link>
+            )}
             {booking.status !== 'cancelled' && (
               <Link
                 href={`/account/receipts/${booking.id}`}

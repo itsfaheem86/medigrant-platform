@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { AccountError, accountApi } from '@/features/account/api';
 import { downloadReceiptPdf } from '@/features/account/lib/receipt-pdf';
+import { VisitNoteCard } from '@/features/account/components/visit-note-card';
 
 // The receipt for one of the patient's bookings: the appointment, the people and visit, and a barcode of the receipt
 // number. The PDF is built in the browser and downloaded.
@@ -134,6 +135,9 @@ export function ReceiptView({ bookingId }: { bookingId: string }) {
           <svg ref={barcodeRef} className="h-auto w-full max-w-xs" />
         </div>
       </article>
+
+      {/* The doctor's note and files, once the doctor has written them. */}
+      <VisitNoteCard bookingId={bookingId} />
     </div>
   );
 }

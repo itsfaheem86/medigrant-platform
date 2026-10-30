@@ -68,6 +68,8 @@ export function navigationFor(role: Role): NavGroup[] {
 
 // The longest matching path wins, so /platform/qa is not titled "Hospitals".
 export function titleForPath(pathname: string): string {
+  // Pages reached from a list rather than the sidebar, such as a single visit.
+  if (pathname.startsWith('/visits/')) return 'Visit';
   const item = NAV_GROUPS.flatMap((g) => g.items)
     .filter((i) => pathname.startsWith(i.to))
     .sort((a, b) => b.to.length - a.to.length)[0];

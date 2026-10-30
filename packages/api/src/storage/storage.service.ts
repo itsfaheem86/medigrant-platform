@@ -10,10 +10,17 @@ export const PHOTO_TYPES: Record<string, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
 };
+// Visit attachments are photos or PDFs, up to 10 MB.
+export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+export const ATTACHMENT_TYPES: Record<string, string> = {
+  ...PHOTO_TYPES,
+  'application/pdf': 'pdf',
+};
 const PRESIGN_SECONDS = 5 * 60;
 
-// Doctor photos and hospital logos go to S3 through presigned POST. The browser uploads directly, so the file never
-// passes through the API. The policy enforces size and type, and the API checks the object again on confirm.
+// Doctor photos, hospital logos and visit attachments go to S3 through presigned POST. The browser uploads directly,
+// so the file never passes through the API. The policy enforces size and type, and the API checks the object again on
+// confirm.
 @Injectable()
 export class StorageService {
   private readonly client: S3Client;
@@ -52,44 +59,78 @@ export class StorageService {
     return `hospitals/${hospitalId}/`;
   }
 
+  attachmentKeyPrefix(bookingId: string): string {
+    return `visits/${bookingId}/`;
+  }
+
   async presignPhotoUpload(doctorId: string, contentType: string) {
-    return this.presignImageUpload(this.photoKeyPrefix(doctorId), contentType);
+    return this.presign(this.photoKeyPrefix(doctorId), contentType, PHOTO_TYPES, PHOTO_MAX_BYTES);
   }
 
   async verifyPhotoObject(doctorId: string, key: string): Promise<void> {
-    return this.verifyImageObject(this.photoKeyPrefix(doctorId), key);
+    return this.verify(this.photoKeyPrefix(doctorId), key, PHOTO_TYPES, PHOTO_MAX_BYTES);
+  }
+
+  // Images for the hospital logo.
+  async presignImageUpload(prefix: string, contentType: string) {
+    return this.presign(prefix, contentType, PHOTO_TYPES, PHOTO_MAX_BYTES);
+  }
+
+  async verifyImageObject(prefix: string, key: string): Promise<void> {
+    return this.verify(prefix, key, PHOTO_TYPES, PHOTO_MAX_BYTES);
+  }
+
+  // Photos and PDFs for a visit note.
+  async presignAttachmentUpload(prefix: string, contentType: string) {
+    return this.presign(prefix, contentType, ATTACHMENT_TYPES, ATTACHMENT_MAX_BYTES);
+  }
+
+  async verifyAttachmentObject(prefix: string, key: string): Promise<void> {
+    return this.verify(prefix, key, ATTACHMENT_TYPES, ATTACHMENT_MAX_BYTES);
   }
 
   // A presigned POST under `prefix`. The key is random, so uploads never overwrite each other.
-  async presignImageUpload(prefix: string, contentType: string) {
+  private async presign(prefix: string, contentType: string, types: Record<string, string>, maxBytes: number) {
     const bucket = this.requireBucket();
-    const extension = PHOTO_TYPES[contentType];
+    const extension = types[contentType];
+    if (!extension) throw new ServiceUnavailableException('That file type is not allowed');
     const key = `${prefix}${randomUUID()}.${extension}`;
 
     const { url, fields } = await createPresignedPost(this.client, {
       Bucket: bucket,
       Key: key,
       Conditions: [
-        ['content-length-range', 1, PHOTO_MAX_BYTES],
+        ['content-length-range', 1, maxBytes],
         ['eq', '$Content-Type', contentType],
       ],
       Fields: { 'Content-Type': contentType },
       Expires: PRESIGN_SECONDS,
     });
-    return { url, fields, key, maxBytes: PHOTO_MAX_BYTES };
+    return { url, fields, key, maxBytes };
   }
 
-  // Confirms that the uploaded object exists, is under the expected prefix, and is a permitted image.
-  async verifyImageObject(prefix: string, key: string): Promise<void> {
+  // The type and size S3 recorded for an object, after it has been verified.
+  async contentTypeOf(key: string): Promise<string> {
+    const head = await this.client.send(new HeadObjectCommand({ Bucket: this.requireBucket(), Key: key }));
+    return head.ContentType ?? 'application/octet-stream';
+  }
+
+  async sizeOf(key: string): Promise<number> {
+    const head = await this.client.send(new HeadObjectCommand({ Bucket: this.requireBucket(), Key: key }));
+    return head.ContentLength ?? 0;
+  }
+
+  // Confirms that the uploaded object exists, is under the expected prefix, and is a permitted type and size.
+  private async verify(prefix: string, key: string, types: Record<string, string>, maxBytes: number): Promise<void> {
     if (!key.startsWith(prefix)) {
-      throw new ServiceUnavailableException('That image key does not belong to this record');
+      throw new ServiceUnavailableException('That file key does not belong to this record');
     }
     const head = await this.client.send(new HeadObjectCommand({ Bucket: this.requireBucket(), Key: key }));
     const size = head.ContentLength ?? 0;
     const type = head.ContentType ?? '';
-    if (size < 1 || size > PHOTO_MAX_BYTES || !PHOTO_TYPES[type]) {
+    if (size < 1 || size > maxBytes || !types[type]) {
       await this.deletePhoto(key);
-      throw new ServiceUnavailableException('The uploaded image is not a permitted type or is too large');
+      throw new ServiceUnavailableException('The uploaded file is not a permitted type or is too large');
     }
   }
 
@@ -98,7 +139,7 @@ export class StorageService {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
 
-  // Public URL for a stored image. Production points this at CloudFront in front of the bucket.
+  // Public URL for a stored file. Production points this at CloudFront in front of the bucket.
   publicUrl(key: string | null | undefined): string | null {
     if (!key || !this.publicBaseUrl) return null;
     return `${this.publicBaseUrl.replace(/\/$/, '')}/${key}`;

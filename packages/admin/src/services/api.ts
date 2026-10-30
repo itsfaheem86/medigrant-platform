@@ -18,6 +18,14 @@ export type Me = {
 
 export type PhotoPresign = { url: string; fields: Record<string, string>; key: string; maxBytes: number };
 
+// A doctor's note after a visit, and the files attached to it. url is null until the storage bucket is configured.
+export type VisitNote = {
+  text: string;
+  attachments: { id: string; filename: string; contentType: string; url: string | null }[];
+};
+// What the browser needs to join an Agora channel for a video visit.
+export type CallSession = { appId: string; channel: string; uid: number; token: string };
+
 // Front desk booking: the doctors they can book with, their open slots, and the printable receipt.
 export type BookableDoctor = {
   id: string;
@@ -172,7 +180,7 @@ export type Revenue = { currency: string; activeProSubscriptions: number; monthl
 export const api = createApi({
   reducerPath: 'api',
   baseQuery: fetchBaseQuery({ baseUrl: API_URL, credentials: 'include' }),
-  tagTypes: ['Me', 'Staff', 'Bookings', 'Qa', 'PlatformQa', 'Billing', 'Platform', 'HospitalProfile'],
+  tagTypes: ['Me', 'Staff', 'Bookings', 'Qa', 'PlatformQa', 'Billing', 'Platform', 'HospitalProfile', 'Visit'],
   endpoints: (build) => ({
     me: build.query<Me, void>({ query: () => '/auth/me', providesTags: ['Me'] }),
     login: build.mutation<{ id: string; role: Role }, { email: string; password: string }>({
@@ -297,6 +305,25 @@ export const api = createApi({
       invalidatesTags: ['Bookings'],
     }),
     bookingReceipt: build.query<Receipt, string>({ query: (id) => `/admin/bookings/${id}/receipt` }),
+    bookingNote: build.query<VisitNote, string>({ query: (id) => `/admin/bookings/${id}/note`, providesTags: ['Visit'] }),
+    saveBookingNote: build.mutation<VisitNote, { id: string; text: string }>({
+      query: ({ id, text }) => ({ url: `/admin/bookings/${id}/note`, method: 'PUT', body: { text } }),
+      invalidatesTags: ['Visit'],
+    }),
+    videoSession: build.mutation<CallSession, string>({
+      query: (id) => ({ url: `/admin/bookings/${id}/video/session`, method: 'POST' }),
+    }),
+    presignNoteAttachment: build.mutation<PhotoPresign, { id: string; contentType: string }>({
+      query: ({ id, contentType }) => ({ url: `/admin/bookings/${id}/note/attachments/presign`, method: 'POST', body: { contentType } }),
+    }),
+    confirmNoteAttachment: build.mutation<VisitNote, { id: string; key: string; filename: string }>({
+      query: ({ id, key, filename }) => ({ url: `/admin/bookings/${id}/note/attachments/confirm`, method: 'POST', body: { key, filename } }),
+      invalidatesTags: ['Visit'],
+    }),
+    removeNoteAttachment: build.mutation<VisitNote, { id: string; attachmentId: string }>({
+      query: ({ id, attachmentId }) => ({ url: `/admin/bookings/${id}/note/attachments/${attachmentId}`, method: 'DELETE' }),
+      invalidatesTags: ['Visit'],
+    }),
     deleteQa: build.mutation<{ deleted: boolean }, string>({
       query: (id) => ({ url: `/admin/qa/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Qa'],
@@ -398,6 +425,12 @@ export const {
   useUpdateBookingDetailsMutation,
   useMoveBookingMutation,
   useBookingReceiptQuery,
+  useBookingNoteQuery,
+  useSaveBookingNoteMutation,
+  useVideoSessionMutation,
+  usePresignNoteAttachmentMutation,
+  useConfirmNoteAttachmentMutation,
+  useRemoveNoteAttachmentMutation,
   useCurrentPlanQuery,
   useStartCheckoutMutation,
   usePlatformHospitalsQuery,

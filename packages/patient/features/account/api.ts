@@ -34,6 +34,15 @@ export type AccountReceipt = {
   };
 };
 
+// A doctor's note after a visit, and its files. url is null until the file storage is configured.
+export type VisitNote = {
+  text: string;
+  attachments: { id: string; filename: string; contentType: string; url: string | null }[];
+};
+
+// What the browser needs to join the call. The token is short-lived and only for this visit.
+export type CallSession = { appId: string; channel: string; uid: number; token: string };
+
 export class AccountError extends Error {
   constructor(
     message: string,
@@ -77,6 +86,8 @@ export const accountApi = {
   resetPassword: (token: string, password: string) => post<{ ok: boolean }>('/patient/auth/reset', { token, password }),
   bookings: () => request<AccountBooking[]>('/patient/account/bookings'),
   receipt: (id: string) => request<AccountReceipt>(`/patient/account/bookings/${id}/receipt`),
+  visitNote: (id: string) => request<VisitNote>(`/patient/account/bookings/${id}/note`),
+  videoSession: (id: string) => post<CallSession>(`/patient/account/bookings/${id}/video/session`),
   requestVideo: (id: string) => post<{ videoStatus: string }>(`/patient/account/bookings/${id}/video/request`),
   joinVideo: (id: string) => post<{ joinUrl: string }>(`/patient/account/bookings/${id}/video/join`),
   cancelBooking: (id: string) => post<{ id: string; status: string }>(`/patient/account/bookings/${id}/cancel`),

@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { VisitPage } from '@/features/visits/VisitPage';
 import { AppShell } from '@/components/app-shell';
 import { RoleGate } from '@/components/role-gate';
 import { Toaster } from '@/components/ui/sonner';
@@ -22,9 +23,15 @@ const HOME: Record<Role, string> = {
   hospital_admin: '/dashboard',
   manager: '/dashboard',
   front_desk: '/dashboard',
-  doctor: '/schedule',
+  doctor: '/calendar',
   owner: '/platform',
 };
+
+// The route's booking id, passed to the visit page.
+function VisitRoute() {
+  const { bookingId = '' } = useParams();
+  return <VisitPage bookingId={bookingId} />;
+}
 
 export default function App() {
   const me = useMeQuery();
@@ -139,6 +146,14 @@ export default function App() {
             }
           />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route
+            path="/visits/:bookingId"
+            element={
+              <RoleGate roles={['doctor']} role={user.role}>
+                <VisitRoute />
+              </RoleGate>
+            }
+          />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Routes>
       </AppShell>

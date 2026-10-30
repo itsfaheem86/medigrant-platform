@@ -80,6 +80,8 @@ model Hospital {
   dateOverrides     DateOverride[]
   bookings          Booking[]
   qaEntries         QaEntry[]
+  visitNotes        VisitNote[]
+  visitAttachments  VisitAttachment[]
 }
 
 model Subscription {
@@ -227,9 +229,38 @@ model Booking {
   // Set when the booking was made by a signed-in patient. Guest bookings have no patient.
   patientId    String?
   patient      Patient?      @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  // The doctor's note after a visit, with any files attached to it.
+  visitNote    VisitNote?
 
   @@index([hospitalId, startUtc])
   @@index([patientId])
+}
+
+// The doctor's note for one visit. One per booking. Tenant table: row-level security is set in the migration.
+model VisitNote {
+  id          String            @id @default(cuid())
+  hospitalId  String
+  hospital    Hospital          @relation(fields: [hospitalId], references: [id])
+  bookingId   String            @unique
+  booking     Booking           @relation(fields: [bookingId], references: [id])
+  text        String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  attachments VisitAttachment[]
+}
+
+// A photo or PDF the doctor attached to a visit note. The file itself is in S3, under the booking's prefix.
+model VisitAttachment {
+  id          String    @id @default(cuid())
+  hospitalId  String
+  hospital    Hospital  @relation(fields: [hospitalId], references: [id])
+  noteId      String
+  note        VisitNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  storageKey  String    @unique
+  filename    String
+  contentType String
+  sizeBytes   Int
+  createdAt   DateTime  @default(now())
 }
 
 // Patients have accounts, not hospitals. Only the owner context reads this table (see its migration).

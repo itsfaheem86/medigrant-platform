@@ -1,4 +1,5 @@
 import { CalendarX, Pencil, Plus, Receipt } from 'lucide-react';
+import { BookingQuickActions } from '@/components/booking-quick-actions';
 import { BookingStatusSelect } from '@/components/booking-status-select';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -142,6 +143,7 @@ export function BookingsPage({ role }: { role: Role }) {
                     </TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-2">
+                        {canChange && <BookingQuickActions booking={b} />}
                         {canBook && (
                           <Button variant="outline" size="sm" onClick={() => setEditing(b)}>
                             <Pencil /> Edit

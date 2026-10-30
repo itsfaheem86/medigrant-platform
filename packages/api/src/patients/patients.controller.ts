@@ -12,6 +12,7 @@ import {
   PatientUpdateDto,
 } from './dto/patient.dto';
 import { PATIENT_COOKIE, PatientsService } from './patients.service';
+import { VisitsService } from '../visits/visits.service';
 
 const COOKIE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -20,7 +21,25 @@ const COOKIE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 @ApiTags('patient-account')
 @Controller('patient')
 export class PatientsController {
-  constructor(private readonly patients: PatientsService) {}
+  constructor(
+    private readonly patients: PatientsService,
+    private readonly visits: VisitsService,
+  ) {}
+
+  // The in-app call for an accepted video visit, for the signed-in patient's own booking.
+  @Post('account/bookings/:id/video/session')
+  @HttpCode(200)
+  @UseGuards(PatientAuthGuard)
+  videoSession(@Req() req: Request & { patientId: string }, @Param('id') id: string) {
+    return this.visits.patientSession(req.patientId, id);
+  }
+
+  // The doctor's note and attachments for one of the patient's own visits.
+  @Get('account/bookings/:id/note')
+  @UseGuards(PatientAuthGuard)
+  visitNote(@Req() req: Request & { patientId: string }, @Param('id') id: string) {
+    return this.visits.patientNote(req.patientId, id);
+  }
 
   @Post('auth/register')
   @RateLimit({ scope: 'patient-register', max: 10, windowMs: HOUR })

@@ -5,16 +5,16 @@ import { getErrorMessage } from '@/lib/errors';
 import { BookingRow, Role, useAcceptVideoMutation } from '@/services/api';
 import { toast } from 'sonner';
 
-const VIDEO_BASE = import.meta.env.VITE_VIDEO_BASE_URL ?? 'https://meet.jit.si';
-
-// Visit type for one booking. Only the doctor can accept a video request and join the call. Everyone else sees
-// the status.
+// Visit type for one booking. The doctor can open the call on any confirmed video visit, and accepts a patient's
+// request to join. Everyone else sees the status.
 export function VisitCell({ booking, role }: { booking: BookingRow; role: Role }) {
   const [acceptVideo, { isLoading }] = useAcceptVideoMutation();
 
   if (booking.visitType !== 'video') return <Badge variant="outline">In person</Badge>;
 
   const isDoctor = role === 'doctor';
+  const canOpen = isDoctor && booking.status === 'confirmed' && !!booking.videoRoom;
+  const needsAccept = !!booking.videoRequestedAt && !booking.videoAcceptedAt;
 
   async function onAccept() {
     try {
@@ -25,33 +25,19 @@ export function VisitCell({ booking, role }: { booking: BookingRow; role: Role }
     }
   }
 
-  if (booking.videoAcceptedAt && booking.videoRoom) {
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="outline">Video</Badge>
-        {isDoctor ? (
-          <JoinCallButton href={`${VIDEO_BASE}/${booking.videoRoom}`} />
-        ) : (
-          <span className="text-xs text-muted-foreground">Accepted by the doctor</span>
-        )}
-      </div>
-    );
-  }
-
-  if (booking.videoRequestedAt) {
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="outline">Video</Badge>
-        {isDoctor ? (
-          <Button size="sm" onClick={onAccept} disabled={isLoading}>
-            {isLoading ? 'Accepting...' : 'Accept request'}
-          </Button>
-        ) : (
-          <span className="text-xs text-muted-foreground">Patient asked to join</span>
-        )}
-      </div>
-    );
-  }
-
-  return <Badge variant="outline">Video</Badge>;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Badge variant="outline">Video</Badge>
+      {canOpen && <JoinCallButton href={`/visits/${booking.id}`} />}
+      {isDoctor && needsAccept && (
+        <Button size="sm" onClick={onAccept} disabled={isLoading}>
+          {isLoading ? 'Accepting...' : 'Accept request'}
+        </Button>
+      )}
+      {!isDoctor && booking.videoAcceptedAt && <span className="text-xs text-muted-foreground">Accepted by the doctor</span>}
+      {!isDoctor && !booking.videoAcceptedAt && booking.videoRequestedAt && (
+        <span className="text-xs text-muted-foreground">Patient asked to join</span>
+      )}
+    </div>
+  );
 }

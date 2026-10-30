@@ -9,7 +9,6 @@ import { Pencil, Receipt } from 'lucide-react';
 import { BookingRow, Role, useAcceptVideoMutation, useMeQuery } from '@/services/api';
 import { toast } from 'sonner';
 
-const VIDEO_BASE = import.meta.env.VITE_VIDEO_BASE_URL ?? 'https://meet.jit.si';
 
 // Details for one booking, with the status, and the video actions for the doctor. Times are read in the timezone the
 // booking was made in, which can differ from the hospital's current one.
@@ -91,9 +90,18 @@ export function BookingDialog({
 
             {booking.visitType === 'video' && (
               <div className="rounded-lg border p-3 text-sm">
-                {booking.videoAcceptedAt && booking.videoRoom ? (
+                {isDoctor && booking.status === 'confirmed' && booking.videoRoom ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <JoinCallButton href={`/visits/${booking.id}`} />
+                    {booking.videoRequestedAt && !booking.videoAcceptedAt && (
+                      <Button size="sm" variant="outline" onClick={onAccept} disabled={acceptState.isLoading}>
+                        Accept request
+                      </Button>
+                    )}
+                  </div>
+                ) : booking.videoAcceptedAt && booking.videoRoom ? (
                   isDoctor ? (
-                    <JoinCallButton href={`${VIDEO_BASE}/${booking.videoRoom}`} />
+                    <JoinCallButton href={`/visits/${booking.id}`} />
                   ) : (
                     <span className="text-muted-foreground">Accepted by the doctor</span>
                   )
