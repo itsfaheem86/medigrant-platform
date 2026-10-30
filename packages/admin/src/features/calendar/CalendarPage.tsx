@@ -86,7 +86,7 @@ export function CalendarPage({ role }: { role: Role }) {
         }}
       />
       <ReceiptDialog bookingId={receiptId} onOpenChange={(isOpen) => !isOpen && setReceiptId(null)} />
-      {role !== 'doctor' && role !== 'owner' && (
+      {role !== 'owner' && (
         <EditBookingDialog booking={editing} onOpenChange={(isOpen) => !isOpen && setEditing(null)} />
       )}
     </div>

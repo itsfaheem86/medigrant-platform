@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { getErrorMessage } from '@/lib/errors';
-import { BookingRow, Role, useBookingsQuery } from '@/services/api';
+import { BookingRow, Role, useBookingsQuery, useMeQuery } from '@/services/api';
 import { EditBookingDialog } from '@/features/bookings/components/edit-booking-dialog';
 import { NewBookingDialog } from '@/features/bookings/components/new-booking-dialog';
 import { ReceiptDialog } from '@/features/bookings/components/receipt-dialog';
@@ -37,8 +37,10 @@ export function BookingsPage({ role }: { role: Role }) {
     status: status === 'all' ? undefined : status,
   });
   const canChange = role !== 'owner';
-  // Front desk, managers and hospital admins book and correct bookings. Doctors only see and print their own.
-  const canBook = role === 'hospital_admin' || role === 'manager' || role === 'front_desk';
+  // Times show in the signed-in person's own timezone.
+  const { data: me } = useMeQuery();
+  // Everyone at the clinic books and corrects bookings. A doctor can do it only for their own schedule (the API checks).
+  const canBook = role !== 'owner';
 
   return (
     <div className="space-y-6">
@@ -119,8 +121,8 @@ export function BookingsPage({ role }: { role: Role }) {
                 {bookings.map((b) => (
                   <TableRow key={b.id}>
                     <TableCell className="whitespace-nowrap">
-                      {new Date(b.startUtc).toLocaleString(undefined, { timeZone: b.timezone })}
-                      <span className="block text-xs text-muted-foreground">{b.timezone}</span>
+                      {new Date(b.startUtc).toLocaleString(undefined, { timeZone: me?.timezone ?? b.timezone })}
+                      <span className="block text-xs text-muted-foreground">{me?.timezone ?? b.timezone}</span>
                     </TableCell>
                     <TableCell>{b.doctor.displayName}</TableCell>
                     <TableCell className="font-medium">{b.patientName}</TableCell>

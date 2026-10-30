@@ -104,15 +104,18 @@ export class AuthService {
         : null;
     const staff = user.hospitalId
       ? await this.prisma.withTenant(tenantFromUser(user), (tx) =>
-          tx.staff.findUnique({ where: { id: user.sub }, select: { hospital: { select: { timezone: true } } } }),
+          tx.staff.findUnique({ where: { id: user.sub }, select: { timezone: true, hospital: { select: { timezone: true } } } }),
         )
       : null;
+    const hospitalTimezone = staff?.hospital?.timezone ?? null;
     return {
       id: user.sub,
       role: user.role,
       hospitalId: user.hospitalId,
       doctorId: doctor?.id ?? null,
-      timezone: staff?.hospital?.timezone ?? null,
+      // The timezone this person sees times in: their own choice, or the hospital's when they have none.
+      timezone: staff?.timezone ?? hospitalTimezone,
+      hospitalTimezone,
     };
   }
 

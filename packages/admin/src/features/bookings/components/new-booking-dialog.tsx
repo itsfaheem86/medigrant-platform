@@ -55,6 +55,15 @@ export function NewBookingDialog({ open, onOpenChange }: { open: boolean; onOpen
     if (!open) form.reset(EMPTY);
   }, [open, form]);
 
+  // A doctor sees only their own schedule, so it is chosen for them.
+  useEffect(() => {
+    if (open && doctors.length === 1 && !form.getValues('doctorId')) {
+      const only = doctors[0];
+      form.setValue('doctorId', only.id);
+      form.setValue('visitType', only.offersInPerson ? 'in_person' : 'video');
+    }
+  }, [open, doctors, form]);
+
   async function save(values: FormValues) {
     try {
       await createBooking({
@@ -91,6 +100,8 @@ export function NewBookingDialog({ open, onOpenChange }: { open: boolean; onOpen
                 render={({ field }) => (
                   <Select
                     value={field.value || undefined}
+                    // With one bookable doctor (a doctor booking their own schedule) there is nothing to choose.
+                    disabled={doctors.length <= 1}
                     onValueChange={(v) => {
                       field.onChange(v);
                       form.setValue('startUtc', '');

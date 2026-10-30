@@ -44,31 +44,31 @@ export class AdminPortalController {
 
   // Front desk booking. Doctors and their slots are listed here so front desk never needs the staff list.
   @Get('bookings/doctors')
-  @Roles('hospital_admin', 'manager', 'front_desk')
+  @Roles('hospital_admin', 'manager', 'doctor', 'front_desk')
   bookableDoctors(@CurrentUser() user: AuthUser) {
     return this.bookings.bookableDoctors(user);
   }
 
   @Get('bookings/doctors/:id/slots')
-  @Roles('hospital_admin', 'manager', 'front_desk')
+  @Roles('hospital_admin', 'manager', 'doctor', 'front_desk')
   doctorSlots(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: SlotRangeDto) {
     return this.bookings.doctorSlots(user, id, query.from, query.to);
   }
 
   @Post('bookings')
-  @Roles('hospital_admin', 'manager', 'front_desk')
+  @Roles('hospital_admin', 'manager', 'doctor', 'front_desk')
   createBooking(@CurrentUser() user: AuthUser, @Body() dto: StaffBookingDto) {
     return this.bookings.createBooking(user, dto);
   }
 
   @Patch('bookings/:id/details')
-  @Roles('hospital_admin', 'manager', 'front_desk')
+  @Roles('hospital_admin', 'manager', 'doctor', 'front_desk')
   updateBookingDetails(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: BookingDetailsDto) {
     return this.bookings.updateDetails(user, id, dto);
   }
 
   @Patch('bookings/:id/time')
-  @Roles('hospital_admin', 'manager', 'front_desk')
+  @Roles('hospital_admin', 'manager', 'doctor', 'front_desk')
   moveBooking(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: MoveBookingDto) {
     return this.bookings.move(user, id, dto.startUtc);
   }
@@ -80,7 +80,7 @@ export class AdminPortalController {
   }
 
   @Get('qa')
-  @Roles('hospital_admin', 'manager', 'doctor', 'front_desk')
+  @Roles('hospital_admin', 'manager', 'front_desk')
   listQa(@CurrentUser() user: AuthUser) {
     return this.qa.list(user);
   }

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../tenant/tenant';
+import { isValidTimeZone } from '../slots/slot-math';
 import { UpdateProfileDto } from './dto/profile.dto';
 
 @Injectable()
@@ -17,7 +18,7 @@ export class ProfileService {
     return this.prisma.withTenant(this.ctx(user), (tx) =>
       tx.staff.findUniqueOrThrow({
         where: { id: user.sub },
-        select: { id: true, name: true, email: true, role: true },
+        select: { id: true, name: true, email: true, role: true, timezone: true },
       }),
     );
   }
@@ -25,6 +26,9 @@ export class ProfileService {
   async update(user: AuthUser, dto: UpdateProfileDto) {
     if (dto.newPassword && !dto.currentPassword) {
       throw new BadRequestException('Enter your current password to set a new one');
+    }
+    if (dto.timezone !== undefined && dto.timezone !== '' && !isValidTimeZone(dto.timezone)) {
+      throw new BadRequestException(`Unknown timezone: ${dto.timezone}`);
     }
 
     const passwordHash = dto.newPassword ? await bcrypt.hash(dto.newPassword, 12) : undefined;
@@ -40,9 +44,11 @@ export class ProfileService {
         where: { id: user.sub },
         data: {
           ...(dto.name ? { name: dto.name } : {}),
+          // An empty timezone goes back to the hospital's.
+          ...(dto.timezone !== undefined ? { timezone: dto.timezone || null } : {}),
           ...(passwordHash ? { passwordHash, passwordChangedAt: new Date() } : {}),
         },
-        select: { id: true, name: true, email: true, role: true },
+        select: { id: true, name: true, email: true, role: true, timezone: true },
       });
     });
   }

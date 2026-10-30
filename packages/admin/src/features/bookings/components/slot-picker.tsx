@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getErrorMessage } from '@/lib/errors';
 import { timezoneLabel } from '@/lib/timezone';
-import { useDoctorSlotsQuery } from '@/services/api';
+import { useDoctorSlotsQuery, useMeQuery } from '@/services/api';
 
 // Today's date as YYYY-MM-DD on the viewer's calendar, the format the slots endpoint takes.
 const todayDate = () => new Date().toLocaleDateString('en-CA');
@@ -22,6 +22,9 @@ export function SlotPicker({
 }) {
   const [date, setDate] = useState(todayDate);
   const { data, isFetching, error } = useDoctorSlotsQuery({ doctorId, from: date, to: date }, { skip: !doctorId || !date });
+  // Times show in the signed-in person's own timezone. The day and the availability stay in the hospital's timezone.
+  const { data: me } = useMeQuery();
+  const zone = me?.timezone ?? data?.hospitalTimezone ?? 'UTC';
 
   return (
     <div className="space-y-3">
@@ -34,7 +37,7 @@ export function SlotPicker({
       {error && <p className="text-sm text-destructive">{getErrorMessage(error)}</p>}
       {doctorId && !error && (
         <div className="space-y-2">
-          {data && <p className="text-xs text-muted-foreground">Times in {timezoneLabel(data.hospitalTimezone)}</p>}
+          {data && <p className="text-xs text-muted-foreground">Times in {timezoneLabel(zone)}</p>}
           {isFetching && <p className="text-sm text-muted-foreground">Loading open times...</p>}
           {!isFetching && data && data.slots.length === 0 && (
             <p className="text-sm text-muted-foreground">No open times on this day. Try another day.</p>
@@ -52,7 +55,7 @@ export function SlotPicker({
                     aria-pressed={selected}
                     onClick={() => onChange(slot)}
                   >
-                    {new Date(slot.startUtc).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: data.hospitalTimezone })}
+                    {new Date(slot.startUtc).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: zone })}
                   </Button>
                 );
               })}

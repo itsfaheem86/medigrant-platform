@@ -47,7 +47,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { title: 'Staff & doctors', to: '/staff', icon: Users, roles: ['hospital_admin', 'manager'] },
       { title: 'Bookings', to: '/bookings', icon: CalendarCheck, roles: ['hospital_admin', 'manager', 'doctor', 'front_desk'] },
-      { title: 'Q&A', to: '/qa', icon: HelpCircle, roles: ['hospital_admin', 'manager', 'doctor', 'front_desk'] },
+      { title: 'Q&A', to: '/qa', icon: HelpCircle, roles: ['hospital_admin', 'manager', 'front_desk'] },
     ],
   },
   {

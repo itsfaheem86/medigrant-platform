@@ -5,8 +5,16 @@ import type { Role } from '@medigrant/shared';
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001/api';
 
 export type { Role };
-// timezone is the hospital's IANA zone. Null for the owner, who has no hospital.
-export type Me = { id: string; role: Role; hospitalId: string | null; doctorId: string | null; timezone: string | null };
+// timezone is the zone this person sees times in: their own choice, or the hospital's. hospitalTimezone is the
+// hospital's own zone, which working hours always use. Both are null for the owner, who has no hospital.
+export type Me = {
+  id: string;
+  role: Role;
+  hospitalId: string | null;
+  doctorId: string | null;
+  timezone: string | null;
+  hospitalTimezone: string | null;
+};
 
 export type PhotoPresign = { url: string; fields: Record<string, string>; key: string; maxBytes: number };
 
@@ -294,13 +302,13 @@ export const api = createApi({
       invalidatesTags: ['Qa'],
     }),
 
-    profile: build.query<{ id: string; name: string; email: string; role: Role }, void>({
+    profile: build.query<{ id: string; name: string; email: string; role: Role; timezone: string | null }, void>({
       query: () => '/admin/profile',
       providesTags: ['Me'],
     }),
     updateProfile: build.mutation<
-      { id: string; name: string; email: string; role: Role },
-      { name?: string; currentPassword?: string; newPassword?: string }
+      { id: string; name: string; email: string; role: Role; timezone: string | null },
+      { name?: string; timezone?: string; currentPassword?: string; newPassword?: string }
     >({
       query: (body) => ({ url: '/admin/profile', method: 'PATCH', body }),
       invalidatesTags: ['Me'],

@@ -105,15 +105,17 @@ export class BookingsAdminService {
     });
   }
 
-  // Active doctors of this hospital, for front desk to book with.
+  // Active doctors of this hospital, for front desk to book with. A doctor sees only their own schedule.
   bookableDoctors(user: AuthUser) {
-    return this.prisma.withTenant(this.ctx(user), (tx) =>
-      tx.doctor.findMany({
-        where: { hospitalId: user.hospitalId!, active: true },
+    return this.prisma.withTenant(this.ctx(user), async (tx) => {
+      const ownId = await this.ownDoctorId(tx, user);
+      if (ownId === null) return [];
+      return tx.doctor.findMany({
+        where: { hospitalId: user.hospitalId!, active: true, ...(ownId ? { id: ownId } : {}) },
         orderBy: { displayName: 'asc' },
         select: { id: true, displayName: true, offersInPerson: true, offersVideo: true, durationMinutes: true },
-      }),
-    );
+      });
+    });
   }
 
   // Open slots for one of this hospital's doctors, computed the same way the patient site computes them.
@@ -122,11 +124,28 @@ export class BookingsAdminService {
     return this.slots.getOpenSlots(doctorId, from, to);
   }
 
+  // Front desk and managers can book with any doctor of the hospital. A doctor can book only with their own schedule.
   private async assertOwnDoctor(user: AuthUser, doctorId: string) {
     const doctor = await this.prisma.withTenant(this.ctx(user), (tx) =>
       tx.doctor.findFirst({ where: { id: doctorId, hospitalId: user.hospitalId! }, select: { id: true } }),
     );
     if (!doctor) throw new NotFoundException('Doctor not found');
+    if (user.role === 'doctor') {
+      const ownId = await this.prisma.withTenant(this.ctx(user), (tx) => this.ownDoctorId(tx, user));
+      if (ownId !== doctorId) throw new ForbiddenException('Doctors can only book with their own schedule');
+    }
+  }
+
+  // A doctor can change only their own bookings. Other roles are checked by the controller's role list.
+  private async assertOwnBooking(user: AuthUser, bookingId: string) {
+    if (user.role !== 'doctor') return;
+    const booking = await this.prisma.withTenant(this.ctx(user), async (tx) => {
+      const ownId = await this.ownDoctorId(tx, user);
+      const found = await tx.booking.findFirst({ where: { id: bookingId, hospitalId: user.hospitalId! }, select: { doctorId: true } });
+      return { ownId, found };
+    });
+    if (!booking.found) throw new NotFoundException('Booking not found');
+    if (booking.found.doctorId !== booking.ownId) throw new ForbiddenException('Doctors can only change their own bookings');
   }
 
   // Front desk books a patient in. The same rules as the patient form apply: an open slot, an offered visit type, and
@@ -138,6 +157,7 @@ export class BookingsAdminService {
 
   // Corrects the patient's details or reason. An empty value clears the field.
   async updateDetails(user: AuthUser, bookingId: string, dto: BookingDetailsDto) {
+    await this.assertOwnBooking(user, bookingId);
     return this.prisma.withTenant(this.ctx(user), async (tx) => {
       const booking = await tx.booking.findFirst({ where: { id: bookingId, hospitalId: user.hospitalId! }, select: { id: true } });
       if (!booking) throw new NotFoundException('Booking not found');
@@ -155,7 +175,8 @@ export class BookingsAdminService {
   }
 
   // Moves a confirmed booking to another open slot. The check lives in BookingsService.
-  move(user: AuthUser, bookingId: string, startUtc: string) {
+  async move(user: AuthUser, bookingId: string, startUtc: string) {
+    await this.assertOwnBooking(user, bookingId);
     return this.bookings.moveBooking(user.hospitalId!, bookingId, startUtc);
   }
 

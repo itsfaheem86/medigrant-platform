@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { getErrorMessage } from '@/lib/errors';
 import { timezoneLabel } from '@/lib/timezone';
 import { Pencil, Receipt } from 'lucide-react';
-import { BookingRow, Role, useAcceptVideoMutation } from '@/services/api';
+import { BookingRow, Role, useAcceptVideoMutation, useMeQuery } from '@/services/api';
 import { toast } from 'sonner';
 
 const VIDEO_BASE = import.meta.env.VITE_VIDEO_BASE_URL ?? 'https://meet.jit.si';
@@ -29,8 +29,11 @@ export function BookingDialog({
 }) {
   const [acceptVideo, acceptState] = useAcceptVideoMutation();
   const canChange = role !== 'owner';
-  const canBook = role === 'hospital_admin' || role === 'manager' || role === 'front_desk';
+  const canBook = role !== 'owner';
   const isDoctor = role === 'doctor';
+  // Times show in the signed-in person's own timezone. The booking keeps its own zone, shown below.
+  const { data: me } = useMeQuery();
+  const zone = me?.timezone ?? booking?.timezone ?? 'UTC';
 
   async function onAccept() {
     if (!booking) return;
@@ -53,9 +56,9 @@ export function BookingDialog({
             <DialogHeader>
               <DialogTitle>{booking.patientName}</DialogTitle>
               <DialogDescription>
-                {start.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: booking.timezone })} ·{' '}
-                {start.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: booking.timezone })}–
-                {end.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: booking.timezone })}
+                {start.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: zone })} ·{' '}
+                {start.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: zone })}–
+                {end.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: zone })}
               </DialogDescription>
             </DialogHeader>
 
@@ -63,7 +66,13 @@ export function BookingDialog({
               <dt className="text-muted-foreground">Doctor</dt>
               <dd>{booking.doctor.displayName}</dd>
               <dt className="text-muted-foreground">Time zone</dt>
-              <dd>{timezoneLabel(booking.timezone, start)}</dd>
+              <dd>{timezoneLabel(zone, start)}</dd>
+              {zone !== booking.timezone && (
+                <>
+                  <dt className="text-muted-foreground">Booked in</dt>
+                  <dd>{timezoneLabel(booking.timezone, start)}</dd>
+                </>
+              )}
               <dt className="text-muted-foreground">Visit</dt>
               <dd>
                 <Badge variant="outline">{booking.visitType === 'video' ? 'Video' : 'In person'}</Badge>

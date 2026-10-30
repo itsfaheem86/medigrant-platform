@@ -6,6 +6,12 @@ export class UpdateProfileDto {
   @Length(2, 120)
   name?: string;
 
+  // The timezone the person sees times in. Empty goes back to the hospital's. The service checks it against the IANA list.
+  @IsOptional()
+  @IsString()
+  @Length(0, 64)
+  timezone?: string;
+
   // Required together with newPassword, so a stolen session cannot change the password silently.
   @IsOptional()
   @IsString()

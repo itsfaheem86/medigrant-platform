@@ -111,6 +111,8 @@ model Staff {
   passwordResetExpiresAt DateTime?
   // Sessions issued before this time are rejected by the guard.
   passwordChangedAt      DateTime?
+  // The timezone this person sees times in across the admin. Empty means the hospital's timezone.
+  timezone               String?
   doctor                 Doctor?
 
   @@index([hospitalId])

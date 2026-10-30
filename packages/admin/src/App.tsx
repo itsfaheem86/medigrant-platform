@@ -93,7 +93,7 @@ export default function App() {
           <Route
             path="/qa"
             element={
-              <RoleGate roles={['hospital_admin', 'manager', 'doctor', 'front_desk']} role={user.role}>
+              <RoleGate roles={['hospital_admin', 'manager', 'front_desk']} role={user.role}>
                 <QaPage canEdit={user.role === 'hospital_admin'} />
               </RoleGate>
             }
