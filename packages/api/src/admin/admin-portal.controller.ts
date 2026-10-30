@@ -66,6 +66,13 @@ export class AdminPortalController {
     return this.qa.remove(user, id);
   }
 
+  // The doctor (their own visits) or an admin accepts a patient's request to join a video visit.
+  @Patch('bookings/:id/video/accept')
+  @Roles('hospital_admin', 'manager', 'doctor')
+  acceptVideo(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.bookings.acceptVideo(user, id);
+  }
+
   @Get('dashboard')
   @Roles('hospital_admin', 'manager', 'front_desk')
   overview(@CurrentUser() user: AuthUser) {

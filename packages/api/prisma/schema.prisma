@@ -46,6 +46,11 @@ enum BookingSource {
   chat
 }
 
+enum VisitType {
+  in_person
+  video
+}
+
 model Plan {
   id            String         @id @default(cuid())
   code          String         @unique
@@ -123,6 +128,9 @@ model Doctor {
   photoKey            String?
   // Inactive doctors are hidden from patients and cannot take bookings. Their history stays.
   active              Boolean           @default(true)
+  // Which visit types the doctor offers. At least one is on.
+  offersInPerson      Boolean           @default(true)
+  offersVideo         Boolean           @default(false)
   slotIntervalMinutes Int               @default(30)
   durationMinutes     Int               @default(30)
   bufferMinutes       Int               @default(0)
@@ -201,6 +209,11 @@ model Booking {
   patientPhone String?
   patientEmail String?
   reason       String?
+  visitType    VisitType     @default(in_person)
+  // Video visits: the Jitsi room, when the patient asked to join, and when the doctor accepted.
+  videoRoom    String?
+  videoRequestedAt DateTime?
+  videoAcceptedAt  DateTime?
   createdAt    DateTime      @default(now())
   // Set when the booking was made by a signed-in patient. Guest bookings have no patient.
   patientId    String?

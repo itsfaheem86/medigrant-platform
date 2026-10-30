@@ -1,4 +1,5 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '../generated/prisma/client';
 import { formatInZone } from '../slots/slot-math';
@@ -39,10 +40,14 @@ export class BookingsService {
     const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
       tx.doctor.findUnique({
         where: { id: dto.doctorId, active: true },
-        select: { hospitalId: true, hospital: { select: { timezone: true } } },
+        select: { hospitalId: true, offersInPerson: true, offersVideo: true, hospital: { select: { timezone: true } } },
       }),
     );
     if (!doctor) throw new NotFoundException('Doctor not found');
+
+    const visitType = dto.visitType ?? 'in_person';
+    if (visitType === 'video' && !doctor.offersVideo) throw new BadRequestException('This doctor does not offer video visits');
+    if (visitType === 'in_person' && !doctor.offersInPerson) throw new BadRequestException('This doctor does not offer in-person visits');
 
     // The requested start must be one of the open slots for that local day.
     // This covers the notice period, working hours, overrides and busy time.
@@ -68,6 +73,9 @@ export class BookingsService {
             patientPhone: dto.patientPhone,
             reason: dto.reason,
             patientId,
+            visitType,
+            // An unguessable room name. The patient joins through the account, once the doctor accepts.
+            videoRoom: visitType === 'video' ? `medigrant-${randomBytes(12).toString('hex')}` : null,
           },
           select: { id: true, startUtc: true, endUtc: true, status: true },
         }),

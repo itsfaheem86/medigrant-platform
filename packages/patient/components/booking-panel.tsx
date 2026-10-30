@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
+import { VisitOption } from '@/features/booking/components/visit-option';
 import { usePatientMe } from '@/features/account/hooks/use-patient';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -27,6 +28,7 @@ const schema = z.object({
   patientEmail: z.email('Enter a valid email'),
   patientPhone: z.string().trim().max(30).optional(),
   reason: z.string().trim().max(500).optional(),
+  visitType: z.enum(['in_person', 'video']),
 });
 type FormValues = z.infer<typeof schema>;
 
@@ -41,12 +43,16 @@ export function BookingPanel({
   doctorId,
   doctorSlug,
   durationMinutes,
+  offersInPerson,
+  offersVideo,
   hospitalTimezone,
   availableDates,
 }: {
   doctorId: string;
   doctorSlug: string;
   durationMinutes: number;
+  offersInPerson: boolean;
+  offersVideo: boolean;
   hospitalTimezone: string;
   availableDates: string[];
 }) {
@@ -72,7 +78,7 @@ export function BookingPanel({
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { patientName: '', patientEmail: '', patientPhone: '', reason: '' },
+    defaultValues: { patientName: '', patientEmail: '', patientPhone: '', reason: '', visitType: offersInPerson ? 'in_person' : 'video' },
   });
 
   // Signed-in patients: fill in their details, but never overwrite anything already typed.
@@ -99,6 +105,7 @@ export function BookingPanel({
         patientEmail: values.patientEmail,
         patientPhone: values.patientPhone || undefined,
         reason: values.reason || undefined,
+        visitType: values.visitType,
       },
       {
         onSuccess: (created) => {
@@ -227,6 +234,17 @@ export function BookingPanel({
               <Input id="patientPhone" type="tel" autoComplete="tel" {...form.register('patientPhone')} />
             </div>
           </div>
+          {offersInPerson && offersVideo ? (
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Visit type</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <VisitOption value="in_person" label="In person" hint="At the hospital" register={form.register('visitType')} />
+                <VisitOption value="video" label="Video call" hint="Join from your account" register={form.register('visitType')} />
+              </div>
+            </fieldset>
+          ) : (
+            <p className="text-sm text-muted-foreground">{offersVideo ? 'Video call from your account' : 'In-person visit at the hospital'}</p>
+          )}
           <div className="space-y-2">
             <Label htmlFor="reason">Reason for visit</Label>
             <Textarea id="reason" rows={2} {...form.register('reason')} />

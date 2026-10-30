@@ -13,5 +13,10 @@ export const settingsSchema = z.object({
   slotIntervalMinutes: z.number().int().min(5).max(240),
   bufferMinutes: z.number().int().min(0).max(120),
   minNoticeMinutes: z.number().int().min(0).max(10080),
+  offersInPerson: z.boolean(),
+  offersVideo: z.boolean(),
+}).refine((v) => v.offersInPerson || v.offersVideo, {
+  message: 'Offer in-person visits, video visits, or both',
+  path: ['offersVideo'],
 });
 export type SettingsValues = z.infer<typeof settingsSchema>;

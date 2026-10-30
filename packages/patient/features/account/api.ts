@@ -7,6 +7,8 @@ export type AccountBooking = {
   startUtc: string;
   endUtc: string;
   status: 'confirmed' | 'completed' | 'cancelled';
+  visitType: 'in_person' | 'video';
+  videoStatus: 'none' | 'requested' | 'accepted' | null;
   doctor: { displayName: string; slug: string };
   hospital: { name: string; address: string | null; timezone: string };
 };
@@ -53,5 +55,7 @@ export const accountApi = {
   forgotPassword: (email: string) => post<{ ok: boolean }>('/patient/auth/forgot', { email }),
   resetPassword: (token: string, password: string) => post<{ ok: boolean }>('/patient/auth/reset', { token, password }),
   bookings: () => request<AccountBooking[]>('/patient/account/bookings'),
+  requestVideo: (id: string) => post<{ videoStatus: string }>(`/patient/account/bookings/${id}/video/request`),
+  joinVideo: (id: string) => post<{ joinUrl: string }>(`/patient/account/bookings/${id}/video/join`),
   cancelBooking: (id: string) => post<{ id: string; status: string }>(`/patient/account/bookings/${id}/cancel`),
 };

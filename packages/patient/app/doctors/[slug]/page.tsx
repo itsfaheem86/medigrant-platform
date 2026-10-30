@@ -74,6 +74,8 @@ export default async function DoctorPage({ params }: { params: Promise<{ slug: s
           doctorId={doctor.id}
           doctorSlug={doctor.slug}
           durationMinutes={doctor.durationMinutes}
+          offersInPerson={doctor.offersInPerson}
+          offersVideo={doctor.offersVideo}
           hospitalTimezone={doctor.hospital.timezone}
           availableDates={availability.dates}
         />

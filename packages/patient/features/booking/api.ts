@@ -18,6 +18,7 @@ export type BookingPayload = {
   patientEmail: string;
   patientPhone?: string;
   reason?: string;
+  visitType?: 'in_person' | 'video';
 };
 
 // Slot list for one clinic day. Public routes use the doctor's slug. Errors carry the API message so the UI can show it.

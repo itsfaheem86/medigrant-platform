@@ -77,6 +77,8 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
       slotIntervalMinutes: d.slotIntervalMinutes,
       bufferMinutes: d.bufferMinutes,
       minNoticeMinutes: d.minNoticeMinutes,
+      offersInPerson: d.offersInPerson,
+      offersVideo: d.offersVideo,
     });
     const built = rowsFrom(d.workingHours);
     setRows(built.rows);
@@ -160,6 +162,24 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
             <NumberField id="slotIntervalMinutes" label="New slot every (min)" form={form} />
             <NumberField id="bufferMinutes" label="Gap around each appointment (min)" form={form} />
             <NumberField id="minNoticeMinutes" label="Minimum notice (min)" form={form} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Visit types</CardTitle>
+            <CardDescription>Patients can book the visit types you offer. Offer at least one.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="offersInPerson">In-person visits at the hospital</Label>
+              <Switch id="offersInPerson" checked={form.watch('offersInPerson')} onCheckedChange={(v) => form.setValue('offersInPerson', v, { shouldDirty: true })} />
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="offersVideo">Video visits (join from the patient's account)</Label>
+              <Switch id="offersVideo" checked={form.watch('offersVideo')} onCheckedChange={(v) => form.setValue('offersVideo', v, { shouldDirty: true })} />
+            </div>
+            {form.formState.errors.offersVideo && <p className="text-xs text-destructive">{form.formState.errors.offersVideo.message}</p>}
           </CardContent>
         </Card>
 

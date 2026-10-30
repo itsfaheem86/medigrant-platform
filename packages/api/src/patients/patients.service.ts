@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
@@ -148,8 +148,8 @@ export class PatientsService {
   }
 
   // Upcoming and past bookings of the signed-in patient, newest first.
-  myBookings(patientId: string) {
-    return this.prisma.withTenant({ role: 'owner' }, (tx) =>
+  async myBookings(patientId: string) {
+    const rows = await this.prisma.withTenant({ role: 'owner' }, (tx) =>
       tx.booking.findMany({
         where: { patientId },
         orderBy: { startUtc: 'desc' },
@@ -158,11 +158,54 @@ export class PatientsService {
           startUtc: true,
           endUtc: true,
           status: true,
+          visitType: true,
+          videoRoom: true,
+          videoRequestedAt: true,
+          videoAcceptedAt: true,
           doctor: { select: { displayName: true, slug: true } },
           hospital: { select: { name: true, address: true, timezone: true } },
         },
       }),
     );
+    // The room is never sent before the doctor accepts. The patient gets a join link from the join action.
+    return rows.map(({ videoRoom: _room, ...b }) => ({
+      ...b,
+      videoStatus: b.visitType !== 'video' ? null : b.videoAcceptedAt ? 'accepted' : b.videoRequestedAt ? 'requested' : 'none',
+    }));
+  }
+
+  // Asks the doctor to let the patient into the video visit.
+  async requestVideo(patientId: string, bookingId: string) {
+    return this.prisma.withTenant({ role: 'owner' }, async (tx) => {
+      const booking = await this.videoBooking(tx, patientId, bookingId);
+      if (!booking.videoRequestedAt) {
+        await tx.booking.update({ where: { id: bookingId }, data: { videoRequestedAt: new Date() } });
+      }
+      return { videoStatus: booking.videoAcceptedAt ? 'accepted' : 'requested' };
+    });
+  }
+
+  // The join link. Only after the doctor has accepted, including after a dropped connection.
+  async joinVideo(patientId: string, bookingId: string) {
+    return this.prisma.withTenant({ role: 'owner' }, async (tx) => {
+      const booking = await this.videoBooking(tx, patientId, bookingId);
+      if (!booking.videoAcceptedAt || !booking.videoRoom) {
+        throw new ForbiddenException('The doctor has not accepted your request yet');
+      }
+      const base = process.env.VIDEO_BASE_URL ?? 'https://meet.jit.si';
+      return { joinUrl: `${base}/${booking.videoRoom}` };
+    });
+  }
+
+  private async videoBooking(tx: Prisma.TransactionClient, patientId: string, bookingId: string) {
+    const booking = await tx.booking.findFirst({
+      where: { id: bookingId, patientId, visitType: 'video', status: 'confirmed' },
+      select: { id: true, endUtc: true, videoRoom: true, videoRequestedAt: true, videoAcceptedAt: true },
+    });
+    if (!booking) throw new NotFoundException('Video visit not found');
+    // Joining is allowed until an hour after the visit ends.
+    if (booking.endUtc.getTime() + 60 * 60 * 1000 < Date.now()) throw new BadRequestException('This visit has ended');
+    return booking;
   }
 
   // A patient can cancel their own confirmed appointment, as long as it has not started.

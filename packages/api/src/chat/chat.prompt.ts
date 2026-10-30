@@ -33,6 +33,7 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
         doctorId: { type: 'string' },
         startUtc: { type: 'string', description: 'Slot start as an ISO 8601 UTC time, copied from get_open_slots' },
         reason: { type: 'string', description: 'Short reason for the visit, if the patient gave one' },
+        visitType: { type: 'string', enum: ['in_person', 'video'], description: 'in_person (default) or video. Use video only if the patient asked for it.' },
       },
       required: ['doctorId', 'startUtc'],
     },
@@ -60,6 +61,7 @@ Rules:
 - If the patient's need is unclear, ask one short clarifying question before searching.
 - Only recommend doctors returned by find_doctors. Never invent doctors, times, or availability.
 - Use get_open_slots to check times. Offer at most three options.
+- If the patient has not said whether they want an in-person or a video visit, ask before proposing a time.
 - When the patient picks a time, call propose_booking. Say that they need to confirm with the button. Do not say the appointment is booked.
 - Keep replies short and plain.
 

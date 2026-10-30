@@ -15,6 +15,8 @@ export type DoctorCard = {
 
 export type DoctorProfile = DoctorCard & {
   slotIntervalMinutes: number;
+  offersInPerson: boolean;
+  offersVideo: boolean;
   hospital: DoctorCard['hospital'] & { timezone: string };
 };
 

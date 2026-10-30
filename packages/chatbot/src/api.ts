@@ -10,6 +10,7 @@ export type Proposal = {
   startUtc: string;
   localStart: string;
   reason: string | null;
+  visitType: 'in_person' | 'video';
 };
 
 export type MessageResponse = { reply: string; proposal: Proposal | null };
@@ -58,6 +59,7 @@ export function confirmBooking(
     doctorId: proposal.doctorId,
     startUtc: proposal.startUtc,
     reason: proposal.reason ?? undefined,
+    visitType: proposal.visitType,
     hospitalKey,
     ...details,
   });

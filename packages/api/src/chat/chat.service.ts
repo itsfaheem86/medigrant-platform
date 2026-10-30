@@ -19,6 +19,7 @@ type Proposal = {
   startUtc: string;
   localStart: string;
   reason: string | null;
+  visitType: 'in_person' | 'video';
 };
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -103,6 +104,7 @@ export class ChatService {
         patientEmail: dto.patientEmail,
         patientPhone: dto.patientPhone,
         reason: dto.reason,
+        visitType: dto.visitType,
       },
       'chat',
     );
@@ -127,7 +129,13 @@ export class ChatService {
     const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
       tx.doctor.findUnique({
         where: { id: doctorId, active: true },
-        select: { hospitalId: true, displayName: true, hospital: { select: { name: true, timezone: true } } },
+        select: {
+          hospitalId: true,
+          displayName: true,
+          offersInPerson: true,
+          offersVideo: true,
+          hospital: { select: { name: true, timezone: true } },
+        },
       }),
     );
     if (!doctor) return null;
@@ -205,6 +213,11 @@ export class ChatService {
       const slot = slots.find((s) => Date.parse(s.startUtc) === start.getTime());
       if (!slot) return { result: { error: 'That time is not open. Use get_open_slots to offer real options.' } };
 
+      // In person unless the patient asked for video. The doctor must offer the type chosen.
+      const visitType: 'in_person' | 'video' = input.visitType === 'video' ? 'video' : 'in_person';
+      if (visitType === 'video' && !doctor.offersVideo) return { result: { error: 'This doctor does not offer video visits. Offer in-person instead.' } };
+      if (visitType === 'in_person' && !doctor.offersInPerson) return { result: { error: 'This doctor does not offer in-person visits. Offer video instead.' } };
+
       const reason = typeof input.reason === 'string' && input.reason.trim() ? input.reason.trim().slice(0, 500) : null;
       const proposal: Proposal = {
         doctorId,
@@ -213,6 +226,7 @@ export class ChatService {
         startUtc: slot.startUtc,
         localStart: slot.localStart,
         reason,
+        visitType,
       };
       return { result: { ok: true, note: 'Shown to the patient. They confirm with the button.' }, proposal };
     }

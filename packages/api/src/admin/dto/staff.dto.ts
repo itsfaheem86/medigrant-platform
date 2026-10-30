@@ -41,6 +41,15 @@ export class CreateStaffDto {
 }
 
 export class UpdateDoctorDto {
+  // Visit types the doctor offers. At least one must stay on.
+  @IsOptional()
+  @IsBoolean()
+  offersInPerson?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  offersVideo?: boolean;
+
   // Public profile link, for example dr-sara-ahmed. Uniqueness is checked before the update.
   @IsOptional()
   @Matches(SLUG_PATTERN, { message: 'Use lowercase letters, numbers and single hyphens' })

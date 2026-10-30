@@ -14,6 +14,10 @@ const BOOKING_SELECT = {
   patientEmail: true,
   patientPhone: true,
   reason: true,
+  visitType: true,
+  videoRoom: true,
+  videoRequestedAt: true,
+  videoAcceptedAt: true,
   doctor: { select: { id: true, displayName: true } },
 } satisfies Prisma.BookingSelect;
 
@@ -48,6 +52,27 @@ export class BookingsAdminService {
           ...(from || to ? { startUtc: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
         },
         orderBy: { startUtc: 'asc' },
+        select: BOOKING_SELECT,
+      });
+    });
+  }
+
+  // The doctor accepts a patient's request to join a video visit. After that the patient can join at any time.
+  acceptVideo(user: AuthUser, bookingId: string) {
+    return this.prisma.withTenant(this.ctx(user), async (tx) => {
+      const booking = await tx.booking.findFirst({
+        where: { id: bookingId, hospitalId: user.hospitalId!, visitType: 'video', status: 'confirmed' },
+        select: { id: true, doctorId: true, videoRequestedAt: true, videoAcceptedAt: true },
+      });
+      if (!booking) throw new NotFoundException('Video visit not found');
+      if (!booking.videoRequestedAt) throw new ForbiddenException('The patient has not asked to join yet');
+      if (user.role === 'doctor') {
+        const ownDoctor = await this.ownDoctorId(tx, user);
+        if (booking.doctorId !== ownDoctor) throw new ForbiddenException('Doctors can only accept their own visits');
+      }
+      return tx.booking.update({
+        where: { id: bookingId },
+        data: { videoAcceptedAt: booking.videoAcceptedAt ?? new Date() },
         select: BOOKING_SELECT,
       });
     });

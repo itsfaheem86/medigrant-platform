@@ -1,4 +1,4 @@
-import { IsEmail, IsISO8601, IsOptional, IsString, Length } from 'class-validator';
+import { IsEmail, IsIn, IsISO8601, IsOptional, IsString, Length } from 'class-validator';
 
 export class CreateBookingDto {
   @IsString()
@@ -24,4 +24,9 @@ export class CreateBookingDto {
   @IsString()
   @Length(0, 500)
   reason?: string;
+
+  // In-person is the default. A video visit needs a doctor who offers video.
+  @IsOptional()
+  @IsIn(['in_person', 'video'])
+  visitType?: 'in_person' | 'video';
 }

@@ -33,6 +33,8 @@ export type DoctorSettings = {
   durationMinutes: number;
   bufferMinutes: number;
   minNoticeMinutes: number;
+  offersInPerson: boolean;
+  offersVideo: boolean;
 };
 
 export type WorkingWindow = { weekday: number; startMinute: number; endMinute: number };
@@ -47,6 +49,10 @@ export type BookingRow = {
   patientEmail: string | null;
   patientPhone: string | null;
   reason: string | null;
+  visitType: 'in_person' | 'video';
+  videoRoom: string | null;
+  videoRequestedAt: string | null;
+  videoAcceptedAt: string | null;
   doctor: { id: string; displayName: string };
 };
 
@@ -161,6 +167,11 @@ export const api = createApi({
       query: (params) => ({ url: '/admin/bookings', params }),
       providesTags: ['Bookings'],
     }),
+    // The doctor (their own visits) or an admin lets a patient into a video visit.
+    acceptVideo: build.mutation<BookingRow, string>({
+      query: (id) => ({ url: `/admin/bookings/${id}/video/accept`, method: 'PATCH' }),
+      invalidatesTags: ['Bookings'],
+    }),
     updateBooking: build.mutation<BookingRow, { id: string; status: BookingRow['status'] }>({
       query: ({ id, status }) => ({ url: `/admin/bookings/${id}`, method: 'PATCH', body: { status } }),
       invalidatesTags: ['Bookings'],
@@ -270,6 +281,7 @@ export const {
   useSetWorkingHoursMutation,
   useBookingsQuery,
   useUpdateBookingMutation,
+  useAcceptVideoMutation,
   useQaQuery,
   useCreateQaMutation,
   useUpdateQaMutation,

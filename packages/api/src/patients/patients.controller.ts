@@ -93,6 +93,22 @@ export class PatientsController {
     return this.patients.myBookings(req.patientId);
   }
 
+  // Asks the doctor to let the patient into a video visit.
+  @Post('account/bookings/:id/video/request')
+  @HttpCode(200)
+  @UseGuards(PatientAuthGuard)
+  requestVideo(@Req() req: Request & { patientId: string }, @Param('id') id: string) {
+    return this.patients.requestVideo(req.patientId, id);
+  }
+
+  // Gives the join link, once the doctor has accepted.
+  @Post('account/bookings/:id/video/join')
+  @HttpCode(200)
+  @UseGuards(PatientAuthGuard)
+  joinVideo(@Req() req: Request & { patientId: string }, @Param('id') id: string) {
+    return this.patients.joinVideo(req.patientId, id);
+  }
+
   @Post('account/bookings/:id/cancel')
   @HttpCode(200)
   @UseGuards(PatientAuthGuard)

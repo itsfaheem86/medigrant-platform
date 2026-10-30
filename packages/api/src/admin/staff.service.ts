@@ -133,6 +133,8 @@ export class StaffService {
           slotIntervalMinutes: true,
           durationMinutes: true,
           bufferMinutes: true,
+          offersInPerson: true,
+          offersVideo: true,
           minNoticeMinutes: true,
           workingHours: {
             orderBy: [{ weekday: 'asc' }, { startMinute: 'asc' }],
@@ -194,6 +196,10 @@ export class StaffService {
     return this.prisma
       .withTenant(this.hospitalCtx(user), async (tx) => {
         await this.loadEditableDoctor(tx, user, doctorId);
+        const current = await tx.doctor.findUniqueOrThrow({ where: { id: doctorId }, select: { offersInPerson: true, offersVideo: true } });
+        const inPerson = dto.offersInPerson ?? current.offersInPerson;
+        const video = dto.offersVideo ?? current.offersVideo;
+        if (!inPerson && !video) throw new BadRequestException('A doctor must offer in-person or video visits, or both');
         if (dto.slug !== undefined) {
           const [row] = await tx.$queryRaw<{ taken: boolean }[]>`SELECT doctor_slug_taken(${dto.slug}, ${doctorId}) AS taken`;
           if (row.taken) throw new ConflictException('That profile link is already in use. Try another.');
@@ -209,6 +215,8 @@ export class StaffService {
             durationMinutes: true,
             bufferMinutes: true,
             minNoticeMinutes: true,
+            offersInPerson: true,
+            offersVideo: true,
           },
         });
       })

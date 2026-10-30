@@ -93,6 +93,8 @@ export class CatalogController {
           photoKey: true,
           durationMinutes: true,
           slotIntervalMinutes: true,
+          offersInPerson: true,
+          offersVideo: true,
           hospital: { select: { name: true, slug: true, address: true, timezone: true } },
           specialties: { select: { specialty: { select: { name: true, slug: true } } } },
         },

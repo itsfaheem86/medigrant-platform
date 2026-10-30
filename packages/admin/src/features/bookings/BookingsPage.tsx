@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { getErrorMessage } from '@/lib/errors';
 import { BookingRow, Role, useBookingsQuery, useUpdateBookingMutation } from '@/services/api';
+import { VisitCell } from '@/features/bookings/components/visit-cell';
 import { useState } from 'react';
 
 const STATUSES: BookingRow['status'][] = ['confirmed', 'completed', 'cancelled'];
@@ -102,6 +103,7 @@ export function BookingsPage({ role }: { role: Role }) {
                   <TableHead>Doctor</TableHead>
                   <TableHead>Patient</TableHead>
                   <TableHead>Contact</TableHead>
+                  <TableHead>Visit</TableHead>
                   <TableHead>Source</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
@@ -113,6 +115,9 @@ export function BookingsPage({ role }: { role: Role }) {
                     <TableCell>{b.doctor.displayName}</TableCell>
                     <TableCell className="font-medium">{b.patientName}</TableCell>
                     <TableCell className="text-muted-foreground">{b.patientEmail ?? b.patientPhone ?? '-'}</TableCell>
+                    <TableCell>
+                      <VisitCell booking={b} />
+                    </TableCell>
                     <TableCell>
                       <Badge variant="outline" className="capitalize">{b.source}</Badge>
                     </TableCell>

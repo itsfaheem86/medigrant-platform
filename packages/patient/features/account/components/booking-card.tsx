@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { AccountBooking, AccountError } from '@/features/account/api';
 import { useCancelBooking } from '@/features/account/hooks/use-account-bookings';
 import { StatusPill } from '@/features/account/components/status-pill';
+import { VideoActions } from '@/features/account/components/video-actions';
 
 export function BookingCard({ booking, cancellable = false }: { booking: AccountBooking; cancellable?: boolean }) {
   const cancel = useCancelBooking();
@@ -38,7 +39,9 @@ export function BookingCard({ booking, cancellable = false }: { booking: Account
           {' · '}
           {start.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
         </p>
-        {booking.hospital.address && <p className="text-xs text-muted-foreground">{booking.hospital.address}</p>}
+        <p className="text-xs font-medium">{booking.visitType === 'video' ? 'Video call' : 'In-person visit'}</p>
+        {booking.visitType !== 'video' && booking.hospital.address && <p className="text-xs text-muted-foreground">{booking.hospital.address}</p>}
+        {cancellable && booking.visitType === 'video' && <VideoActions booking={booking} />}
 
         {cancellable &&
           (confirming ? (

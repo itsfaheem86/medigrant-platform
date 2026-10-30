@@ -63,4 +63,8 @@ export class ChatConfirmDto {
   @IsString()
   @Length(10, 100)
   hospitalKey?: string;
+
+  @IsOptional()
+  @IsIn(['in_person', 'video'])
+  visitType?: 'in_person' | 'video';
 }
