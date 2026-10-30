@@ -10,6 +10,16 @@ export type Me = { id: string; role: Role; hospitalId: string | null; doctorId: 
 
 export type PhotoPresign = { url: string; fields: Record<string, string>; key: string; maxBytes: number };
 
+// The hospital's own profile. The timezone is set at sign-up and cannot be changed here.
+export type HospitalProfile = {
+  id: string;
+  name: string;
+  slug: string;
+  address: string | null;
+  timezone: string;
+  logoUrl: string | null;
+};
+
 export type DoctorDetail = DoctorSettings & {
   photoUrl: string | null;
   workingHours: WorkingWindow[];
@@ -44,6 +54,8 @@ export type BookingRow = {
   id: string;
   startUtc: string;
   endUtc: string;
+  // The timezone the hospital had when the booking was made. Times for this booking are read in this zone.
+  timezone: string;
   status: 'confirmed' | 'completed' | 'cancelled';
   source: 'manual' | 'chat';
   patientName: string;
@@ -110,7 +122,7 @@ export type Revenue = { currency: string; activeProSubscriptions: number; monthl
 export const api = createApi({
   reducerPath: 'api',
   baseQuery: fetchBaseQuery({ baseUrl: API_URL, credentials: 'include' }),
-  tagTypes: ['Me', 'Staff', 'Bookings', 'Qa', 'PlatformQa', 'Billing', 'Platform'],
+  tagTypes: ['Me', 'Staff', 'Bookings', 'Qa', 'PlatformQa', 'Billing', 'Platform', 'HospitalProfile'],
   endpoints: (build) => ({
     me: build.query<Me, void>({ query: () => '/auth/me', providesTags: ['Me'] }),
     login: build.mutation<{ id: string; role: Role }, { email: string; password: string }>({
@@ -202,6 +214,22 @@ export const api = createApi({
       query: (doctorId) => ({ url: `/admin/doctors/${doctorId}/photo`, method: 'DELETE' }),
       invalidatesTags: ['Staff'],
     }),
+    hospitalProfile: build.query<HospitalProfile, void>({ query: () => '/admin/hospital', providesTags: ['HospitalProfile'] }),
+    updateHospital: build.mutation<HospitalProfile, { name: string; address: string; timezone: string }>({
+      query: (body) => ({ url: '/admin/hospital', method: 'PATCH', body }),
+      invalidatesTags: ['HospitalProfile'],
+    }),
+    presignLogo: build.mutation<PhotoPresign, { contentType: string }>({
+      query: (body) => ({ url: '/admin/hospital/logo/presign', method: 'POST', body }),
+    }),
+    confirmLogo: build.mutation<{ logoUrl: string | null }, { key: string }>({
+      query: (body) => ({ url: '/admin/hospital/logo/confirm', method: 'POST', body }),
+      invalidatesTags: ['HospitalProfile'],
+    }),
+    removeLogo: build.mutation<{ logoUrl: null }, void>({
+      query: () => ({ url: '/admin/hospital/logo', method: 'DELETE' }),
+      invalidatesTags: ['HospitalProfile'],
+    }),
     deleteQa: build.mutation<{ deleted: boolean }, string>({
       query: (id) => ({ url: `/admin/qa/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Qa'],
@@ -292,6 +320,11 @@ export const {
   useRemovePhotoMutation,
   useProfileQuery,
   useUpdateProfileMutation,
+  useHospitalProfileQuery,
+  useUpdateHospitalMutation,
+  usePresignLogoMutation,
+  useConfirmLogoMutation,
+  useRemoveLogoMutation,
   useCurrentPlanQuery,
   useStartCheckoutMutation,
   usePlatformHospitalsQuery,

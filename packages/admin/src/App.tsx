@@ -3,6 +3,7 @@ import { AppShell } from '@/components/app-shell';
 import { RoleGate } from '@/components/role-gate';
 import { Toaster } from '@/components/ui/sonner';
 import { BillingPage } from '@/features/billing/BillingPage';
+import { HospitalProfilePage } from '@/features/hospital/HospitalProfilePage';
 import { BookingsPage } from '@/features/bookings/BookingsPage';
 import { CalendarPage } from '@/features/calendar/CalendarPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
@@ -102,6 +103,14 @@ export default function App() {
             element={
               <RoleGate roles={['hospital_admin']} role={user.role}>
                 <BillingPage />
+              </RoleGate>
+            }
+          />
+          <Route
+            path="/hospital"
+            element={
+              <RoleGate roles={['hospital_admin']} role={user.role}>
+                <HospitalProfilePage />
               </RoleGate>
             }
           />

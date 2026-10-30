@@ -1,5 +1,5 @@
 import { CalendarClock, CalendarCheck, Stethoscope, Ban } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, Cell, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
@@ -9,6 +9,8 @@ import { useDashboardQuery } from '@/services/api';
 import { StatCard } from '@/features/dashboard/components/stat-card';
 
 const STATUS_LABEL: Record<string, string> = { confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled' };
+// Same colors as the calendar blocks: teal for confirmed, slate for completed, rose for cancelled.
+const STATUS_COLOR: Record<string, string> = { confirmed: '#0d9488', completed: '#64748b', cancelled: '#f43f5e' };
 
 const chartConfig = {
   count: { label: 'Bookings', color: 'var(--chart-1)' },
@@ -31,6 +33,7 @@ export function DashboardPage() {
   }
 
   const statusRows = Object.entries(data.bookingsByStatus).map(([status, count]) => ({
+    key: status,
     status: STATUS_LABEL[status] ?? status,
     count,
   }));
@@ -68,7 +71,11 @@ export function DashboardPage() {
                   <XAxis dataKey="status" tickLine={false} axisLine={false} />
                   <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} />
                   <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
-                  <Bar dataKey="count" fill="var(--color-count)" radius={6} />
+                  <Bar dataKey="count" radius={6}>
+                    {statusRows.map((row) => (
+                      <Cell key={row.key} fill={STATUS_COLOR[row.key] ?? '#0d9488'} />
+                    ))}
+                  </Bar>
                 </BarChart>
               </ChartContainer>
             )}

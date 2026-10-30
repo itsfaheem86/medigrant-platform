@@ -8,6 +8,7 @@ const BOOKING_SELECT = {
   id: true,
   startUtc: true,
   endUtc: true,
+  timezone: true,
   status: true,
   source: true,
   patientName: true,

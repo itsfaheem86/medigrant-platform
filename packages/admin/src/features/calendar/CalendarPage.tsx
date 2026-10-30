@@ -68,12 +68,7 @@ export function CalendarPage({ role }: { role: Role }) {
         <WeekGrid days={days} timezone={timezone} bookings={visible} onSelect={(b) => setOpenId(b.id)} />
       )}
 
-      <BookingDialog
-        booking={open}
-        role={role}
-        timezone={timezone}
-        onOpenChange={(isOpen) => !isOpen && setOpenId(null)}
-      />
+      <BookingDialog booking={open} role={role} onOpenChange={(isOpen) => !isOpen && setOpenId(null)} />
     </div>
   );
 }

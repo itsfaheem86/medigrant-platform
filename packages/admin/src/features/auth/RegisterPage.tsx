@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight, Building2, CheckCircle2, Globe2, MapPin, Sparkles, UserRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useForm, type FieldPath } from 'react-hook-form';
+import { Controller, useForm, type FieldPath } from 'react-hook-form';
+import { TimezoneCombobox } from '@/components/timezone-combobox';
 import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -84,14 +85,6 @@ const slugify = (value: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60);
-
-const timezones = (() => {
-  try {
-    return Intl.supportedValuesOf('timeZone');
-  } catch {
-    return [Intl.DateTimeFormat().resolvedOptions().timeZone];
-  }
-})();
 
 const defaultValues: FormValues = {
   hospitalName: '',
@@ -328,18 +321,13 @@ export function RegisterPage() {
                       hint="Appointment times are kept in this timezone. Patients see their own time next to it."
                       error={form.formState.errors.timezone?.message}
                     >
-                      <select
-                        id="timezone"
-                        className="h-11 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-                        disabled={locked}
-                        {...form.register('timezone')}
-                      >
-                        {timezones.map((tz) => (
-                          <option key={tz} value={tz}>
-                            {tz}
-                          </option>
-                        ))}
-                      </select>
+                      <Controller
+                        control={form.control}
+                        name="timezone"
+                        render={({ field }) => (
+                          <TimezoneCombobox id="timezone" value={field.value} onChange={field.onChange} disabled={locked} />
+                        )}
+                      />
                     </Field>
                   </div>
                 )}

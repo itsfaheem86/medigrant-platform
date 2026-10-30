@@ -66,6 +66,7 @@ model Hospital {
   name              String
   slug              String            @unique
   address           String?
+  logoKey           String?
   timezone          String
   status            HospitalStatus    @default(pending)
   publicKey         String            @unique
@@ -203,6 +204,9 @@ model Booking {
   doctor       Doctor        @relation(fields: [doctorId], references: [id])
   startUtc     DateTime
   endUtc       DateTime
+  // The IANA timezone the hospital had when the booking was made. The instant above is exact; this is how it was
+  // agreed, so the booking still reads in that zone if the hospital later changes its own.
+  timezone     String
   status       BookingStatus @default(confirmed)
   source       BookingSource
   patientName  String

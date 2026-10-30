@@ -10,16 +10,15 @@ import { toast } from 'sonner';
 
 const VIDEO_BASE = import.meta.env.VITE_VIDEO_BASE_URL ?? 'https://meet.jit.si';
 
-// Details for one booking, with the status, and the video actions for the doctor. Times are in the hospital's timezone.
+// Details for one booking, with the status, and the video actions for the doctor. Times are read in the timezone the
+// booking was made in, which can differ from the hospital's current one.
 export function BookingDialog({
   booking,
   role,
-  timezone,
   onOpenChange,
 }: {
   booking: BookingRow | null;
   role: Role;
-  timezone: string;
   onOpenChange: (open: boolean) => void;
 }) {
   const [acceptVideo, acceptState] = useAcceptVideoMutation();
@@ -47,9 +46,9 @@ export function BookingDialog({
             <DialogHeader>
               <DialogTitle>{booking.patientName}</DialogTitle>
               <DialogDescription>
-                {start.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: timezone })} ·{' '}
-                {start.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: timezone })}–
-                {end.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: timezone })}
+                {start.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: booking.timezone })} ·{' '}
+                {start.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: booking.timezone })}–
+                {end.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: booking.timezone })}
               </DialogDescription>
             </DialogHeader>
 
@@ -57,7 +56,7 @@ export function BookingDialog({
               <dt className="text-muted-foreground">Doctor</dt>
               <dd>{booking.doctor.displayName}</dd>
               <dt className="text-muted-foreground">Time zone</dt>
-              <dd>{timezoneLabel(timezone, start)}</dd>
+              <dd>{timezoneLabel(booking.timezone, start)}</dd>
               <dt className="text-muted-foreground">Visit</dt>
               <dd>
                 <Badge variant="outline">{booking.visitType === 'video' ? 'Video' : 'In person'}</Badge>

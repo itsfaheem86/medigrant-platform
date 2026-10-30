@@ -2,7 +2,6 @@ import { CalendarOff, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -76,12 +75,10 @@ export function DateOverrides({ doctorId, overrides }: { doctorId: string; overr
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Date exceptions</CardTitle>
-        <CardDescription>Close a day, or set different hours for one date. These override the weekly hours. Hours are in the hospital timezone.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5">
+    <div className="space-y-5">
+      <p className="text-sm text-muted-foreground">
+        Close a day, or set different hours for one date. These override the weekly hours. Hours are in the hospital timezone.
+      </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="override-date">Date</Label>
@@ -134,7 +131,6 @@ export function DateOverrides({ doctorId, overrides }: { doctorId: string; overr
             ))}
           </ul>
         )}
-      </CardContent>
-    </Card>
+    </div>
   );
 }

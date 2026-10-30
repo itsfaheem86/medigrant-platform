@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CalendarClock, Plus } from 'lucide-react';
+import { CalendarClock, Plus, UserCheck, UserX } from 'lucide-react';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -42,14 +42,19 @@ export function StaffPage({ role, currentUserId }: { role: Role; currentUserId: 
   const [setActive, setActiveState] = useSetStaffActiveMutation();
   const [addOpen, setAddOpen] = useState(false);
   const [editingDoctorId, setEditingDoctorId] = useState<string | null>(null);
+  const [pendingDeactivate, setPendingDeactivate] = useState<{ id: string; name: string } | null>(null);
   const canManage = role === 'hospital_admin';
+  const editing = staff.find((s) => s.doctor?.id === editingDoctorId) ?? null;
 
-  async function toggleActive(id: string, active: boolean) {
+  // Returns whether the change was saved, so the confirmation closes only on success.
+  async function toggleActive(id: string, active: boolean): Promise<boolean> {
     try {
       await setActive({ id, active }).unwrap();
       toast.success(active ? 'Reactivated' : 'Deactivated. They can no longer sign in.');
+      return true;
     } catch (err) {
       toast.error(getErrorMessage(err));
+      return false;
     }
   }
 
@@ -183,16 +188,28 @@ export function StaffPage({ role, currentUserId }: { role: Role; currentUserId: 
                               <CalendarClock /> Edit
                             </Button>
                           )}
-                          {canManage && s.id !== currentUserId && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={setActiveState.isLoading}
-                              onClick={() => toggleActive(s.id, inactive)}
-                            >
-                              {inactive ? 'Reactivate' : 'Deactivate'}
-                            </Button>
-                          )}
+                          {canManage && s.id !== currentUserId &&
+                            (inactive ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="border-teal-200 text-teal-700 hover:bg-teal-50 hover:text-teal-800"
+                                disabled={setActiveState.isLoading}
+                                onClick={() => toggleActive(s.id, true)}
+                              >
+                                <UserCheck /> Reactivate
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                                disabled={setActiveState.isLoading}
+                                onClick={() => setPendingDeactivate({ id: s.id, name: s.name })}
+                              >
+                                <UserX /> Deactivate
+                              </Button>
+                            ))}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -205,16 +222,43 @@ export function StaffPage({ role, currentUserId }: { role: Role; currentUserId: 
       </Card>
 
       <Sheet open={editingDoctorId !== null} onOpenChange={(open) => !open && setEditingDoctorId(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-          <SheetHeader>
-            <SheetTitle>Doctor schedule</SheetTitle>
-            <SheetDescription>Appointment length, slot spacing, and weekly hours.</SheetDescription>
+        <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-[50vw]">
+          <SheetHeader className="border-b">
+            <SheetDescription className="text-xs font-medium uppercase tracking-wide text-teal-700">Doctor schedule</SheetDescription>
+            <SheetTitle className="text-xl">{editing?.doctor?.displayName ?? editing?.name ?? 'Schedule'}</SheetTitle>
+            <SheetDescription>Public profile, booking rules, and availability.</SheetDescription>
           </SheetHeader>
-          <div className="px-4 pb-6">
+          <div className="px-4 pb-0">
             {editingDoctorId && <DoctorEditor doctorId={editingDoctorId} />}
           </div>
         </SheetContent>
       </Sheet>
+
+      <Dialog open={pendingDeactivate !== null} onOpenChange={(open) => !open && setPendingDeactivate(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <UserX className="size-5 text-rose-600" />
+              Deactivate {pendingDeactivate?.name}?
+            </DialogTitle>
+            <DialogDescription>They will not be able to sign in until you reactivate them.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingDeactivate(null)} disabled={setActiveState.isLoading}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={setActiveState.isLoading}
+              onClick={async () => {
+                if (pendingDeactivate && (await toggleActive(pendingDeactivate.id, false))) setPendingDeactivate(null);
+              }}
+            >
+              Deactivate
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

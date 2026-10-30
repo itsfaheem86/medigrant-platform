@@ -53,6 +53,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Account',
     items: [
+      { title: 'Hospital', to: '/hospital', icon: Building2, roles: ['hospital_admin'] },
       { title: 'Billing', to: '/billing', icon: CreditCard, roles: ['hospital_admin'] },
     ],
   },

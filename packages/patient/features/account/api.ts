@@ -6,11 +6,13 @@ export type AccountBooking = {
   id: string;
   startUtc: string;
   endUtc: string;
+  // The timezone the booking was made in. Shown next to the time, so the patient sees the clinic's own clock.
+  timezone: string;
   status: 'confirmed' | 'completed' | 'cancelled';
   visitType: 'in_person' | 'video';
   videoStatus: 'none' | 'requested' | 'accepted' | null;
   doctor: { displayName: string; slug: string };
-  hospital: { name: string; address: string | null; timezone: string };
+  hospital: { name: string; address: string | null };
 };
 
 export class AccountError extends Error {

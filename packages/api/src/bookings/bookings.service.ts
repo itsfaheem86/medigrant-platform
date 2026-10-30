@@ -66,6 +66,7 @@ export class BookingsService {
             doctorId: dto.doctorId,
             startUtc: new Date(slot.startUtc),
             endUtc: new Date(slot.endUtc),
+            timezone: doctor.hospital.timezone,
             status: 'confirmed',
             source,
             patientName: dto.patientName,

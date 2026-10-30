@@ -101,7 +101,10 @@ export function BookingsPage({ role }: { role: Role }) {
               <TableBody>
                 {bookings.map((b) => (
                   <TableRow key={b.id}>
-                    <TableCell className="whitespace-nowrap">{new Date(b.startUtc).toLocaleString()}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {new Date(b.startUtc).toLocaleString(undefined, { timeZone: b.timezone })}
+                      <span className="block text-xs text-muted-foreground">{b.timezone}</span>
+                    </TableCell>
                     <TableCell>{b.doctor.displayName}</TableCell>
                     <TableCell className="font-medium">{b.patientName}</TableCell>
                     <TableCell className="text-muted-foreground">{b.patientEmail ?? b.patientPhone ?? '-'}</TableCell>
