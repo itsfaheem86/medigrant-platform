@@ -28,6 +28,10 @@ export type NavGroup = {
 
 export const NAV_GROUPS: NavGroup[] = [
   {
+    label: 'You',
+    items: [{ title: 'Profile', to: '/profile', icon: UserCircle, roles: ['hospital_admin', 'manager', 'doctor', 'front_desk', 'owner'] }],
+  },
+  {
     label: 'Overview',
     items: [
       { title: 'Dashboard', to: '/dashboard', icon: LayoutDashboard, roles: ['hospital_admin', 'manager', 'front_desk'] },
@@ -48,7 +52,6 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Account',
     items: [
       { title: 'Billing', to: '/billing', icon: CreditCard, roles: ['hospital_admin'] },
-      { title: 'Profile', to: '/profile', icon: UserCircle, roles: ['hospital_admin', 'manager', 'doctor', 'front_desk', 'owner'] },
     ],
   },
 ];

@@ -58,8 +58,8 @@ export function PlatformPage() {
                   <TableHead>Hospital</TableHead>
                   <TableHead>Plan</TableHead>
                   <TableHead className="text-right">Doctors</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
+                  <TableHead className="w-36">Status</TableHead>
+                  <TableHead className="w-36 text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -72,12 +72,13 @@ export function PlatformPage() {
                     <TableCell>{h.subscription?.plan.name ?? '-'}</TableCell>
                     <TableCell className="text-right tabular-nums">{h._count.doctors}</TableCell>
                     <TableCell>
-                      <Badge variant={STATUS_VARIANT[h.status]} className="capitalize">{h.status}</Badge>
+                      <Badge variant={STATUS_VARIANT[h.status]} className="w-24 justify-center capitalize">{h.status}</Badge>
                     </TableCell>
                     <TableCell className="text-right">
                       {h.status !== 'pending' && (
                         <Button
                           size="sm"
+                          className="w-24"
                           variant={h.status === 'active' ? 'outline' : 'default'}
                           disabled={statusState.isLoading}
                           onClick={() => toggle(h.id, h.status === 'active' ? 'suspended' : 'active')}

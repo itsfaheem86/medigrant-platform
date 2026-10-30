@@ -60,9 +60,11 @@ export type RegisterHospitalBody = {
   adminName: string;
   adminEmail: string;
   password: string;
-  plan: 'free' | 'pro';
 };
-export type RegisterHospitalResult = { hospitalId: string; slug: string; checkoutUrl?: string };
+// Step 1 creates the hospital. The setup token links it to the plan step.
+export type RegisterHospitalResult = { hospitalId: string; slug: string; setupToken: string };
+export type ChoosePlanBody = { setupToken: string; plan: 'free' | 'pro' };
+export type ChoosePlanResult = { hospitalId: string; plan: 'free' | 'pro'; checkoutUrl?: string };
 
 export type DateOverrideBody = {
   date: string;
@@ -238,6 +240,13 @@ export const api = createApi({
     registerHospital: build.mutation<RegisterHospitalResult, RegisterHospitalBody>({
       query: (body) => ({ url: '/auth/register-hospital', method: 'POST', body }),
     }),
+    // Public. Used while the admin types the hospital's profile link.
+    hospitalSlugAvailable: build.query<{ available: boolean }, { slug: string }>({
+      query: ({ slug }) => ({ url: '/auth/hospital-slug-available', params: { slug } }),
+    }),
+    choosePlan: build.mutation<ChoosePlanResult, ChoosePlanBody>({
+      query: (body) => ({ url: '/auth/register-hospital/plan', method: 'POST', body }),
+    }),
   }),
 });
 
@@ -276,4 +285,6 @@ export const {
   useUpdatePlatformQaMutation,
   useDeletePlatformQaMutation,
   useRegisterHospitalMutation,
+  useChoosePlanMutation,
+  useHospitalSlugAvailableQuery,
 } = api;

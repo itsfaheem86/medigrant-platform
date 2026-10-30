@@ -13,6 +13,6 @@ export class UpdateProfileDto {
 
   @IsOptional()
   @IsString()
-  @MinLength(10)
+  @MinLength(8)
   newPassword?: string;
 }

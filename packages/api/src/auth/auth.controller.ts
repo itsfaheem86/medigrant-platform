@@ -1,8 +1,9 @@
-import { Body, Controller, Get, HttpCode, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './current-user.decorator';
+import { ChoosePlanDto } from './dto/choose-plan.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterHospitalDto } from './dto/register-hospital.dto';
 import { ACCESS_COOKIE, JwtAuthGuard } from './jwt-auth.guard';
@@ -38,6 +39,30 @@ export class AuthController {
   @Post('register-hospital')
   registerHospital(@Body() dto: RegisterHospitalDto) {
     return this.auth.registerHospital(dto);
+  }
+
+  // Live check while the admin types the profile link. Only the answer (free or taken) is returned.
+  @Get('hospital-slug-available')
+  hospitalSlugAvailable(@Query('slug') slug: string) {
+    if (!/^[a-z0-9-]{3,60}$/.test(slug ?? '')) return { available: false };
+    return this.auth.hospitalSlugAvailable(slug);
+  }
+
+  // Step 2 of hospital sign-up: the plan. Uses the setup token from step 1.
+  @Post('register-hospital/plan')
+  @HttpCode(200)
+  async choosePlan(@Body() dto: ChoosePlanDto, @Res({ passthrough: true }) res: Response) {
+    const { token, ...result } = await this.auth.choosePlan(dto);
+    // Free is active now, so sign the admin in as a login would.
+    if (token) {
+      res.cookie(ACCESS_COOKIE, token, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: COOKIE_MAX_AGE_MS,
+      });
+    }
+    return result;
   }
 
   @Get('me')

@@ -15,7 +15,7 @@ import { useProfileQuery, useUpdateProfileMutation } from '@/services/api';
 const nameSchema = z.object({ name: z.string().trim().min(2, 'Enter your name').max(120) });
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, 'Enter your current password'),
-  newPassword: z.string().min(10, 'At least 10 characters'),
+  newPassword: z.string().min(8, 'At least 8 characters'),
 });
 
 export function ProfilePage() {
@@ -82,7 +82,7 @@ export function ProfilePage() {
           <form onSubmit={passwordForm.handleSubmit(savePassword)}>
             <CardHeader>
               <CardTitle>Change password</CardTitle>
-              <CardDescription>Use at least 10 characters.</CardDescription>
+              <CardDescription>Use at least 8 characters.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">

@@ -22,7 +22,7 @@ import { DoctorEditor } from './DoctorEditor';
 const schema = z.object({
   name: z.string().trim().min(2, 'Enter a name').max(120),
   email: z.email('Enter a valid email'),
-  password: z.string().min(10, 'At least 10 characters'),
+  password: z.string().min(8, 'At least 8 characters'),
   role: z.enum(['doctor', 'manager', 'front_desk']),
   displayName: z.string().trim().max(120).optional(),
 });

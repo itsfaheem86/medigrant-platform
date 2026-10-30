@@ -44,7 +44,7 @@ export function AppSidebar({ me }: { me: Me }) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" className="cursor-default hover:bg-transparent">
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+              <div className="flex aspect-square size-9 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white shadow-md shadow-teal-600/30">
                 <Stethoscope className="size-4" />
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight">

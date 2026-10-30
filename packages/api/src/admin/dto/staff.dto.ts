@@ -26,7 +26,7 @@ export class CreateStaffDto {
   email!: string;
 
   @IsString()
-  @MinLength(10)
+  @MinLength(8)
   password!: string;
 
   // Hospital admins are created with the hospital. Nurses are not part of the model.

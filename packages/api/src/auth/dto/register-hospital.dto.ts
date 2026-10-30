@@ -1,4 +1,4 @@
-import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, Length, Matches, MinLength } from 'class-validator';
 
 export class RegisterHospitalDto {
   @IsString()
@@ -27,9 +27,6 @@ export class RegisterHospitalDto {
   adminEmail!: string;
 
   @IsString()
-  @MinLength(10)
+  @MinLength(8)
   password!: string;
-
-  @IsIn(['free', 'pro'])
-  plan!: 'free' | 'pro';
 }

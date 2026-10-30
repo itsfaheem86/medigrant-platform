@@ -13,8 +13,16 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isValidTimeZone } from '../slots/slot-math';
 import { AuthUser } from '../tenant/tenant';
+import { ChoosePlanDto } from './dto/choose-plan.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterHospitalDto } from './dto/register-hospital.dto';
+
+// The setup token links step 1 (hospital created) to step 2 (plan chosen). It is not a login token, and the
+// purpose claim keeps it from being used anywhere else.
+const SETUP_PURPOSE = 'hospital-setup';
+const SETUP_TOKEN_TTL = '2h';
+
+type SetupClaims = { purpose: string; hospitalId: string; adminEmail: string; staffId: string };
 
 type StaffLoginRow = {
   id: string;
@@ -43,10 +51,35 @@ export class AuthService {
     if (staff.role !== 'owner') {
       const hospital = await this.prisma.withTenant(
         { role: 'staff', hospitalId: staff.hospitalId },
-        (tx) => tx.hospital.findUnique({ where: { id: staff.hospitalId! }, select: { status: true } }),
+        (tx) =>
+          tx.hospital.findUnique({
+            where: { id: staff.hospitalId! },
+            select: { status: true, name: true, slug: true, subscription: { select: { status: true } } },
+          }),
       );
+      // The password was just checked, so an admin whose hospital has not chosen a plan (or has not paid for Pro)
+      // gets a setup token to finish the plan step, instead of a dead end.
+      if (hospital?.subscription?.status === 'incomplete' && staff.role === 'hospital_admin') {
+        const setupToken = await this.jwt.signAsync(
+          { purpose: SETUP_PURPOSE, hospitalId: staff.hospitalId!, adminEmail: dto.email, staffId: staff.id },
+          { expiresIn: SETUP_TOKEN_TTL },
+        );
+        throw new ConflictException({
+          code: 'PLAN_REQUIRED',
+          message: 'Finish choosing your plan to activate your hospital.',
+          setupToken,
+          hospitalId: staff.hospitalId,
+          hospitalName: hospital.name,
+          slug: hospital.slug,
+          adminName: staff.name,
+          adminEmail: dto.email,
+        });
+      }
+      if (hospital?.status === 'suspended') {
+        throw new ForbiddenException('This hospital has been suspended. Contact Medigrant.');
+      }
       if (!hospital || hospital.status !== 'active') {
-        throw new ForbiddenException('This hospital is not active yet. Complete payment or contact Medigrant.');
+        throw new ForbiddenException('This hospital is waiting for payment. Finish checkout to activate it.');
       }
     }
 
@@ -66,20 +99,20 @@ export class AuthService {
     return { id: user.sub, role: user.role, hospitalId: user.hospitalId, doctorId: doctor?.id ?? null };
   }
 
-  // Free signups are active at once. Pro signups stay pending until the Stripe webhook confirms payment.
+  // Step 1 of sign-up. Creates the hospital and its admin account, both pending until a plan is chosen.
+  // Returns a setup token the browser sends back when the admin picks a plan.
   async registerHospital(dto: RegisterHospitalDto) {
     if (!isValidTimeZone(dto.timezone)) {
       throw new BadRequestException(`Unknown timezone: ${dto.timezone}`);
     }
-    // Check Stripe before creating anything, so a Pro signup cannot leave a pending hospital with no payment link.
-    if (dto.plan === 'pro') this.billing.ensureConfigured();
 
-    const plan = await this.prisma.plan.findUniqueOrThrow({ where: { code: dto.plan } });
-    const isPro = dto.plan === 'pro';
+    // Subscription starts on the free plan with status incomplete. choosePlan activates it.
+    const freePlan = await this.prisma.plan.findUniqueOrThrow({ where: { code: 'free' } });
     const hospitalId = randomUUID();
     const publicKey = `pk_${randomBytes(16).toString('hex')}`;
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
+    let staffId = '';
     try {
       await this.prisma.withTenant({ role: 'registration', hospitalId }, async (tx) => {
         await tx.hospital.create({
@@ -89,12 +122,12 @@ export class AuthService {
             slug: dto.slug,
             address: dto.address,
             timezone: dto.timezone,
-            status: isPro ? 'pending' : 'active',
+            status: 'pending',
             publicKey,
             allowedOrigins: [],
           },
         });
-        await tx.staff.create({
+        const admin = await tx.staff.create({
           data: {
             hospitalId,
             role: 'hospital_admin',
@@ -102,26 +135,80 @@ export class AuthService {
             email: dto.adminEmail,
             passwordHash,
           },
+          select: { id: true },
         });
+        staffId = admin.id;
         // createMany because the registration policy is INSERT-only, and create() needs RETURNING.
         await tx.subscription.createMany({
-          data: [{ hospitalId, planId: plan.id, status: isPro ? 'incomplete' : 'active' }],
+          data: [{ hospitalId, planId: freePlan.id, status: 'incomplete' }],
         });
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw new ConflictException('That slug or admin email is already in use');
+        // Prisma names the unique field that clashed, in the error's meta or in its message. Use whichever is there.
+        const clash = `${JSON.stringify(error.meta ?? {})} ${error.message}`;
+        if (clash.includes('slug')) throw new ConflictException('That profile link is already taken. Choose another.');
+        if (clash.includes('email')) {
+          throw new ConflictException('An account with this admin email already exists. Sign in, or use another email.');
+        }
+        throw new ConflictException('That profile link or admin email is already in use.');
       }
       throw error;
     }
 
-    if (!isPro) return { hospitalId, slug: dto.slug };
+    const setupToken = await this.jwt.signAsync(
+      { purpose: SETUP_PURPOSE, hospitalId, adminEmail: dto.adminEmail, staffId },
+      { expiresIn: SETUP_TOKEN_TTL },
+    );
+    return { hospitalId, slug: dto.slug, setupToken };
+  }
 
-    const checkoutUrl = await this.billing.createProCheckoutUrl({
-      hospitalId,
-      adminEmail: dto.adminEmail,
-      stripeCustomerId: null,
+  // Step 2 of sign-up. Free activates the hospital now. Pro returns a Stripe checkout link, and the hospital
+  // activates when the webhook confirms payment.
+  async choosePlan(dto: ChoosePlanDto) {
+    const claims = await this.verifySetupToken(dto.setupToken);
+    const { hospitalId, adminEmail, staffId } = claims;
+
+    // Owner context: the public sign-up flow has no tenant session, and the setup token has already been verified.
+    const subscription = await this.prisma.withTenant({ role: 'owner' }, (tx) =>
+      tx.subscription.findUnique({ where: { hospitalId }, select: { status: true } }),
+    );
+    if (!subscription) throw new UnauthorizedException('This setup link is no longer valid');
+    if (subscription.status === 'active') throw new ConflictException('This hospital already has a plan');
+
+    if (dto.plan === 'pro') {
+      // Check Stripe before changing anything, so a Pro choice cannot leave a hospital with no payment link.
+      this.billing.ensureConfigured();
+      const checkoutUrl = await this.billing.createProCheckoutUrl({ hospitalId, adminEmail, stripeCustomerId: null });
+      return { hospitalId, plan: 'pro' as const, checkoutUrl };
+    }
+
+    await this.prisma.withTenant({ role: 'owner' }, async (tx) => {
+      const free = await tx.plan.findUniqueOrThrow({ where: { code: 'free' } });
+      await tx.subscription.update({ where: { hospitalId }, data: { planId: free.id, status: 'active' } });
+      await tx.hospital.update({ where: { id: hospitalId }, data: { status: 'active' } });
     });
-    return { hospitalId, slug: dto.slug, checkoutUrl };
+    // Signed in straight away, the same way a login is. The controller sets the session cookie from this token.
+    const user: AuthUser = { sub: staffId, role: 'hospital_admin', hospitalId };
+    const token = await this.jwt.signAsync(user);
+    return { hospitalId, plan: 'free' as const, token };
+  }
+
+  // Is a hospital profile link free? Checked in owner context, so a pending hospital's link counts as taken.
+  async hospitalSlugAvailable(slug: string) {
+    const taken = await this.prisma.withTenant({ role: 'owner' }, (tx) =>
+      tx.hospital.findUnique({ where: { slug }, select: { id: true } }),
+    );
+    return { available: !taken };
+  }
+
+  private async verifySetupToken(token: string): Promise<SetupClaims> {
+    try {
+      const claims = await this.jwt.verifyAsync<SetupClaims>(token);
+      if (claims.purpose !== SETUP_PURPOSE) throw new Error('wrong token purpose');
+      return claims;
+    } catch {
+      throw new UnauthorizedException('This setup link has expired. Start the registration again.');
+    }
   }
 }

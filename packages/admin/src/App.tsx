@@ -6,7 +6,7 @@ import { BillingPage } from '@/features/billing/BillingPage';
 import { BookingsPage } from '@/features/bookings/BookingsPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { LoginPage } from '@/features/auth/LoginPage';
-import { RegisterPage } from '@/features/auth/RegisterPage';
+import { hasPendingSetup, RegisterPage } from '@/features/auth/RegisterPage';
 import { PlatformPage } from '@/features/platform/PlatformPage';
 import { PlatformQaPage } from '@/features/platform/PlatformQaPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
@@ -32,6 +32,8 @@ export default function App() {
   }
   // Any error from /auth/me means no session. Show the login page, or the hospital sign-up page at /register.
   if (me.isError || !me.data) {
+    // This tab is partway through hospital sign-up. Go back to the plan step instead of the sign-in page.
+    if (location.pathname === '/' && hasPendingSetup()) return <Navigate to="/register" replace />;
     return (
       <>
         {location.pathname === '/register' ? <RegisterPage /> : <LoginPage />}

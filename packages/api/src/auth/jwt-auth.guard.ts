@@ -25,10 +25,16 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
     // A token is valid for 8 hours, so a person deactivated mid-session would keep access. Check the row on each request.
+    // The hospital is checked too. A session from before a hospital was suspended, or from a hospital still waiting
+    // for its plan or payment, must not keep working.
     const staff = await this.prisma.withTenant(tenantFromUser(user), (tx) =>
-      tx.staff.findUnique({ where: { id: user.sub }, select: { deactivatedAt: true } }),
+      tx.staff.findUnique({
+        where: { id: user.sub },
+        select: { deactivatedAt: true, hospital: { select: { status: true } } },
+      }),
     );
     if (!staff || staff.deactivatedAt) throw new UnauthorizedException();
+    if (user.role !== 'owner' && staff.hospital?.status !== 'active') throw new UnauthorizedException();
     req.user = user;
     return true;
   }
