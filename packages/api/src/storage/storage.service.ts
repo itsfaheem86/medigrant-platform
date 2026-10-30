@@ -1,5 +1,6 @@
-import { DeleteObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
@@ -137,6 +138,18 @@ export class StorageService {
   async deletePhoto(key: string | null | undefined): Promise<void> {
     if (!key || !this.bucket) return;
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  }
+
+  // A link to read one private file, valid for a few minutes. Visit attachments use this, so the bucket stays private
+  // and a link stops working soon after it has been shared.
+  async signedDownloadUrl(key: string, filename: string, seconds = 300): Promise<string | null> {
+    if (!this.bucket) return null;
+    const safeName = filename.replace(/["\r\n]/g, '');
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({ Bucket: this.bucket, Key: key, ResponseContentDisposition: `inline; filename="${safeName}"` }),
+      { expiresIn: seconds },
+    );
   }
 
   // Public URL for a stored file. Production points this at CloudFront in front of the bucket.

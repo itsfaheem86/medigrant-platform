@@ -10,6 +10,8 @@ export function VisitNoteCard({ bookingId, className, showEmpty = false }: { boo
   const { data: note, error } = useQuery({
     queryKey: ['patient', 'note', bookingId],
     queryFn: () => accountApi.visitNote(bookingId),
+    // File links expire after five minutes, so the note is fetched again before they run out.
+    refetchInterval: 4 * 60 * 1000,
   });
 
   if (error) return null;

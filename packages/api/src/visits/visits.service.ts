@@ -101,16 +101,18 @@ export class VisitsService {
     return this.view(note);
   }
 
-  private view(note: { text: string; attachments: { id: string; filename: string; contentType: string; storageKey: string }[] } | null) {
-    return {
-      text: note?.text ?? '',
-      attachments: (note?.attachments ?? []).map((a) => ({
+  // Each attachment gets a short-lived link, made now, so the file is only reachable by someone who has just opened
+  // the note.
+  private async view(note: { text: string; attachments: { id: string; filename: string; contentType: string; storageKey: string }[] } | null) {
+    const attachments = await Promise.all(
+      (note?.attachments ?? []).map(async (a) => ({
         id: a.id,
         filename: a.filename,
         contentType: a.contentType,
-        url: this.storage.publicUrl(a.storageKey),
+        url: await this.storage.signedDownloadUrl(a.storageKey, a.filename),
       })),
-    };
+    );
+    return { text: note?.text ?? '', attachments };
   }
 
   // The doctor's note text. Saving an empty note keeps any attachments.

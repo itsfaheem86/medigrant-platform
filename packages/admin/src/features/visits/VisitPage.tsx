@@ -28,7 +28,8 @@ export function VisitPage({ bookingId }: { bookingId: string }) {
   const { data: bookings = [], isLoading: bookingsLoading } = useBookingsQuery({});
   const booking = bookings.find((b) => b.id === bookingId);
   const { data: me } = useMeQuery();
-  const { data: note, isLoading: noteLoading, error } = useBookingNoteQuery(bookingId);
+  // File links expire after five minutes, so the note is fetched again before they run out.
+  const { data: note, isLoading: noteLoading, error } = useBookingNoteQuery(bookingId, { pollingInterval: 4 * 60 * 1000 });
   const [saveNote, saveState] = useSaveBookingNoteMutation();
   const [videoSession] = useVideoSessionMutation();
   const [presign] = usePresignNoteAttachmentMutation();
