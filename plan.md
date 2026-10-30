@@ -48,7 +48,7 @@ Database: one PostgreSQL instance, shared schema, tenant isolation with row-leve
 
 - NestJS, REST, Prisma, class-validator and class-transformer with a global `ValidationPipe` (`whitelist`, `transform`), `@nestjs/swagger` for OpenAPI.
 - Admin auth: JWT in an httpOnly cookie. Claims: `userId`, `role`, `hospitalId`.
-- Patients have no accounts. Patient details are captured at booking time only. There is no patient table.
+- Patients can have accounts. The `Patient` table is not tied to a hospital, and only the owner context reads it. A booking made while signed in is saved to the patient's account. Guest bookings still work and capture details at booking time.
 - Role-based field filtering happens in the Prisma `select` inside the service, not in the controller after fetching.
 
 Route prefixes come from separate feature controllers:
@@ -257,10 +257,15 @@ The job description asks for Azure, Spring Boot, and MS SQL. This demo is delibe
 
 ## Open Questions
 
-- Real Pro price. The seed uses a $29/month placeholder for the demo
 - Doctor slot settings UI: Cal.com screenshot received. Its event settings are title, duration, location, calendar, and the booker's timezone. Slot interval and buffer are not in that screenshot, so they stay as designed
 - Default slot length and interval for new doctors (suggest 30 minutes)
 
 Decided since the last revision:
+- Pro price is $34/month.
+- Doctors have their own logins (staff role `doctor`), scoped to their own schedule and bookings.
+- Hospital sign-up is in steps. The hospital and admin account are created after the admin step, and the plan is chosen on its own step. Free signs in straight away. Signing in before a plan is chosen opens the plan step.
+- Patients can sign up, sign in, reset their password, see their bookings, cancel upcoming ones, and change their name, phone and password. A password change ends the other sessions.
+- Password reset works for every account type. Tokens are stored as hashes, last one hour, and work once.
+- Sign-in, password reset, patient sign-up and the availability checks are rate limited.
 - Stripe is the payment provider.
 - Slot times are computed in the hospital's timezone. The viewer's timezone only changes display, so every patient sees the same availability.

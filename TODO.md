@@ -39,7 +39,7 @@ Status after the password-reset and patient-account work. Nothing here is pushed
 
 ## Decisions needed
 
-- [ ] Pro plan price (currently a $29/month placeholder in the seed and the sign-up page).
+- [x] Pro plan price: $34/month (in the seed, the sign-up page and billing).
 - [ ] Whether doctors should have their own logins for the chat and schedule (the build has doctor logins).
 - [ ] Hosting: what runs live on AWS during the interview and what is recorded.
 - [ ] Email provider to use for reset emails.

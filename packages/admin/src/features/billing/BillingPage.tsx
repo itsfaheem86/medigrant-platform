@@ -85,7 +85,7 @@ export function BillingPage() {
               </div>
 
               <div className="flex items-baseline gap-1">
-                <span className="text-4xl font-semibold tracking-tight">$29</span>
+                <span className="text-4xl font-semibold tracking-tight">$34</span>
                 <span className="text-sm text-white/80">/ month</span>
               </div>
 

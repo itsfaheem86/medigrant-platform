@@ -408,7 +408,7 @@ export function RegisterPage() {
                       <PlanCard
                         value="pro"
                         title="Pro"
-                        price="$29"
+                        price="$34"
                         note="per month, paid with Stripe"
                         points={['Unlimited doctors', 'Website chat widget for your site', 'Priority support']}
                         register={form.register('plan')}
