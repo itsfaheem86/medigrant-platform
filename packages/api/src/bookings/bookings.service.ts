@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { randomBytes } from 'crypto';
+import { randomBytes, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '../generated/prisma/client';
 import { formatInZone } from '../slots/slot-math';
@@ -72,6 +72,7 @@ export class BookingsService {
             startUtc: new Date(slot.startUtc),
             endUtc: new Date(slot.endUtc),
             timezone: doctor.hospital.timezone,
+            receiptToken: randomBytes(24).toString('hex'),
             status: 'confirmed',
             source,
             patientName: dto.patientName,
@@ -83,7 +84,8 @@ export class BookingsService {
             // An unguessable room name. The patient joins through the account, once the doctor accepts.
             videoRoom: visitType === 'video' ? `medigrant-${randomBytes(12).toString('hex')}` : null,
           },
-          select: { id: true, startUtc: true, endUtc: true, status: true },
+          // The token is returned only to whoever made the booking. It opens the receipt later.
+          select: { id: true, startUtc: true, endUtc: true, status: true, receiptToken: true },
         }),
       );
     } catch (error) {
@@ -92,6 +94,54 @@ export class BookingsService {
       }
       throw error;
     }
+  }
+
+  // The receipt for a guest booking. The token from the booking response must match. Without it, or with the wrong
+  // one, the booking is reported as not found, so nothing can be guessed from an id.
+  async receipt(bookingId: string, token: string) {
+    const booking = await this.prisma.withTenant({ role: 'owner' }, (tx) =>
+      tx.booking.findUnique({
+        where: { id: bookingId },
+        select: {
+          id: true,
+          startUtc: true,
+          endUtc: true,
+          timezone: true,
+          status: true,
+          visitType: true,
+          patientName: true,
+          patientEmail: true,
+          patientPhone: true,
+          reason: true,
+          receiptToken: true,
+          doctor: { select: { displayName: true } },
+          hospital: { select: { name: true, address: true } },
+        },
+      }),
+    );
+    const given = Buffer.from(token ?? '');
+    const expected = Buffer.from(booking?.receiptToken ?? '');
+    if (!booking || given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      throw new NotFoundException('Receipt not found');
+    }
+
+    return {
+      receiptNumber: `RCP-${booking.id.slice(-8).toUpperCase()}`,
+      issuedAt: new Date().toISOString(),
+      hospital: { name: booking.hospital.name, address: booking.hospital.address },
+      booking: {
+        startUtc: booking.startUtc,
+        endUtc: booking.endUtc,
+        timezone: booking.timezone,
+        status: booking.status,
+        visitType: booking.visitType,
+        patientName: booking.patientName,
+        patientEmail: booking.patientEmail,
+        patientPhone: booking.patientPhone,
+        reason: booking.reason,
+        doctorName: booking.doctor.displayName,
+      },
+    };
   }
 
   // Moves a confirmed booking to another open slot of the same doctor. The new time is checked the same way a new

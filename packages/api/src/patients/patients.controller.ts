@@ -93,6 +93,12 @@ export class PatientsController {
     return this.patients.myBookings(req.patientId);
   }
 
+  @Get('account/bookings/:id/receipt')
+  @UseGuards(PatientAuthGuard)
+  receipt(@Req() req: Request & { patientId: string }, @Param('id') id: string) {
+    return this.patients.receipt(req.patientId, id);
+  }
+
   // Asks the doctor to let the patient into a video visit.
   @Post('account/bookings/:id/video/request')
   @HttpCode(200)

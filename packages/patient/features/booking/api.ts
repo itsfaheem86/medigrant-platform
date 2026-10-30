@@ -1,4 +1,5 @@
 import { API_URL } from '@/lib/api';
+import type { AccountReceipt } from '@/features/account/api';
 
 export type Slot = { startUtc: string; endUtc: string; localStart: string };
 
@@ -30,6 +31,18 @@ export async function fetchDaySlots(doctorSlug: string, day: string, timezone: s
   const body = await res.json();
   if (!res.ok) throw new Error(body.message ?? 'Could not load times');
   return body.slots as Slot[];
+}
+
+// The receipt of a guest booking. The token is the one the booking response gave, so only the person who booked
+// can fetch it.
+export async function fetchGuestReceipt(bookingId: string, token: string): Promise<AccountReceipt> {
+  const res = await fetch(
+    `${API_URL}/patient/bookings/${encodeURIComponent(bookingId)}/receipt?token=${encodeURIComponent(token)}`,
+    { cache: 'no-store' },
+  );
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new BookingError(body.message ?? 'Could not load the receipt.', res.status);
+  return body as AccountReceipt;
 }
 
 export async function postBooking(payload: BookingPayload) {

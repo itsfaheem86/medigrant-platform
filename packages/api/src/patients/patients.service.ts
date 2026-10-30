@@ -175,6 +175,48 @@ export class PatientsService {
     }));
   }
 
+  // The receipt for one of the signed-in patient's own bookings. Another patient's booking is simply not found.
+  async receipt(patientId: string, bookingId: string) {
+    const booking = await this.prisma.withTenant({ role: 'owner' }, (tx) =>
+      tx.booking.findFirst({
+        where: { id: bookingId, patientId },
+        select: {
+          id: true,
+          startUtc: true,
+          endUtc: true,
+          timezone: true,
+          status: true,
+          visitType: true,
+          patientName: true,
+          patientEmail: true,
+          patientPhone: true,
+          reason: true,
+          doctor: { select: { displayName: true } },
+          hospital: { select: { name: true, address: true } },
+        },
+      }),
+    );
+    if (!booking) throw new NotFoundException('Booking not found');
+
+    return {
+      receiptNumber: `RCP-${booking.id.slice(-8).toUpperCase()}`,
+      issuedAt: new Date().toISOString(),
+      hospital: { name: booking.hospital.name, address: booking.hospital.address },
+      booking: {
+        startUtc: booking.startUtc,
+        endUtc: booking.endUtc,
+        timezone: booking.timezone,
+        status: booking.status,
+        visitType: booking.visitType,
+        patientName: booking.patientName,
+        patientEmail: booking.patientEmail,
+        patientPhone: booking.patientPhone,
+        reason: booking.reason,
+        doctorName: booking.doctor.displayName,
+      },
+    };
+  }
+
   // Asks the doctor to let the patient into the video visit.
   async requestVideo(patientId: string, bookingId: string) {
     return this.prisma.withTenant({ role: 'owner' }, async (tx) => {

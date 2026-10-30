@@ -111,8 +111,9 @@ export function BookingPanel({
         onSuccess: (created) => {
           draft.clear();
           form.reset();
-          // The confirmation page reads the booking by its id. No patient details go in the URL.
-          router.push(`/booking/confirmed?ref=${encodeURIComponent(created.id)}`);
+          // The confirmation page reads the booking by its id. No patient details go in the URL. The receipt token
+          // lets the guest download a receipt later, so it is kept with the id.
+          router.push(`/booking/confirmed?ref=${encodeURIComponent(created.id)}&t=${encodeURIComponent(created.receiptToken)}`);
         },
         onError: (err) => {
           // Stay on the form and show the message here. A taken slot also clears the selection.

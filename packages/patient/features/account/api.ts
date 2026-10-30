@@ -15,6 +15,25 @@ export type AccountBooking = {
   hospital: { name: string; address: string | null };
 };
 
+// The receipt for one of the patient's own bookings. Shows what is needed to verify the appointment.
+export type AccountReceipt = {
+  receiptNumber: string;
+  issuedAt: string;
+  hospital: { name: string; address: string | null };
+  booking: {
+    startUtc: string;
+    endUtc: string;
+    timezone: string;
+    status: 'confirmed' | 'completed' | 'cancelled';
+    visitType: 'in_person' | 'video';
+    patientName: string;
+    patientEmail: string | null;
+    patientPhone: string | null;
+    reason: string | null;
+    doctorName: string;
+  };
+};
+
 export class AccountError extends Error {
   constructor(
     message: string,
@@ -57,6 +76,7 @@ export const accountApi = {
   forgotPassword: (email: string) => post<{ ok: boolean }>('/patient/auth/forgot', { email }),
   resetPassword: (token: string, password: string) => post<{ ok: boolean }>('/patient/auth/reset', { token, password }),
   bookings: () => request<AccountBooking[]>('/patient/account/bookings'),
+  receipt: (id: string) => request<AccountReceipt>(`/patient/account/bookings/${id}/receipt`),
   requestVideo: (id: string) => post<{ videoStatus: string }>(`/patient/account/bookings/${id}/video/request`),
   joinVideo: (id: string) => post<{ joinUrl: string }>(`/patient/account/bookings/${id}/video/join`),
   cancelBooking: (id: string) => post<{ id: string; status: string }>(`/patient/account/bookings/${id}/cancel`),

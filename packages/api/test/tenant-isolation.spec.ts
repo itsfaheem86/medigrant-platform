@@ -88,6 +88,7 @@ describe('tenant isolation (RLS as medigrant_app)', () => {
           doctorId: northgateDoctorId,
           startUtc: new Date('2030-01-07T15:00:00Z'),
           endUtc: new Date('2030-01-07T15:30:00Z'),
+          timezone: 'America/New_York',
           source: 'manual',
           patientName: 'Test Patient',
           patientEmail: 'patient@example.test',

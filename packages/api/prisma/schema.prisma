@@ -207,6 +207,9 @@ model Booking {
   // The IANA timezone the hospital had when the booking was made. The instant above is exact; this is how it was
   // agreed, so the booking still reads in that zone if the hospital later changes its own.
   timezone     String
+  // A random secret given to the person who booked. The guest receipt needs it, so the receipt cannot be read by
+  // booking id alone. Unique, set in the migration.
+  receiptToken String
   status       BookingStatus @default(confirmed)
   source       BookingSource
   patientName  String

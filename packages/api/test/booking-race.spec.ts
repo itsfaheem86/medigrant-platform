@@ -47,6 +47,7 @@ describe('booking race (active slot uniqueness)', () => {
           doctorId,
           startUtc,
           endUtc: new Date(startUtc.getTime() + 30 * 60_000),
+          timezone: 'America/New_York',
           source: 'manual',
           patientName: 'Race Test',
           patientEmail: 'race@example.test',

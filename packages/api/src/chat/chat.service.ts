@@ -28,6 +28,7 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export class ChatService {
   private readonly anthropic: Anthropic | null;
   private readonly model: string;
+  private readonly patientSiteUrl: string;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -38,6 +39,8 @@ export class ChatService {
     const apiKey = config.get<string>('ANTHROPIC_API_KEY');
     this.anthropic = apiKey ? new Anthropic({ apiKey }) : null;
     this.model = config.get<string>('ANTHROPIC_MODEL', 'claude-haiku-5-5');
+    // Where the patient site lives, for the confirmation link. Set PATIENT_SITE_URL in each environment.
+    this.patientSiteUrl = (config.get<string>('PATIENT_SITE_URL') ?? 'http://localhost:4000').replace(/\/$/, '');
   }
 
   // No key means marketplace mode. A key means embed mode, and the origin must be on the hospital's list.
@@ -96,7 +99,7 @@ export class ChatService {
     if (scope.mode === 'embed') {
       await this.assertDoctorInScope(dto.doctorId, scope);
     }
-    return this.bookings.createBooking(
+    const booking = await this.bookings.createBooking(
       {
         doctorId: dto.doctorId,
         startUtc: dto.startUtc,
@@ -108,6 +111,9 @@ export class ChatService {
       },
       'chat',
     );
+    // The confirmation page on the patient site has the receipt download. The token travels in the link.
+    const confirmationUrl = `${this.patientSiteUrl}/booking/confirmed?ref=${encodeURIComponent(booking.id)}&t=${encodeURIComponent(booking.receiptToken)}`;
+    return { id: booking.id, startUtc: booking.startUtc, endUtc: booking.endUtc, status: booking.status, confirmationUrl };
   }
 
   private async loadContext(scope: Scope) {

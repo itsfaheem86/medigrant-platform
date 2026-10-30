@@ -4,6 +4,7 @@ import { ArrowRight, CalendarCheck, CheckCircle2, MapPin, Stethoscope } from 'lu
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Detail } from '@/components/booking-detail';
+import { ReceiptDownload } from '@/features/booking/components/receipt-download';
 
 export type BookingConfirmationData = {
   id: string;
@@ -17,8 +18,10 @@ export type BookingConfirmationData = {
   hospitalTimezone: string;
 };
 
+
 // Full-screen confirmation. Times are shown in the viewer's timezone, with the clinic's zone for reference.
-export function BookingConfirmationView({ booking }: { booking: BookingConfirmationData }) {
+// The receipt download is offered when the link carries the receipt token, which a guest gets from the booking.
+export function BookingConfirmationView({ booking, receiptToken }: { booking: BookingConfirmationData; receiptToken?: string }) {
   const viewerTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const when = new Date(booking.startUtc);
   const dateLine = when.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
@@ -50,6 +53,15 @@ export function BookingConfirmationView({ booking }: { booking: BookingConfirmat
             <p className="mt-1">Arrive a few minutes early and bring any recent test results. If your symptoms are urgent, call
               your local emergency number instead of attending a routine visit.</p>
           </div>
+
+          {receiptToken && (
+            <div className="space-y-2 rounded-xl border bg-muted/40 p-4">
+              <p className="text-sm text-muted-foreground">
+                Download your receipt now. Without an account, this page is the only way back to your booking.
+              </p>
+              <ReceiptDownload bookingId={booking.id} token={receiptToken} />
+            </div>
+          )}
 
           <div className="flex flex-col gap-3 sm:flex-row">
             <Button asChild variant="outline" className="flex-1">

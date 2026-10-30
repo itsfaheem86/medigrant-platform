@@ -1,4 +1,4 @@
-import { FormEvent, useRef, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { ApiError, ChatMessage, confirmBooking, ConfirmDetails, Proposal, sendMessage } from './api';
 
 const GREETING = 'Hi. Tell me what is bothering you, or what kind of doctor you need, and I will help you find a time.';
@@ -8,7 +8,34 @@ const SUGGESTIONS = ['I have stomach pain', 'I need a heart check-up', 'Book a g
 const BRAND_BG = 'bg-[var(--chat-brand,#0f766e)]';
 const BRAND_INK = 'text-[var(--chat-brand-ink,#ffffff)]';
 
-type Display = ChatMessage | { role: 'booked'; content: string };
+// receiptUrl opens the confirmation page, where the guest can download the receipt.
+type Display = ChatMessage | { role: 'booked'; content: string; receiptUrl?: string };
+
+// What is kept between visits: the conversation as shown, the history sent to the API, and a pending proposal.
+type Saved = { display: Display[]; history: ChatMessage[]; proposal: Proposal | null };
+
+const freshState = (): Saved => ({ display: [{ role: 'assistant', content: GREETING }], history: [], proposal: null });
+
+// One saved conversation per chat widget, so a hospital's embed and the patient site never share a chat.
+const storageKey = (apiBase: string, hospitalKey?: string) => `medigrant-chat:${apiBase}:${hospitalKey ?? 'marketplace'}`;
+
+// Storage can be blocked or full. The chat still works then, it just does not remember.
+function loadState(key: string): Saved | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as Saved) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveState(key: string, state: Saved) {
+  try {
+    localStorage.setItem(key, JSON.stringify(state));
+  } catch {
+    // Not saved. The conversation stays on screen until the page is left.
+  }
+}
 
 // The chat window. `floating` is the widget bubble's card; `inline` fills a container such as the patient sheet.
 export function ChatPanel({
@@ -20,13 +47,44 @@ export function ChatPanel({
   hospitalKey?: string;
   variant?: 'floating' | 'inline';
 }) {
-  const [display, setDisplay] = useState<Display[]>([{ role: 'assistant', content: GREETING }]);
+  const storage = storageKey(apiBase, hospitalKey);
+  const [display, setDisplay] = useState<Display[]>(() => freshState().display);
   // History sent to the API. The greeting is not part of it, because the model did not write it.
   const history = useRef<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Saved state is read after the first render, so the server and the browser render the same thing.
+  const [restored, setRestored] = useState(false);
+
+  useEffect(() => {
+    const saved = loadState(storage);
+    if (saved) {
+      setDisplay(saved.display);
+      history.current = saved.history;
+      setProposal(saved.proposal);
+    }
+    setRestored(true);
+  }, [storage]);
+
+  useEffect(() => {
+    if (restored) saveState(storage, { display, history: history.current, proposal });
+  }, [restored, storage, display, proposal]);
+
+  // Starts a new conversation: clears what was shown, what the API remembers, and what was saved.
+  function endSession() {
+    history.current = [];
+    setDisplay(freshState().display);
+    setProposal(null);
+    setError(null);
+    setInput('');
+    try {
+      localStorage.removeItem(storage);
+    } catch {
+      // Nothing to clear if storage is blocked. The screen is already reset.
+    }
+  }
 
   async function send(text: string) {
     const content = text.trim();
@@ -59,6 +117,7 @@ export function ChatPanel({
         {
           role: 'booked',
           content: `Booked with ${proposal.doctorName} at ${formatLocal(booking.startUtc)}. A confirmation will be sent to ${details.patientEmail}.`,
+          receiptUrl: booking.confirmationUrl,
         },
       ]);
       setProposal(null);
@@ -86,12 +145,29 @@ export function ChatPanel({
 
   return (
     <div className={`flex min-h-0 flex-col overflow-hidden bg-white text-sm text-slate-900 ${shell}`}>
+      <div className="flex items-center justify-end border-b border-slate-100 px-4 py-2">
+        <button type="button" onClick={endSession} className="text-xs font-medium text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline">
+          End session
+        </button>
+      </div>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
         {display.map((m, i) =>
           m.role === 'booked' ? (
             <div key={i} className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-emerald-900 ring-1 ring-emerald-200">
               <span aria-hidden>✓</span>
-              <p>{m.content}</p>
+              <div className="space-y-2">
+                <p>{m.content}</p>
+                {m.receiptUrl && (
+                  <a
+                    href={m.receiptUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
+                  >
+                    Download receipt (PDF)
+                  </a>
+                )}
+              </div>
             </div>
           ) : (
             <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>

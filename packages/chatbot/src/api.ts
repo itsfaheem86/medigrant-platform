@@ -55,7 +55,7 @@ export function confirmBooking(
   details: ConfirmDetails,
   hospitalKey?: string,
 ) {
-  return post<{ id: string; startUtc: string; endUtc: string; status: string }>(`${apiBase}/chat/confirm`, {
+  return post<{ id: string; startUtc: string; endUtc: string; status: string; confirmationUrl: string }>(`${apiBase}/chat/confirm`, {
     doctorId: proposal.doctorId,
     startUtc: proposal.startUtc,
     reason: proposal.reason ?? undefined,
