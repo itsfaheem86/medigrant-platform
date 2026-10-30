@@ -1,20 +1,27 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Request } from 'express';
+import { PATIENT_COOKIE, PatientsService } from '../patients/patients.service';
 import { BookingsService } from './bookings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 
 @ApiTags('patient')
 @Controller('patient/bookings')
 export class BookingsController {
-  constructor(private readonly bookings: BookingsService) {}
+  constructor(
+    private readonly bookings: BookingsService,
+    private readonly patients: PatientsService,
+  ) {}
 
   @Get(':id/confirmation')
   confirmation(@Param('id') id: string) {
     return this.bookings.confirmation(id);
   }
 
+  // A signed-in patient's booking is saved to their account. A guest booking has no patient.
   @Post()
-  create(@Body() dto: CreateBookingDto) {
-    return this.bookings.createBooking(dto);
+  async create(@Body() dto: CreateBookingDto, @Req() req: Request) {
+    const patientId = await this.patients.patientIdFromToken((req.cookies as Record<string, string> | undefined)?.[PATIENT_COOKIE]);
+    return this.bookings.createBooking(dto, 'manual', patientId);
   }
 }

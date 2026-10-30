@@ -289,10 +289,13 @@ describeLive('Medigrant end to end (live API)', () => {
       const riverside = hospitals.body.find((h: any) => h.slug === 'riverside-medical');
 
       expect((await call('PATCH', `/platform/hospitals/${riverside.id}/status`, { cookie: owner, body: { status: 'suspended' } })).status).toBe(200);
-      const blocked = await call('POST', '/auth/login', { body: { email: 'admin@riverside.test', password: PASSWORD } });
-      expect(blocked.status).toBe(403);
-
-      expect((await call('PATCH', `/platform/hospitals/${riverside.id}/status`, { cookie: owner, body: { status: 'active' } })).status).toBe(200);
+      try {
+        const blocked = await call('POST', '/auth/login', { body: { email: 'admin@riverside.test', password: PASSWORD } });
+        expect(blocked.status).toBe(403);
+      } finally {
+        // Always reactivate, even when an check above fails, so later runs do not start with a suspended hospital.
+        await call('PATCH', `/platform/hospitals/${riverside.id}/status`, { cookie: owner, body: { status: 'active' } });
+      }
       expect(await login('admin@riverside.test')).toBeTruthy();
     });
 

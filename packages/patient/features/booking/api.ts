@@ -34,6 +34,8 @@ export async function fetchDaySlots(doctorSlug: string, day: string, timezone: s
 export async function postBooking(payload: BookingPayload) {
   const res = await fetch(`${API_URL}/patient/bookings`, {
     method: 'POST',
+    // Sends the patient's session cookie, so a signed-in patient's booking is saved to their account.
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });

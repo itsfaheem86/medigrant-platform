@@ -202,8 +202,26 @@ model Booking {
   patientEmail String?
   reason       String?
   createdAt    DateTime      @default(now())
+  // Set when the booking was made by a signed-in patient. Guest bookings have no patient.
+  patientId    String?
+  patient      Patient?      @relation(fields: [patientId], references: [id], onDelete: SetNull)
 
   @@index([hospitalId, startUtc])
+  @@index([patientId])
+}
+
+// Patients have accounts, not hospitals. Only the owner context reads this table (see its migration).
+model Patient {
+  id                     String    @id @default(cuid())
+  email                  String    @unique
+  name                   String
+  phone                  String?
+  passwordHash           String
+  passwordResetTokenHash String?   @unique
+  passwordResetExpiresAt DateTime?
+  passwordChangedAt      DateTime?
+  createdAt              DateTime  @default(now())
+  bookings               Booking[]
 }
 
 // hospitalId is null for platform-wide Q&A that the marketplace chatbot uses.

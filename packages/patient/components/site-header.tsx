@@ -4,6 +4,7 @@ import { Menu, Stethoscope } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { AccountMenu } from '@/components/account-menu';
 import { AssistantSheet } from '@/components/assistant-sheet';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -49,6 +50,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex items-center gap-2">
+          <AccountMenu />
           <AssistantSheet />
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>

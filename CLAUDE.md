@@ -38,7 +38,15 @@ Rules that span files:
 - Slot math runs in the hospital's timezone. The viewer's timezone only changes display. Constants live in `src/slots/slots.constants.ts`.
 - Double-booking: one active booking per `(doctorId, startUtc)`, enforced by a partial unique index (`WHERE status <> 'cancelled'`). The booking check is `SlotsService`. The index is the final guard.
 - Plan limits are enforced in the same transaction as the insert, using `assertCanAddDoctor` in `src/billing/plan-limits.ts`, which locks the hospital row.
-- Patients have no accounts and there is no patient table. Patient details are captured at booking time only.
+- Patients can have accounts. The `Patient` table is not a tenant table: it has RLS, and only the owner context reads it. Patient API routes always filter by the signed-in patient's id. A guest booking has no `patientId`.
+- Patient sessions use their own `patient_token` cookie, with a `purpose: 'patient'` claim. `PatientAuthGuard` rejects staff tokens.
+
+### Accounts and sign-in
+
+- Staff sign-in: `POST /auth/login`, cookie `access_token`. The guard reloads the staff row and hospital on every request. It rejects a deactivated person, a hospital that is not `active` (except for owners), and any session issued before `passwordChangedAt`.
+- Hospital sign-up is two steps. `POST /auth/register-hospital` creates the pending hospital and admin, and returns a setup token. `POST /auth/register-hospital/plan` activates Free (and sets the session cookie) or returns a Stripe checkout link for Pro. Sign-in for an admin whose hospital has no plan returns `409` with `code: PLAN_REQUIRED` and a setup token, and the admin UI resumes at the plan step.
+- Password reset (staff and patients): `POST .../password/forgot` always answers the same way. The token is random, stored only as a SHA-256 hash, valid for one hour, and works once. `MailerService` writes the link to the API log until a mail provider is connected.
+- Availability checks: `GET /auth/hospital-slug-available` (hospital profile link) and `GET /admin/doctors/slug-available` (doctor profile link).
 
 ### Chatbot
 

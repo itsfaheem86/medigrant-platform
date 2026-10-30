@@ -1,5 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { ApiTags } from '@nestjs/swagger';
+import { Response } from 'express';
+import { ACCESS_COOKIE } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -23,6 +26,7 @@ export class AdminPortalController {
     private readonly qa: QaService,
     private readonly dashboard: DashboardService,
     private readonly profile: ProfileService,
+    private readonly jwt: JwtService,
   ) {}
 
   @Get('bookings')
@@ -76,7 +80,18 @@ export class AdminPortalController {
 
   @Patch('profile')
   @Roles('hospital_admin', 'manager', 'doctor', 'front_desk', 'owner')
-  updateProfile(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDto) {
-    return this.profile.update(user, dto);
+  // A password change ends every other session. This session gets a fresh cookie, so the admin stays signed in.
+  async updateProfile(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDto, @Res({ passthrough: true }) res: Response) {
+    const updated = await this.profile.update(user, dto);
+    if (dto.newPassword) {
+      const token = await this.jwt.signAsync({ sub: user.sub, role: user.role, hospitalId: user.hospitalId });
+      res.cookie(ACCESS_COOKIE, token, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: 8 * 60 * 60 * 1000,
+      });
+    }
+    return updated;
   }
 }

@@ -1,0 +1,57 @@
+import { API_URL } from '@/lib/api';
+
+export type PatientMe = { id: string; name: string; email: string; phone: string | null };
+
+export type AccountBooking = {
+  id: string;
+  startUtc: string;
+  endUtc: string;
+  status: 'confirmed' | 'completed' | 'cancelled';
+  doctor: { displayName: string; slug: string };
+  hospital: { name: string; address: string | null; timezone: string };
+};
+
+export class AccountError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+// Session is an httpOnly cookie set by the API, so every request sends credentials.
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    cache: 'no-store',
+    credentials: 'include',
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message = Array.isArray(body.message) ? body.message.join(', ') : (body.message ?? 'Something went wrong');
+    throw new AccountError(message, res.status);
+  }
+  return body as T;
+}
+
+const post = <T>(path: string, body?: unknown) =>
+  request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const accountApi = {
+  me: () => request<PatientMe>('/patient/auth/me'),
+  login: (input: { email: string; password: string }) => post<PatientMe>('/patient/auth/login', input),
+  register: (input: { name: string; email: string; password: string; phone?: string }) =>
+    post<PatientMe>('/patient/auth/register', input),
+  logout: () => post<{ ok: boolean }>('/patient/auth/logout'),
+  updateMe: (input: { name?: string; phone?: string }) =>
+    request<PatientMe>('/patient/auth/me', { method: 'PATCH', body: JSON.stringify(input) }),
+  // Ends the other sessions. This browser stays signed in.
+  changePassword: (input: { currentPassword: string; newPassword: string }) =>
+    post<{ ok: boolean }>('/patient/account/password', input),
+  forgotPassword: (email: string) => post<{ ok: boolean }>('/patient/auth/forgot', { email }),
+  resetPassword: (token: string, password: string) => post<{ ok: boolean }>('/patient/auth/reset', { token, password }),
+  bookings: () => request<AccountBooking[]>('/patient/account/bookings'),
+  cancelBooking: (id: string) => post<{ id: string; status: string }>(`/patient/account/bookings/${id}/cancel`),
+};

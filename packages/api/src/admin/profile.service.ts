@@ -38,7 +38,10 @@ export class ProfileService {
 
       return tx.staff.update({
         where: { id: user.sub },
-        data: { ...(dto.name ? { name: dto.name } : {}), ...(passwordHash ? { passwordHash } : {}) },
+        data: {
+          ...(dto.name ? { name: dto.name } : {}),
+          ...(passwordHash ? { passwordHash, passwordChangedAt: new Date() } : {}),
+        },
         select: { id: true, name: true, email: true, role: true },
       });
     });

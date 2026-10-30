@@ -32,7 +32,7 @@ export class BookingsService {
   }
 
   // source records how the booking was made: the patient form ('manual') or the chatbot ('chat').
-  async createBooking(dto: CreateBookingDto, source: 'manual' | 'chat' = 'manual') {
+  async createBooking(dto: CreateBookingDto, source: 'manual' | 'chat' = 'manual', patientId: string | null = null) {
     const requested = new Date(dto.startUtc);
 
     // Public lookup of the doctor's hospital, to get the timezone and tenant for the insert.
@@ -67,6 +67,7 @@ export class BookingsService {
             patientEmail: dto.patientEmail,
             patientPhone: dto.patientPhone,
             reason: dto.reason,
+            patientId,
           },
           select: { id: true, startUtc: true, endUtc: true, status: true },
         }),

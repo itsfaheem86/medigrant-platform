@@ -3,12 +3,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, CalendarCheck, ChevronDown, Clock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
+import { usePatientMe } from '@/features/account/hooks/use-patient';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -77,6 +78,16 @@ export function BookingPanel({
     resolver: zodResolver(schema),
     defaultValues: { patientName: '', patientEmail: '', patientPhone: '', reason: '' },
   });
+
+  // Signed-in patients: fill in their details, but never overwrite anything already typed.
+  const patient = usePatientMe();
+  useEffect(() => {
+    const me = patient.data;
+    if (!me) return;
+    if (!form.getValues('patientName')) form.setValue('patientName', me.name);
+    if (!form.getValues('patientEmail')) form.setValue('patientEmail', me.email);
+    if (!form.getValues('patientPhone') && me.phone) form.setValue('patientPhone', me.phone);
+  }, [patient.data, form]);
 
   function onSubmit(values: FormValues) {
     if (!draft.startUtc) {
