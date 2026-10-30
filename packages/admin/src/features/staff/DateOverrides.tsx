@@ -79,7 +79,7 @@ export function DateOverrides({ doctorId, overrides }: { doctorId: string; overr
     <Card>
       <CardHeader>
         <CardTitle>Date exceptions</CardTitle>
-        <CardDescription>Close a day, or set different hours for one date. These override the weekly hours.</CardDescription>
+        <CardDescription>Close a day, or set different hours for one date. These override the weekly hours. Hours are in the hospital timezone.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">

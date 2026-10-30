@@ -2,6 +2,7 @@ import {
   Building2,
   CalendarCheck,
   CalendarDays,
+  CalendarRange,
   CreditCard,
   Globe,
   HelpCircle,
@@ -36,6 +37,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { title: 'Dashboard', to: '/dashboard', icon: LayoutDashboard, roles: ['hospital_admin', 'manager', 'front_desk'] },
       { title: 'My schedule', to: '/schedule', icon: CalendarDays, roles: ['doctor'] },
+      { title: 'Calendar', to: '/calendar', icon: CalendarRange, roles: ['hospital_admin', 'manager', 'doctor', 'front_desk'] },
       { title: 'Hospitals', to: '/platform', icon: Building2, roles: ['owner'] },
       { title: 'Marketplace Q&A', to: '/platform/qa', icon: Globe, roles: ['owner'] },
     ],

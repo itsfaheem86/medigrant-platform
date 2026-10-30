@@ -5,7 +5,8 @@ import type { Role } from '@medigrant/shared';
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001/api';
 
 export type { Role };
-export type Me = { id: string; role: Role; hospitalId: string | null; doctorId: string | null };
+// timezone is the hospital's IANA zone. Null for the owner, who has no hospital.
+export type Me = { id: string; role: Role; hospitalId: string | null; doctorId: string | null; timezone: string | null };
 
 export type PhotoPresign = { url: string; fields: Record<string, string>; key: string; maxBytes: number };
 

@@ -1,5 +1,5 @@
 import { CalendarX } from 'lucide-react';
-import { toast } from 'sonner';
+import { BookingStatusSelect } from '@/components/booking-status-select';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { getErrorMessage } from '@/lib/errors';
-import { BookingRow, Role, useBookingsQuery, useUpdateBookingMutation } from '@/services/api';
+import { BookingRow, Role, useBookingsQuery } from '@/services/api';
 import { VisitCell } from '@/features/bookings/components/visit-cell';
 import { useState } from 'react';
 
@@ -29,17 +29,7 @@ export function BookingsPage({ role }: { role: Role }) {
     to: to || undefined,
     status: status === 'all' ? undefined : status,
   });
-  const [updateBooking] = useUpdateBookingMutation();
   const canChange = role !== 'owner';
-
-  async function changeStatus(id: string, next: BookingRow['status']) {
-    try {
-      await updateBooking({ id, status: next }).unwrap();
-      toast.success(`Booking marked ${next}`);
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    }
-  }
 
   return (
     <div className="space-y-6">
@@ -123,16 +113,7 @@ export function BookingsPage({ role }: { role: Role }) {
                     </TableCell>
                     <TableCell>
                       {canChange ? (
-                        <Select value={b.status} onValueChange={(v) => changeStatus(b.id, v as BookingRow['status'])}>
-                          <SelectTrigger size="sm" className="w-36">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {STATUSES.map((s) => (
-                              <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <BookingStatusSelect booking={b} triggerClassName="w-40" />
                       ) : (
                         <Badge variant={STATUS_VARIANT[b.status]} className="capitalize">{b.status}</Badge>
                       )}

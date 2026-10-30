@@ -13,7 +13,7 @@ import { MailerService } from '../mail/mailer.service';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isValidTimeZone } from '../slots/slot-math';
-import { AuthUser } from '../tenant/tenant';
+import { AuthUser, tenantFromUser } from '../tenant/tenant';
 import { ChoosePlanDto } from './dto/choose-plan.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterHospitalDto } from './dto/register-hospital.dto';
@@ -93,7 +93,8 @@ export class AuthService {
     return { token, user: { id: staff.id, name: staff.name, role: staff.role, hospitalId: staff.hospitalId } };
   }
 
-  // Who is signed in, and the doctor record if they are a doctor, so the UI can open their own schedule.
+  // Who is signed in, the doctor record if they are a doctor, and the hospital's timezone so the UI can show
+  // schedules and bookings in the zone they are kept in.
   async me(user: AuthUser) {
     const doctor =
       user.role === 'doctor' && user.hospitalId
@@ -101,7 +102,18 @@ export class AuthService {
             tx.doctor.findFirst({ where: { staffId: user.sub }, select: { id: true } }),
           )
         : null;
-    return { id: user.sub, role: user.role, hospitalId: user.hospitalId, doctorId: doctor?.id ?? null };
+    const staff = user.hospitalId
+      ? await this.prisma.withTenant(tenantFromUser(user), (tx) =>
+          tx.staff.findUnique({ where: { id: user.sub }, select: { hospital: { select: { timezone: true } } } }),
+        )
+      : null;
+    return {
+      id: user.sub,
+      role: user.role,
+      hospitalId: user.hospitalId,
+      doctorId: doctor?.id ?? null,
+      timezone: staff?.hospital?.timezone ?? null,
+    };
   }
 
   // Step 1 of sign-up. Creates the hospital and its admin account, both pending until a plan is chosen.

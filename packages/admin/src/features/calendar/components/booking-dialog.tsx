@@ -1,0 +1,112 @@
+import { BookingStatusSelect } from '@/components/booking-status-select';
+import { JoinCallButton } from '@/components/join-call-button';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { getErrorMessage } from '@/lib/errors';
+import { timezoneLabel } from '@/lib/timezone';
+import { BookingRow, Role, useAcceptVideoMutation } from '@/services/api';
+import { toast } from 'sonner';
+
+const VIDEO_BASE = import.meta.env.VITE_VIDEO_BASE_URL ?? 'https://meet.jit.si';
+
+// Details for one booking, with the status, and the video actions for the doctor. Times are in the hospital's timezone.
+export function BookingDialog({
+  booking,
+  role,
+  timezone,
+  onOpenChange,
+}: {
+  booking: BookingRow | null;
+  role: Role;
+  timezone: string;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [acceptVideo, acceptState] = useAcceptVideoMutation();
+  const canChange = role !== 'owner';
+  const isDoctor = role === 'doctor';
+
+  async function onAccept() {
+    if (!booking) return;
+    try {
+      await acceptVideo(booking.id).unwrap();
+      toast.success('Patient can join the call now');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  }
+
+  const start = booking ? new Date(booking.startUtc) : null;
+  const end = booking ? new Date(booking.endUtc) : null;
+
+  return (
+    <Dialog open={booking !== null} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {booking && start && end && (
+          <>
+            <DialogHeader>
+              <DialogTitle>{booking.patientName}</DialogTitle>
+              <DialogDescription>
+                {start.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: timezone })} ·{' '}
+                {start.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: timezone })}–
+                {end.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: timezone })}
+              </DialogDescription>
+            </DialogHeader>
+
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt className="text-muted-foreground">Doctor</dt>
+              <dd>{booking.doctor.displayName}</dd>
+              <dt className="text-muted-foreground">Time zone</dt>
+              <dd>{timezoneLabel(timezone, start)}</dd>
+              <dt className="text-muted-foreground">Visit</dt>
+              <dd>
+                <Badge variant="outline">{booking.visitType === 'video' ? 'Video' : 'In person'}</Badge>
+              </dd>
+              <dt className="text-muted-foreground">Contact</dt>
+              <dd>{booking.patientEmail ?? booking.patientPhone ?? '-'}</dd>
+              <dt className="text-muted-foreground">Booked by</dt>
+              <dd className="capitalize">{booking.source}</dd>
+              {booking.reason && (
+                <>
+                  <dt className="text-muted-foreground">Reason</dt>
+                  <dd>{booking.reason}</dd>
+                </>
+              )}
+            </dl>
+
+            {booking.visitType === 'video' && (
+              <div className="rounded-lg border p-3 text-sm">
+                {booking.videoAcceptedAt && booking.videoRoom ? (
+                  isDoctor ? (
+                    <JoinCallButton href={`${VIDEO_BASE}/${booking.videoRoom}`} />
+                  ) : (
+                    <span className="text-muted-foreground">Accepted by the doctor</span>
+                  )
+                ) : booking.videoRequestedAt ? (
+                  isDoctor ? (
+                    <Button size="sm" onClick={onAccept} disabled={acceptState.isLoading}>
+                      Accept request
+                    </Button>
+                  ) : (
+                    <span className="text-muted-foreground">Patient asked to join</span>
+                  )
+                ) : (
+                  <span className="text-muted-foreground">No join request yet</span>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium">Status</span>
+              {canChange ? (
+                <BookingStatusSelect booking={booking} triggerClassName="w-44" />
+              ) : (
+                <Badge variant="outline" className="capitalize">{booking.status}</Badge>
+              )}
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -4,6 +4,7 @@ import { RoleGate } from '@/components/role-gate';
 import { Toaster } from '@/components/ui/sonner';
 import { BillingPage } from '@/features/billing/BillingPage';
 import { BookingsPage } from '@/features/bookings/BookingsPage';
+import { CalendarPage } from '@/features/calendar/CalendarPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ForgotPasswordPage, ResetPasswordPage } from '@/features/auth/PasswordResetPages';
@@ -117,6 +118,14 @@ export default function App() {
             element={
               <RoleGate roles={['owner']} role={user.role}>
                 <PlatformQaPage />
+              </RoleGate>
+            }
+          />
+          <Route
+            path="/calendar"
+            element={
+              <RoleGate roles={['hospital_admin', 'manager', 'doctor', 'front_desk']} role={user.role}>
+                <CalendarPage role={user.role} />
               </RoleGate>
             }
           />

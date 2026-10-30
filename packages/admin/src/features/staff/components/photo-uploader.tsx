@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { getErrorMessage } from '@/lib/errors';
 import { ChangeEvent } from 'react';
@@ -14,6 +13,7 @@ import { useConfirmPhotoMutation, usePresignPhotoMutation, useRemovePhotoMutatio
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 
+// The photo controls only, without a card, so the profile can put them inside its own card.
 export function PhotoUploader({ doctorId, name, photoUrl }: { doctorId: string; name: string; photoUrl: string | null }) {
   const [presign] = usePresignPhotoMutation();
   const [confirm] = useConfirmPhotoMutation();
@@ -62,28 +62,23 @@ export function PhotoUploader({ doctorId, name, photoUrl }: { doctorId: string; 
   const initials = name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Photo</CardTitle>
-        <CardDescription>Shown to patients on your profile. JPEG, PNG or WebP, up to 2 MB.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-wrap items-center gap-4">
-        <Avatar className="size-20">
-          {photoUrl && <AvatarImage src={photoUrl} alt={name} />}
-          <AvatarFallback className="text-lg">{initials}</AvatarFallback>
-        </Avatar>
-        <div className="flex flex-wrap gap-2">
-          <Label htmlFor="photo" className="inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-sm font-medium hover:bg-accent">
-            {busy ? 'Uploading...' : photoUrl ? 'Replace photo' : 'Upload photo'}
-          </Label>
-          <input id="photo" type="file" accept={PHOTO_TYPES.join(',')} className="sr-only" onChange={onPick} disabled={busy} />
-          {photoUrl && (
-            <Button type="button" variant="ghost" onClick={onRemove} disabled={busy}>
-              Remove
-            </Button>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+    <div className="flex flex-wrap items-center gap-4">
+      <Avatar className="size-20">
+        {photoUrl && <AvatarImage src={photoUrl} alt={name} />}
+        <AvatarFallback className="text-lg">{initials}</AvatarFallback>
+      </Avatar>
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="photo" className="inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-sm font-medium hover:bg-accent">
+          {busy ? 'Uploading...' : photoUrl ? 'Replace photo' : 'Upload photo'}
+        </Label>
+        <input id="photo" type="file" accept={PHOTO_TYPES.join(',')} className="sr-only" onChange={onPick} disabled={busy} />
+        {photoUrl && (
+          <Button type="button" variant="ghost" onClick={onRemove} disabled={busy}>
+            Remove
+          </Button>
+        )}
+      </div>
+      <p className="w-full text-xs text-muted-foreground">Shown to patients on your profile. JPEG, PNG or WebP, up to 2 MB.</p>
+    </div>
   );
 }

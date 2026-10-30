@@ -1,3 +1,4 @@
+import { JoinCallButton } from '@/components/join-call-button';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { getErrorMessage } from '@/lib/errors';
@@ -29,9 +30,7 @@ export function VisitCell({ booking, role }: { booking: BookingRow; role: Role }
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline">Video</Badge>
         {isDoctor ? (
-          <a className="text-sm font-medium underline-offset-4 hover:underline" href={`${VIDEO_BASE}/${booking.videoRoom}`} target="_blank" rel="noreferrer">
-            Join call
-          </a>
+          <JoinCallButton href={`${VIDEO_BASE}/${booking.videoRoom}`} />
         ) : (
           <span className="text-xs text-muted-foreground">Accepted by the doctor</span>
         )}
