@@ -49,6 +49,11 @@ export class PlatformController {
     return this.platform.qaCreate(dto);
   }
 
+  @Post('qa/reindex')
+  qaReindex() {
+    return this.platform.qaReindex();
+  }
+
   @Patch('qa/:id')
   qaUpdate(@Param('id') id: string, @Body() dto: QaDto) {
     return this.platform.qaUpdate(id, dto);

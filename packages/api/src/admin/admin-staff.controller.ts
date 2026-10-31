@@ -4,6 +4,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { MINUTE, RateLimit } from '../common/rate-limit';
 import { AuthUser } from '../tenant/tenant';
 import {
   CreateStaffDto,
@@ -46,6 +47,7 @@ export class AdminStaffController {
   // Declared before doctors/:id so "slug-available" is not read as a doctor id.
   @Get('doctors/slug-available')
   @Roles('hospital_admin', 'doctor')
+  @RateLimit({ scope: 'doctor-slug', max: 60, windowMs: MINUTE })
   slugAvailable(@CurrentUser() user: AuthUser, @Query() query: SlugCheckDto) {
     return this.staff.slugAvailable(user, query.slug, query.doctorId);
   }

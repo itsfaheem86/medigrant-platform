@@ -221,6 +221,49 @@ export class ChatService {
       };
     }
 
+    if (name === 'get_doctor_hours') {
+      const doctorId = String(input.doctorId ?? '');
+      const inScope = await this.assertDoctorInScope(doctorId, scope);
+      if (!inScope) return { result: { error: 'Unknown doctorId. Call find_doctors first.' } };
+
+      const doctor = await this.prisma.withTenant({ role: 'public' }, (tx) =>
+        tx.doctor.findUnique({
+          where: { id: doctorId },
+          select: {
+            displayName: true,
+            workingHours: { select: { weekday: true, startMinute: true, endMinute: true }, orderBy: { weekday: 'asc' } },
+            dateOverrides: {
+              where: { date: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
+              orderBy: { date: 'asc' },
+              take: 20,
+              select: { date: true, unavailable: true, startMinute: true, endMinute: true },
+            },
+          },
+        }),
+      );
+      if (!doctor) return { result: { error: 'Unknown doctorId. Call find_doctors first.' } };
+
+      const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+      const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      return {
+        result: {
+          doctor: doctor.displayName,
+          timezone: inScope.hospital.timezone,
+          weeklyHours: doctor.workingHours.map((w) => ({
+            day: days[w.weekday],
+            from: clock(w.startMinute),
+            to: clock(w.endMinute),
+          })),
+          dateExceptions: doctor.dateOverrides.map((o) => ({
+            date: o.date.toISOString().slice(0, 10),
+            closed: o.unavailable,
+            from: o.startMinute === null ? null : clock(o.startMinute),
+            to: o.endMinute === null ? null : clock(o.endMinute),
+          })),
+        },
+      };
+    }
+
     if (name === 'get_open_slots') {
       const doctorId = String(input.doctorId ?? '');
       const date = String(input.date ?? '');

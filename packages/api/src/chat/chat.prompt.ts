@@ -24,6 +24,18 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
     },
   },
   {
+    name: 'get_doctor_hours',
+    description:
+      'The weekly working hours and any date exceptions (closed days or changed hours) for one doctor. Use it for questions about when a doctor works, not for booking.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        doctorId: { type: 'string' },
+      },
+      required: ['doctorId'],
+    },
+  },
+  {
     name: 'propose_booking',
     description:
       'Show the patient one specific open slot to confirm. The patient confirms with a button, so do not say the appointment is booked.',

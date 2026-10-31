@@ -96,6 +96,24 @@ export class PlatformService {
     });
   }
 
+  // Embeds platform Q&A saved before embeddings were on (or while the embedding service was down).
+  async qaReindex() {
+    // Raw SQL, because Prisma cannot filter on the vector column.
+    const pending = await this.prisma.withTenant(this.owner, (tx) =>
+      tx.$queryRaw<{ id: string; question: string; answer: string }[]>`
+        SELECT id, question, answer FROM "QaEntry" WHERE "hospitalId" IS NULL AND "embedding" IS NULL
+      `,
+    );
+    let embedded = 0;
+    for (const entry of pending) {
+      const vector = await this.embeddings.embed(`${entry.question}\n${entry.answer}`);
+      if (!vector) continue;
+      await this.prisma.withTenant(this.owner, (tx) => this.storeVector(tx, entry.id, vector));
+      embedded += 1;
+    }
+    return { pending: pending.length, embedded };
+  }
+
   // Writes the vector with raw SQL, since Prisma cannot write the pgvector type.
   private async storeVector(tx: { $executeRaw: PrismaService['$executeRaw'] }, id: string, vector: number[] | null) {
     if (!vector) return;
