@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -28,6 +28,11 @@ export class BillingController {
   @Get('payments')
   payments(@CurrentUser() user: AuthUser) {
     return this.billing.listPayments(user);
+  }
+
+  @Get('payments/:id/receipt')
+  paymentReceipt(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.billing.paymentReceiptUrl(user, id);
   }
 
   @Post('cancel')

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../tenant/tenant';
 import { StripeService } from './stripe.service';
@@ -87,6 +87,16 @@ export class BillingService {
         select: { id: true, amountCents: true, currency: true, status: true, paidAt: true, stripeInvoiceId: true, createdAt: true },
       }),
     );
+  }
+
+  // The PDF receipt for one of this hospital's payments. The payment must belong to the signed-in admin's hospital.
+  async paymentReceiptUrl(user: AuthUser, paymentId: string): Promise<{ url: string }> {
+    const hospitalId = user.hospitalId!;
+    const payment = await this.prisma.withTenant({ role: 'staff', hospitalId }, (tx) =>
+      tx.payment.findFirst({ where: { id: paymentId, hospitalId }, select: { stripeInvoiceId: true } }),
+    );
+    if (!payment) throw new NotFoundException('Payment not found');
+    return this.stripe.invoicePdfUrl(payment.stripeInvoiceId);
   }
 
   // Undoes a pending cancellation while the paid period is still running. Nothing new is charged: the same subscription

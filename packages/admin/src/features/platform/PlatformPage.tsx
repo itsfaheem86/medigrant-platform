@@ -1,4 +1,4 @@
-import { Building2, CreditCard, Wallet } from 'lucide-react';
+import { Building2, CreditCard, FileDown, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -7,7 +7,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { getErrorMessage } from '@/lib/errors';
+import { openReceipt } from '@/lib/open-receipt';
 import {
+  useLazyPlatformPaymentReceiptQuery,
   usePlatformHospitalsQuery,
   usePlatformPaymentsQuery,
   usePlatformWebhookEventsQuery,
@@ -28,6 +30,7 @@ export function PlatformPage() {
   const { data: hospitals = [], isLoading, error } = usePlatformHospitalsQuery();
   const { data: revenue } = useRevenueQuery();
   const { data: payments = [] } = usePlatformPaymentsQuery();
+  const [getReceipt] = useLazyPlatformPaymentReceiptQuery();
   const { data: reviewEvents = [] } = usePlatformWebhookEventsQuery();
   const [setStatus, statusState] = useSetHospitalStatusMutation();
 
@@ -134,6 +137,7 @@ export function PlatformPage() {
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead className="w-28">Status</TableHead>
                   <TableHead>Invoice</TableHead>
+                  <TableHead className="w-28 text-right">Receipt</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -146,6 +150,11 @@ export function PlatformPage() {
                       <Badge variant={PAYMENT_VARIANT[p.status]} className="capitalize">{p.status}</Badge>
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">{p.stripeInvoiceId}</TableCell>
+                    <TableCell className="text-right">
+                      <Button variant="outline" size="sm" onClick={() => openReceipt(() => getReceipt(p.id).unwrap())}>
+                        <FileDown /> PDF
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

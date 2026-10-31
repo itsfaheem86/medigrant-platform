@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { QaDto } from '../admin/dto/qa.dto';
 import { EmbeddingService, toVectorLiteral } from '../embeddings/embedding.service';
+import { StripeService } from '../billing/stripe.service';
 
 // Owner-only operations. Every call runs in the owner context, which sees all hospitals.
 @Injectable()
@@ -9,6 +10,7 @@ export class PlatformService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly embeddings: EmbeddingService,
+    private readonly stripe: StripeService,
   ) {}
 
   private readonly owner = { role: 'owner' as const };
@@ -54,6 +56,15 @@ export class PlatformService {
         },
       }),
     );
+  }
+
+  // The PDF receipt for any hospital's payment.
+  async paymentReceiptUrl(paymentId: string): Promise<{ url: string }> {
+    const payment = await this.prisma.withTenant(this.owner, (tx) =>
+      tx.payment.findUnique({ where: { id: paymentId }, select: { stripeInvoiceId: true } }),
+    );
+    if (!payment) throw new NotFoundException('Payment not found');
+    return this.stripe.invoicePdfUrl(payment.stripeInvoiceId);
   }
 
   // Webhook events that were not applied cleanly: a second live subscription waiting for a decision, or a failure.

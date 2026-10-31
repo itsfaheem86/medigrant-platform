@@ -11,6 +11,6 @@ import { StripeService } from './stripe.service';
   imports: [JwtModule.registerAsync({ inject: [ConfigService], useFactory: jwtOptions })],
   controllers: [BillingController, StripeWebhookController],
   providers: [BillingService, StripeService],
-  exports: [BillingService],
+  exports: [BillingService, StripeService],
 })
 export class BillingModule {}

@@ -373,6 +373,11 @@ export const api = createApi({
       query: () => ({ url: '/admin/billing/checkout', method: 'POST' }),
     }),
     billingPayments: build.query<PaymentRow[], void>({ query: () => '/admin/billing/payments', providesTags: ['Billing'] }),
+    // Stripe's receipt links expire, so these are never cached.
+    paymentReceipt: build.query<{ url: string }, string>({
+      query: (id) => `/admin/billing/payments/${id}/receipt`,
+      keepUnusedDataFor: 0,
+    }),
     requestCancel: build.mutation<{ cancelAtPeriodEnd: boolean }, void>({
       query: () => ({ url: '/admin/billing/cancel', method: 'POST' }),
       invalidatesTags: ['Billing'],
@@ -392,6 +397,10 @@ export const api = createApi({
     }),
     revenue: build.query<Revenue, void>({ query: () => '/platform/revenue', providesTags: ['Platform'] }),
     platformPayments: build.query<PlatformPaymentRow[], void>({ query: () => '/platform/payments', providesTags: ['Platform'] }),
+    platformPaymentReceipt: build.query<{ url: string }, string>({
+      query: (id) => `/platform/payments/${id}/receipt`,
+      keepUnusedDataFor: 0,
+    }),
     platformWebhookEvents: build.query<WebhookEventRow[], void>({
       query: () => '/platform/webhook-events',
       providesTags: ['Platform'],
@@ -475,12 +484,14 @@ export const {
   useCurrentPlanQuery,
   useStartCheckoutMutation,
   useBillingPaymentsQuery,
+  useLazyPaymentReceiptQuery,
   useRequestCancelMutation,
   useRequestResumeMutation,
   usePlatformHospitalsQuery,
   useSetHospitalStatusMutation,
   useRevenueQuery,
   usePlatformPaymentsQuery,
+  useLazyPlatformPaymentReceiptQuery,
   usePlatformWebhookEventsQuery,
   useSetStaffActiveMutation,
   useAddDateOverrideMutation,

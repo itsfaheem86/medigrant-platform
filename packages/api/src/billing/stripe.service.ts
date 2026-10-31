@@ -1,4 +1,4 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 
@@ -28,6 +28,13 @@ export class StripeService {
 
   get proPriceId(): string {
     return this.config.getOrThrow<string>('STRIPE_PRO_PRICE_ID');
+  }
+
+  // Stripe's PDF for a paid invoice, marked as paid. Fetched fresh each time, because Stripe's links expire.
+  async invoicePdfUrl(invoiceId: string): Promise<{ url: string }> {
+    const invoice = await this.assertConfigured().invoices.retrieve(invoiceId);
+    if (!invoice.invoice_pdf) throw new NotFoundException('Stripe has no PDF for this invoice yet');
+    return { url: invoice.invoice_pdf };
   }
 
   get appUrl(): string {

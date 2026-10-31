@@ -44,6 +44,11 @@ export class PlatformController {
     return this.platform.payments();
   }
 
+  @Get('payments/:id/receipt')
+  paymentReceipt(@Param('id') id: string) {
+    return this.platform.paymentReceiptUrl(id);
+  }
+
   @Get('webhook-events')
   webhookEvents() {
     return this.platform.webhookEventsNeedingAttention();
