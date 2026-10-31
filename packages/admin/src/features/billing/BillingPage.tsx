@@ -16,6 +16,7 @@ import {
   useBillingPaymentsQuery,
   useCurrentPlanQuery,
   useLazyPaymentReceiptQuery,
+  usePaymentMethodPortalMutation,
   useRequestCancelMutation,
   useRequestResumeMutation,
   useStartCheckoutMutation,
@@ -37,6 +38,17 @@ export function BillingPage() {
   const [startCheckout, checkoutState] = useStartCheckoutMutation();
   const [requestCancel, cancelState] = useRequestCancelMutation();
   const [requestResume, resumeState] = useRequestResumeMutation();
+  const [openPaymentPortal, portalState] = usePaymentMethodPortalMutation();
+
+  // Stripe hosts the card form, so card details never reach our servers. Stripe sends the admin back here afterwards.
+  async function updatePaymentMethod() {
+    try {
+      const { url } = await openPaymentPortal().unwrap();
+      window.location.assign(url);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  }
   const [cancelOpen, setCancelOpen] = useState(false);
 
   async function resume() {
@@ -171,6 +183,22 @@ export function BillingPage() {
           </div>
         )}
       </div>
+
+      {data.canUpdatePaymentMethod && (
+        <Card className="max-w-4xl">
+          <CardHeader>
+            <CardTitle>Payment method</CardTitle>
+            <CardDescription>
+              Replace an expired or lost card. Stripe handles the card form, and the next renewal uses the new card.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="outline" onClick={updatePaymentMethod} disabled={portalState.isLoading}>
+              {portalState.isLoading ? 'Opening Stripe...' : 'Update payment method'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {isPro && (
         <Card className="max-w-4xl">

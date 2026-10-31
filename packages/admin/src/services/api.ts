@@ -165,6 +165,7 @@ export type CurrentPlan = {
   chatbotEmbed: boolean;
   cancelAtPeriodEnd: boolean;
   currentPeriodEnd: string | null;
+  canUpdatePaymentMethod: boolean;
 };
 
 export type PaymentStatus = 'paid' | 'failed' | 'refunded';
@@ -382,6 +383,9 @@ export const api = createApi({
       query: () => ({ url: '/admin/billing/cancel', method: 'POST' }),
       invalidatesTags: ['Billing'],
     }),
+    paymentMethodPortal: build.mutation<{ url: string }, void>({
+      query: () => ({ url: '/admin/billing/payment-method', method: 'POST' }),
+    }),
     requestResume: build.mutation<{ cancelAtPeriodEnd: boolean }, void>({
       query: () => ({ url: '/admin/billing/resume', method: 'POST' }),
       invalidatesTags: ['Billing'],
@@ -404,6 +408,14 @@ export const api = createApi({
     platformWebhookEvents: build.query<WebhookEventRow[], void>({
       query: () => '/platform/webhook-events',
       providesTags: ['Platform'],
+    }),
+    retryWebhookEvent: build.mutation<{ stripeEventId: string; status: string; error: string | null }, string>({
+      query: (id) => ({ url: `/platform/webhook-events/${id}/retry`, method: 'POST' }),
+      invalidatesTags: ['Platform'],
+    }),
+    resolveWebhookEvent: build.mutation<{ stripeEventId: string; status: string }, string>({
+      query: (id) => ({ url: `/platform/webhook-events/${id}/resolve`, method: 'POST' }),
+      invalidatesTags: ['Platform'],
     }),
 
     platformQa: build.query<QaRow[], void>({ query: () => '/platform/qa', providesTags: ['PlatformQa'] }),
@@ -486,6 +498,7 @@ export const {
   useBillingPaymentsQuery,
   useLazyPaymentReceiptQuery,
   useRequestCancelMutation,
+  usePaymentMethodPortalMutation,
   useRequestResumeMutation,
   usePlatformHospitalsQuery,
   useSetHospitalStatusMutation,
@@ -493,6 +506,8 @@ export const {
   usePlatformPaymentsQuery,
   useLazyPlatformPaymentReceiptQuery,
   usePlatformWebhookEventsQuery,
+  useRetryWebhookEventMutation,
+  useResolveWebhookEventMutation,
   useSetStaffActiveMutation,
   useAddDateOverrideMutation,
   useDeleteDateOverrideMutation,

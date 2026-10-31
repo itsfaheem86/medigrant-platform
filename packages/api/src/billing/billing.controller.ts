@@ -41,6 +41,12 @@ export class BillingController {
     return this.billing.requestCancel(user);
   }
 
+  @Post('payment-method')
+  @HttpCode(200)
+  paymentMethod(@CurrentUser() user: AuthUser) {
+    return this.billing.paymentMethodPortalUrl(user);
+  }
+
   @Post('resume')
   @HttpCode(200)
   resume(@CurrentUser() user: AuthUser) {

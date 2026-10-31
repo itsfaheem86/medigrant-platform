@@ -37,6 +37,39 @@ export class StripeService {
     return { url: invoice.invoice_pdf };
   }
 
+  // Stripe's customer portal, opened straight on the card form. Cancelling stays in our app, so the period-end rules
+  // and the audit trail always apply. Stripe hosts the form, so card details never reach our servers.
+  async paymentMethodPortalUrl(customerId: string, returnUrl: string): Promise<{ url: string }> {
+    const client = this.assertConfigured();
+    const configuration = await this.portalConfiguration(client);
+    const session = await client.billingPortal.sessions.create({
+      customer: customerId,
+      return_url: returnUrl,
+      configuration,
+      flow_data: { type: 'payment_method_update' },
+    });
+    return { url: session.url };
+  }
+
+  private portalConfigurationId: string | null = null;
+
+  // Our portal settings: update the card and see invoices, nothing else. Created once in Stripe, then reused.
+  private async portalConfiguration(client: Stripe): Promise<string> {
+    if (this.portalConfigurationId) return this.portalConfigurationId;
+    const existing = await client.billingPortal.configurations.list({ active: true, limit: 100 });
+    const ours =
+      existing.data.find((c) => c.metadata?.app === 'medigrant') ??
+      (await client.billingPortal.configurations.create({
+        metadata: { app: 'medigrant' },
+        features: {
+          payment_method_update: { enabled: true },
+          invoice_history: { enabled: true },
+        },
+      }));
+    this.portalConfigurationId = ours.id;
+    return ours.id;
+  }
+
   get appUrl(): string {
     return this.config.get<string>('APP_PUBLIC_URL', 'http://localhost:5173');
   }

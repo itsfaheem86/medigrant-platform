@@ -2,6 +2,8 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, UseGuards 
 import { ApiTags } from '@nestjs/swagger';
 import { IsIn } from 'class-validator';
 import { QaDto } from '../admin/dto/qa.dto';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { AuthUser } from '../tenant/tenant';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -52,6 +54,18 @@ export class PlatformController {
   @Get('webhook-events')
   webhookEvents() {
     return this.platform.webhookEventsNeedingAttention();
+  }
+
+  @Post('webhook-events/:id/retry')
+  @HttpCode(200)
+  retryWebhookEvent(@Param('id') id: string) {
+    return this.platform.retryWebhookEvent(id);
+  }
+
+  @Post('webhook-events/:id/resolve')
+  @HttpCode(200)
+  resolveWebhookEvent(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.platform.resolveWebhookEvent(id, user.sub);
   }
 
   @Get('qa')

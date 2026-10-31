@@ -143,6 +143,31 @@ export class MailerService {
     });
   }
 
+  // Tells the operator that a Stripe event needs a person. Sent once per event, not on every retry.
+  async sendWebhookAlert(
+    to: string,
+    alert: { eventId: string; eventType: string; status: 'failed' | 'review'; error: string; dashboardUrl: string },
+  ): Promise<void> {
+    const review = alert.status === 'review';
+    await this.send(to, {
+      subject: review ? `Stripe event needs a decision: ${alert.eventType}` : `Stripe event failed: ${alert.eventType}`,
+      preheader: alert.error.slice(0, 120),
+      title: review ? 'A Stripe event needs a decision' : 'A Stripe event could not be applied',
+      paragraphs: [
+        review
+          ? 'A hospital already has a live subscription, and Stripe reported a second one. Nothing was changed. Decide whether to refund or cancel the new one in Stripe, then mark the event resolved.'
+          : 'Stripe will retry this event on its own. If it keeps failing, fix the cause and retry it from the Webhook events page.',
+      ],
+      details: [
+        { label: 'Event', value: alert.eventType },
+        { label: 'Event ID', value: alert.eventId },
+        { label: 'Error', value: alert.error },
+      ],
+      button: { label: 'Open webhook events', url: alert.dashboardUrl },
+      footnote: 'Sent once per event. Stripe retries do not send another email.',
+    });
+  }
+
   private async send(to: string, layout: Layout): Promise<void> {
     if (!this.client || !this.from) {
       this.logger.warn(`Email not sent (SES_FROM_EMAIL is not set) to ${to}: ${layout.subject}\n${renderText(layout)}`);

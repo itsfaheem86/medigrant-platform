@@ -54,6 +54,7 @@ export class BillingService {
       chatbotEmbed: subscription.plan.chatbotEmbed,
       cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
       currentPeriodEnd: subscription.currentPeriodEnd,
+      canUpdatePaymentMethod: Boolean(subscription.stripeCustomerId) && subscription.plan.code === 'pro',
     };
   }
 
@@ -97,6 +98,16 @@ export class BillingService {
     );
     if (!payment) throw new NotFoundException('Payment not found');
     return this.stripe.invoicePdfUrl(payment.stripeInvoiceId);
+  }
+
+  // A Stripe portal link that opens straight on the card form, for an expired or replaced card.
+  async paymentMethodPortalUrl(user: AuthUser): Promise<{ url: string }> {
+    const hospitalId = user.hospitalId!;
+    const subscription = await this.prisma.withTenant({ role: 'staff', hospitalId }, (tx) =>
+      tx.subscription.findUniqueOrThrow({ where: { hospitalId }, select: { stripeCustomerId: true } }),
+    );
+    if (!subscription.stripeCustomerId) throw new BadRequestException('There is no saved payment method to update');
+    return this.stripe.paymentMethodPortalUrl(subscription.stripeCustomerId, `${this.stripe.appUrl}/billing`);
   }
 
   // Undoes a pending cancellation while the paid period is still running. Nothing new is charged: the same subscription

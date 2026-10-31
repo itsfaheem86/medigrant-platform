@@ -61,10 +61,26 @@ export class DuplicateSubscriptionError extends Error {
 }
 
 // The end of the paid period. Stripe moved this field between API versions, so both places are checked.
-function periodEndOf(sub: Stripe.Subscription): Date | null {
+export function periodEndOf(sub: Stripe.Subscription): Date | null {
   const loose = sub as unknown as { current_period_end?: number; items?: { data?: { current_period_end?: number }[] } };
   const seconds = loose.current_period_end ?? loose.items?.data?.[0]?.current_period_end;
   return seconds ? new Date(seconds * 1000) : null;
+}
+
+// Removes the saved cards from a Stripe customer once its subscription has ended. The customer itself stays, because
+// past invoices belong to it. Skipped if the customer still has another live subscription, which still needs a card.
+// A failure here never undoes the downgrade.
+async function detachCards(stripe: Stripe, customerId: string): Promise<void> {
+  try {
+    const live = await stripe.subscriptions.list({ customer: customerId, status: 'active', limit: 1 });
+    if (live.data.length > 0) return;
+    const cards = await stripe.paymentMethods.list({ customer: customerId, type: 'card', limit: 100 });
+    for (const card of cards.data) {
+      await stripe.paymentMethods.detach(card.id).catch(() => undefined);
+    }
+  } catch {
+    // Stripe could not be reached. The cards stay, and the downgrade still stands.
+  }
 }
 
 type LinkableRow = { hospitalId: string; stripeSubscriptionId: string | null; status: string };
@@ -163,6 +179,8 @@ export async function applyStripeEvent(
           where: { id: existing.id },
           data: { planId: free.id, status: 'canceled', cancelAtPeriodEnd: false },
         });
+        const customerId = idOf(sub.customer) ?? existing.stripeCustomerId;
+        if (stripe && customerId) await detachCards(stripe, customerId);
         return 'applied';
       }
 

@@ -118,6 +118,8 @@ model WebhookEvent {
   payload       Json
   receivedAt    DateTime  @default(now())
   processedAt   DateTime?
+  resolvedAt    DateTime?
+  resolvedBy    String?
 
   @@index([status])
 }

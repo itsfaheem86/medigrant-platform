@@ -8,7 +8,8 @@ export function claimWebhookEvent(prisma: PrismaService, event: Stripe.Event): P
   return prisma.withTenant({ role: 'owner' }, async (tx) => {
     const existing = await tx.webhookEvent.findUnique({ where: { stripeEventId: event.id } });
     if (existing) {
-      if (existing.status === 'applied' || existing.status === 'ignored') return 'duplicate';
+      // Applied, ignored, and resolved events are settled. A redelivery must not run them again.
+      if (existing.status === 'applied' || existing.status === 'ignored' || existing.status === 'resolved') return 'duplicate';
       await tx.webhookEvent.update({
         where: { id: existing.id },
         data: { status: 'received', attempts: { increment: 1 } },

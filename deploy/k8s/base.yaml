@@ -23,6 +23,8 @@ data:
   S3_REGION: "ap-southeast-2"
   SES_REGION: "ap-southeast-1"
   SES_FROM_EMAIL: "Medigrant <no-reply@itsfaheem.com>"
+  # Where Stripe webhook alerts go. Set to the on-call developer's address for each environment.
+  OPS_ALERT_EMAIL: "itsfaheem86@gmail.com"
 ---
 # The API pods assume this role for S3 and SES. No access keys are needed. See deploy/terraform/iam.tf.
 apiVersion: v1
