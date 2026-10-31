@@ -39,6 +39,16 @@ export class PlatformController {
     return this.platform.revenue();
   }
 
+  @Get('payments')
+  payments() {
+    return this.platform.payments();
+  }
+
+  @Get('webhook-events')
+  webhookEvents() {
+    return this.platform.webhookEventsNeedingAttention();
+  }
+
   @Get('qa')
   qaList() {
     return this.platform.qaList();

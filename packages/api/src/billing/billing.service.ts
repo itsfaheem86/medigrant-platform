@@ -52,6 +52,7 @@ export class BillingService {
       maxDoctors: subscription.plan.maxDoctors,
       doctorCount,
       chatbotEmbed: subscription.plan.chatbotEmbed,
+      cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
     };
   }
 
@@ -72,6 +73,41 @@ export class BillingService {
       stripeCustomerId: subscription.stripeCustomerId,
     });
     return { url };
+  }
+
+  // Payments for this hospital, newest first. Staff read only their own hospital's rows.
+  async listPayments(user: AuthUser) {
+    const hospitalId = user.hospitalId!;
+    return this.prisma.withTenant({ role: 'staff', hospitalId }, (tx) =>
+      tx.payment.findMany({
+        where: { hospitalId },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        select: { id: true, amountCents: true, currency: true, status: true, paidAt: true, stripeInvoiceId: true, createdAt: true },
+      }),
+    );
+  }
+
+  // Stripe keeps Pro until the paid period ends. The request is stored, and the audit records the admin who made it.
+  async requestCancel(user: AuthUser): Promise<{ cancelAtPeriodEnd: boolean }> {
+    const hospitalId = user.hospitalId!;
+    const subscription = await this.prisma.withTenant({ role: 'staff', hospitalId }, (tx) =>
+      tx.subscription.findUniqueOrThrow({ where: { hospitalId }, include: { plan: true } }),
+    );
+    if (subscription.plan.code !== 'pro' || !subscription.stripeSubscriptionId) {
+      throw new BadRequestException('This hospital has no Pro subscription to cancel');
+    }
+    if (subscription.cancelAtPeriodEnd) return { cancelAtPeriodEnd: true };
+
+    const client = this.stripe.assertConfigured();
+    await client.subscriptions.update(subscription.stripeSubscriptionId, { cancel_at_period_end: true });
+
+    // Staff can't write subscriptions, so the change runs as the owner. updated_by names the staff member who asked.
+    await this.prisma.withTenant({ role: 'owner' }, async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.updated_by', ${`staff:${user.sub}`}, true)`;
+      await tx.subscription.update({ where: { id: subscription.id }, data: { cancelAtPeriodEnd: true } });
+    });
+    return { cancelAtPeriodEnd: true };
   }
 
 }

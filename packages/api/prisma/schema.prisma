@@ -134,6 +134,7 @@ model Subscription {
   currentPeriodEnd     DateTime?
   eventId              String?
   updatedBy            String             @default("system")
+  cancelAtPeriodEnd    Boolean            @default(false)
   payments             Payment[]
 }
 

@@ -1,18 +1,45 @@
+import { useState } from 'react';
 import { Check, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { getErrorMessage } from '@/lib/errors';
-import { useCurrentPlanQuery, useStartCheckoutMutation } from '@/services/api';
+import {
+  useBillingPaymentsQuery,
+  useCurrentPlanQuery,
+  useRequestCancelMutation,
+  useStartCheckoutMutation,
+} from '@/services/api';
 import { Feature } from '@/features/billing/components/plan-feature';
 
-// Current plan, usage against the plan's limits, and the upgrade path. Stripe Checkout takes over for payment.
+const money = (cents: number, currency: string) =>
+  new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(cents / 100);
+
+const PAYMENT_VARIANT = { paid: 'default', failed: 'destructive', refunded: 'secondary' } as const;
+
+// Current plan, usage against the plan's limits, the upgrade path, cancellation, and payment history.
+// Stripe Checkout takes over for payment.
 export function BillingPage() {
   const { data, isLoading } = useCurrentPlanQuery();
+  const { data: payments = [] } = useBillingPaymentsQuery();
   const [startCheckout, checkoutState] = useStartCheckoutMutation();
+  const [requestCancel, cancelState] = useRequestCancelMutation();
+  const [cancelOpen, setCancelOpen] = useState(false);
+
+  async function cancel() {
+    try {
+      await requestCancel().unwrap();
+      setCancelOpen(false);
+      toast.success('Cancellation requested. Pro stays active until the end of the paid period.');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  }
 
   async function upgrade() {
     try {
@@ -119,6 +146,78 @@ export function BillingPage() {
           </div>
         )}
       </div>
+
+      {isPro && (
+        <Card className="max-w-4xl">
+          <CardHeader>
+            <CardTitle>Cancel Pro</CardTitle>
+            <CardDescription>
+              {data.cancelAtPeriodEnd
+                ? 'Cancellation requested. Pro stays active until the end of the paid period, then the hospital moves to Free.'
+                : 'Pro stays active until the end of the paid period, then the hospital moves to Free. No refund is issued.'}
+            </CardDescription>
+          </CardHeader>
+          {!data.cancelAtPeriodEnd && (
+            <CardContent>
+              <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline">Cancel subscription</Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Cancel Pro?</DialogTitle>
+                    <DialogDescription>
+                      Pro stays active until the end of the paid period. After that the hospital moves to Free. No refund
+                      is issued.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setCancelOpen(false)}>Keep Pro</Button>
+                    <Button variant="destructive" onClick={cancel} disabled={cancelState.isLoading}>
+                      {cancelState.isLoading ? 'Cancelling...' : 'Cancel at period end'}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </CardContent>
+          )}
+        </Card>
+      )}
+
+      <Card className="max-w-4xl">
+        <CardHeader>
+          <CardTitle>Payment history</CardTitle>
+          <CardDescription>Every invoice for this hospital, with its current status.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {payments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No payments yet.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead className="w-28">Status</TableHead>
+                  <TableHead>Invoice</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {payments.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell>{new Date(p.paidAt ?? p.createdAt).toLocaleDateString()}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(p.amountCents, p.currency)}</TableCell>
+                    <TableCell>
+                      <Badge variant={PAYMENT_VARIANT[p.status]} className="capitalize">{p.status}</Badge>
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{p.stripeInvoiceId}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -163,6 +163,31 @@ export type CurrentPlan = {
   maxDoctors: number | null;
   doctorCount: number;
   chatbotEmbed: boolean;
+  cancelAtPeriodEnd: boolean;
+};
+
+export type PaymentStatus = 'paid' | 'failed' | 'refunded';
+
+export type PaymentRow = {
+  id: string;
+  amountCents: number;
+  currency: string;
+  status: PaymentStatus;
+  paidAt: string | null;
+  stripeInvoiceId: string;
+  createdAt: string;
+};
+
+export type PlatformPaymentRow = PaymentRow & { hospital: { name: string; slug: string } };
+
+export type WebhookEventRow = {
+  stripeEventId: string;
+  eventType: string;
+  status: 'review' | 'failed';
+  attempts: number;
+  error: string | null;
+  receivedAt: string;
+  processedAt: string | null;
 };
 
 export type PlatformHospital = {
@@ -173,6 +198,7 @@ export type PlatformHospital = {
   timezone: string;
   subscription: { status: string; plan: { code: string; name: string } } | null;
   _count: { doctors: number };
+  payments: { status: PaymentStatus; amountCents: number; currency: string; paidAt: string | null }[];
 };
 
 export type Revenue = { currency: string; activeProSubscriptions: number; monthlyRecurringCents: number };
@@ -345,6 +371,11 @@ export const api = createApi({
     startCheckout: build.mutation<{ url: string }, void>({
       query: () => ({ url: '/admin/billing/checkout', method: 'POST' }),
     }),
+    billingPayments: build.query<PaymentRow[], void>({ query: () => '/admin/billing/payments', providesTags: ['Billing'] }),
+    requestCancel: build.mutation<{ cancelAtPeriodEnd: boolean }, void>({
+      query: () => ({ url: '/admin/billing/cancel', method: 'POST' }),
+      invalidatesTags: ['Billing'],
+    }),
 
     platformHospitals: build.query<PlatformHospital[], void>({
       query: () => '/platform/hospitals',
@@ -355,6 +386,11 @@ export const api = createApi({
       invalidatesTags: ['Platform'],
     }),
     revenue: build.query<Revenue, void>({ query: () => '/platform/revenue', providesTags: ['Platform'] }),
+    platformPayments: build.query<PlatformPaymentRow[], void>({ query: () => '/platform/payments', providesTags: ['Platform'] }),
+    platformWebhookEvents: build.query<WebhookEventRow[], void>({
+      query: () => '/platform/webhook-events',
+      providesTags: ['Platform'],
+    }),
 
     platformQa: build.query<QaRow[], void>({ query: () => '/platform/qa', providesTags: ['PlatformQa'] }),
     createPlatformQa: build.mutation<QaRow, { question: string; answer: string }>({
@@ -433,9 +469,13 @@ export const {
   useRemoveNoteAttachmentMutation,
   useCurrentPlanQuery,
   useStartCheckoutMutation,
+  useBillingPaymentsQuery,
+  useRequestCancelMutation,
   usePlatformHospitalsQuery,
   useSetHospitalStatusMutation,
   useRevenueQuery,
+  usePlatformPaymentsQuery,
+  usePlatformWebhookEventsQuery,
   useSetStaffActiveMutation,
   useAddDateOverrideMutation,
   useDeleteDateOverrideMutation,

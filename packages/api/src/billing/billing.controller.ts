@@ -24,4 +24,15 @@ export class BillingController {
   checkout(@CurrentUser() user: AuthUser) {
     return this.billing.startCheckout(user);
   }
+
+  @Get('payments')
+  payments(@CurrentUser() user: AuthUser) {
+    return this.billing.listPayments(user);
+  }
+
+  @Post('cancel')
+  @HttpCode(200)
+  cancel(@CurrentUser() user: AuthUser) {
+    return this.billing.requestCancel(user);
+  }
 }

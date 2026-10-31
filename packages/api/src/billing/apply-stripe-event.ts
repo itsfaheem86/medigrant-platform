@@ -146,14 +146,18 @@ export async function applyStripeEvent(
       if (event.type === 'customer.subscription.deleted') {
         // Cancelled Pro falls back to Free. The hospital stays active.
         const free = await tx.plan.findUniqueOrThrow({ where: { code: 'free' } });
-        await tx.subscription.update({ where: { id: existing.id }, data: { planId: free.id, status: 'canceled' } });
+        await tx.subscription.update({
+          where: { id: existing.id },
+          data: { planId: free.id, status: 'canceled', cancelAtPeriodEnd: false },
+        });
         return 'applied';
       }
 
       // Skip the write when nothing changed, so the history only holds real changes.
       const status = mapSubscriptionStatus(sub.status);
-      if (status !== existing.status) {
-        await tx.subscription.update({ where: { id: existing.id }, data: { status } });
+      const cancelAtPeriodEnd = sub.cancel_at_period_end === true;
+      if (status !== existing.status || cancelAtPeriodEnd !== existing.cancelAtPeriodEnd) {
+        await tx.subscription.update({ where: { id: existing.id }, data: { status, cancelAtPeriodEnd } });
       }
       return 'applied';
     }

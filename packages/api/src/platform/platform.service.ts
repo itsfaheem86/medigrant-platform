@@ -26,6 +26,51 @@ export class PlatformService {
           createdAt: true,
           subscription: { select: { status: true, plan: { select: { code: true, name: true } } } },
           _count: { select: { doctors: true } },
+          payments: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { status: true, amountCents: true, currency: true, paidAt: true },
+          },
+        },
+      }),
+    );
+  }
+
+  // Recent payments across all hospitals, for the owner's billing view.
+  payments() {
+    return this.prisma.withTenant(this.owner, (tx) =>
+      tx.payment.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        select: {
+          id: true,
+          amountCents: true,
+          currency: true,
+          status: true,
+          paidAt: true,
+          stripeInvoiceId: true,
+          createdAt: true,
+          hospital: { select: { name: true, slug: true } },
+        },
+      }),
+    );
+  }
+
+  // Webhook events that were not applied cleanly: a second live subscription waiting for a decision, or a failure.
+  webhookEventsNeedingAttention() {
+    return this.prisma.withTenant(this.owner, (tx) =>
+      tx.webhookEvent.findMany({
+        where: { status: { in: ['review', 'failed'] } },
+        orderBy: { receivedAt: 'desc' },
+        take: 100,
+        select: {
+          stripeEventId: true,
+          eventType: true,
+          status: true,
+          attempts: true,
+          error: true,
+          receivedAt: true,
+          processedAt: true,
         },
       }),
     );
