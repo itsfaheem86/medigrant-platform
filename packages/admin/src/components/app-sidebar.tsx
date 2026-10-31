@@ -15,7 +15,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/ui/sidebar';
-import { navigationFor } from '@/config/navigation';
+import { navigationFor, navItemForPath } from '@/config/navigation';
 import { Me, useLogoutMutation, useProfileQuery } from '@/services/api';
 
 const ROLE_LABEL: Record<Me['role'], string> = {
@@ -32,6 +32,7 @@ export function AppSidebar({ me }: { me: Me }) {
   const [logout] = useLogoutMutation();
   const { data: profile } = useProfileQuery();
   const groups = navigationFor(me.role);
+  const activeTo = navItemForPath(location.pathname)?.to;
 
   async function onSignOut() {
     await logout();
@@ -63,7 +64,7 @@ export function AppSidebar({ me }: { me: Me }) {
             <SidebarGroupContent>
               <SidebarMenu>
                 {group.items.map((item) => {
-                  const active = location.pathname.startsWith(item.to);
+                  const active = item.to === activeTo;
                   return (
                     <SidebarMenuItem key={item.to}>
                       <SidebarMenuButton asChild isActive={active} tooltip={item.title}>

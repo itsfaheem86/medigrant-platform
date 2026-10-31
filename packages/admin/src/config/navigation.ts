@@ -10,6 +10,8 @@ import {
   type LucideIcon,
   UserCircle,
   Users,
+  Wallet,
+  Webhook,
 } from 'lucide-react';
 import type { Role } from '@/services/api';
 
@@ -38,7 +40,14 @@ export const NAV_GROUPS: NavGroup[] = [
       { title: 'Dashboard', to: '/dashboard', icon: LayoutDashboard, roles: ['hospital_admin', 'manager', 'front_desk'] },
       { title: 'My schedule', to: '/schedule', icon: CalendarDays, roles: ['doctor'] },
       { title: 'Calendar', to: '/calendar', icon: CalendarRange, roles: ['hospital_admin', 'manager', 'doctor', 'front_desk'] },
+    ],
+  },
+  {
+    label: 'Platform',
+    items: [
       { title: 'Hospitals', to: '/platform', icon: Building2, roles: ['owner'] },
+      { title: 'Payments', to: '/platform/payments', icon: Wallet, roles: ['owner'] },
+      { title: 'Webhook events', to: '/platform/webhooks', icon: Webhook, roles: ['owner'] },
       { title: 'Marketplace Q&A', to: '/platform/qa', icon: Globe, roles: ['owner'] },
     ],
   },
@@ -66,12 +75,16 @@ export function navigationFor(role: Role): NavGroup[] {
   })).filter((group) => group.items.length > 0);
 }
 
-// The longest matching path wins, so /platform/qa is not titled "Hospitals".
+// The nav item for a path. The longest match wins, and it must end at a path segment, so /platform/payments belongs
+// to Payments, not Hospitals (/platform). Used for both the highlighted sidebar item and the page title.
+export function navItemForPath(pathname: string): NavItem | undefined {
+  return NAV_GROUPS.flatMap((g) => g.items)
+    .filter((i) => pathname === i.to || pathname.startsWith(`${i.to}/`))
+    .sort((a, b) => b.to.length - a.to.length)[0];
+}
+
 export function titleForPath(pathname: string): string {
   // Pages reached from a list rather than the sidebar, such as a single visit.
   if (pathname.startsWith('/visits/')) return 'Visit';
-  const item = NAV_GROUPS.flatMap((g) => g.items)
-    .filter((i) => pathname.startsWith(i.to))
-    .sort((a, b) => b.to.length - a.to.length)[0];
-  return item?.title ?? 'Medigrant';
+  return navItemForPath(pathname)?.title ?? 'Medigrant';
 }

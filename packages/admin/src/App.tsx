@@ -12,7 +12,9 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { ForgotPasswordPage, ResetPasswordPage } from '@/features/auth/PasswordResetPages';
 import { hasPendingSetup, RegisterPage } from '@/features/auth/RegisterPage';
 import { PlatformPage } from '@/features/platform/PlatformPage';
+import { PlatformPaymentsPage } from '@/features/platform/PlatformPaymentsPage';
 import { PlatformQaPage } from '@/features/platform/PlatformQaPage';
+import { PlatformWebhooksPage } from '@/features/platform/PlatformWebhooksPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { QaPage } from '@/features/qa/QaPage';
 import { SchedulePage } from '@/features/staff/SchedulePage';
@@ -126,6 +128,22 @@ export default function App() {
             element={
               <RoleGate roles={['owner']} role={user.role}>
                 <PlatformPage />
+              </RoleGate>
+            }
+          />
+          <Route
+            path="/platform/payments"
+            element={
+              <RoleGate roles={['owner']} role={user.role}>
+                <PlatformPaymentsPage />
+              </RoleGate>
+            }
+          />
+          <Route
+            path="/platform/webhooks"
+            element={
+              <RoleGate roles={['owner']} role={user.role}>
+                <PlatformWebhooksPage />
               </RoleGate>
             }
           />
