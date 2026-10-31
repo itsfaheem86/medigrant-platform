@@ -1,7 +1,31 @@
 variable "region" {
-  description = "AWS region for the demo"
+  description = "AWS region. The account's organization policy only allows Sydney (ap-southeast-2) for most services"
   type        = string
-  default     = "us-east-1"
+  default     = "ap-southeast-2"
+}
+
+variable "ses_domain" {
+  description = "Verified SES domain the API sends email from"
+  type        = string
+  default     = "itsfaheem.com"
+}
+
+variable "cors_origins" {
+  description = "Browser origins allowed to upload to the bucket: the admin portal and the patient site"
+  type        = list(string)
+  default     = ["http://localhost:5173", "http://localhost:4000"]
+}
+
+variable "api_namespace" {
+  description = "Kubernetes namespace of the API. Must match deploy/k8s/base.yaml"
+  type        = string
+  default     = "medigrant"
+}
+
+variable "api_service_account" {
+  description = "Kubernetes service account the API pods run as. Must match deploy/k8s/base.yaml"
+  type        = string
+  default     = "medigrant-api"
 }
 
 variable "cluster_name" {

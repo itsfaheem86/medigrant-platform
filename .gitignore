@@ -10,3 +10,9 @@ coverage/
 *.log
 *.tsbuildinfo
 .DS_Store
+
+# Terraform: local providers and state must never be committed
+deploy/terraform/.terraform/
+*.tfstate
+*.tfstate.*
+deploy/terraform/tfplan

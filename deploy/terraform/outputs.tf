@@ -21,6 +21,16 @@ output "ecr_repositories" {
   value = { for name, repo in aws_ecr_repository.images : name => repo.repository_url }
 }
 
+output "uploads_bucket" {
+  description = "Set as S3_BUCKET in the API config map"
+  value       = aws_s3_bucket.uploads.bucket
+}
+
+output "api_role_arn" {
+  description = "Set as the eks.amazonaws.com/role-arn annotation on the medigrant-api service account"
+  value       = aws_iam_role.api.arn
+}
+
 output "app_secret_name" {
   description = "Secrets Manager secret to fill with the application values"
   value       = aws_secretsmanager_secret.app.name

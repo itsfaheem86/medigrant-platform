@@ -1,6 +1,7 @@
 # Medigrant on EKS. Apply after the secret exists:
 #   kubectl apply -f deploy/k8s/base.yaml
 # Replace REGISTRY and TAG with your ECR repository and image tag before applying.
+# Replace ROLE_ARN and UPLOADS_BUCKET with the api_role_arn and uploads_bucket outputs of deploy/terraform.
 # Secret values are never stored here. See secret.example.yaml.
 
 apiVersion: v1
@@ -18,6 +19,19 @@ data:
   CORS_ORIGINS: "https://admin.example.com,https://app.example.com"
   APP_PUBLIC_URL: "https://app.example.com"
   ANTHROPIC_MODEL: "claude-haiku-5-5"
+  S3_BUCKET: "UPLOADS_BUCKET"
+  S3_REGION: "ap-southeast-2"
+  SES_REGION: "ap-southeast-1"
+  SES_FROM_EMAIL: "Medigrant <no-reply@itsfaheem.com>"
+---
+# The API pods assume this role for S3 and SES. No access keys are needed. See deploy/terraform/iam.tf.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: medigrant-api
+  namespace: medigrant
+  annotations:
+    eks.amazonaws.com/role-arn: ROLE_ARN
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -32,6 +46,7 @@ spec:
     metadata:
       labels: { app: api }
     spec:
+      serviceAccountName: medigrant-api
       securityContext:
         runAsNonRoot: true
         seccompProfile: { type: RuntimeDefault }

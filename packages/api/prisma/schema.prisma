@@ -82,6 +82,31 @@ model Hospital {
   qaEntries         QaEntry[]
   visitNotes        VisitNote[]
   visitAttachments  VisitAttachment[]
+  paymentAudits     PaymentAudit[]
+}
+
+// Append-only record of payment changes. The app role can read and insert rows, never update or delete them.
+// See the payment_audit migration. Failed webhook attempts have no hospital, so hospitalId can be null.
+model PaymentAudit {
+  id                       String    @id @default(cuid())
+  createdAt                DateTime  @default(now())
+  hospitalId               String?
+  hospital                 Hospital? @relation(fields: [hospitalId], references: [id])
+  source                   String
+  action                   String
+  status                   String
+  eventType                String?
+  stripeEventId            String?   @unique
+  stripeObjectId           String?
+  planBefore               String?
+  planAfter                String?
+  subscriptionStatusBefore String?
+  subscriptionStatusAfter  String?
+  actorStaffId             String?
+  error                    String?
+  detail                   Json?
+
+  @@index([hospitalId, createdAt])
 }
 
 model Subscription {
