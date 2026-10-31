@@ -3,8 +3,8 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import type { Request } from 'express';
 import type Stripe from 'stripe';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyStripeEvent, StripeEventResult } from './apply-stripe-event';
-import { recordPaymentAudit } from './payment-audit';
+import { applyStripeEvent, DuplicateSubscriptionError } from './apply-stripe-event';
+import { claimWebhookEvent, markWebhookEvent } from './webhook-events';
 import { StripeService } from './stripe.service';
 
 // Public route, but every request must carry a valid Stripe signature over the raw body.
@@ -34,34 +34,43 @@ export class StripeWebhookController {
       throw new BadRequestException('Invalid Stripe signature');
     }
 
-    let result: StripeEventResult;
+    // Record the event before applying it, so failures and retries are visible.
+    if ((await claimWebhookEvent(this.prisma, event)) === 'duplicate') {
+      return { received: true, result: 'duplicate' };
+    }
+
     try {
-      result = await applyStripeEvent(this.prisma, event);
+      const result = await applyStripeEvent(this.prisma, event, client);
+      await this.markOutcome(event, result);
+      return { received: true, result };
     } catch (err) {
-      // The change rolled back. Record the failed attempt, then return the error so Stripe retries the event.
-      await this.recordFailure(event, err);
+      if (err instanceof DuplicateSubscriptionError) {
+        // A person decides this one, so Stripe is told it was received. Retrying would not change the answer.
+        await this.markOutcome(event, 'review', err.message);
+        return { received: true, result: 'review' };
+      }
+      // The change rolled back. Record the failure, then return the error so Stripe retries.
+      await this.markFailed(event, err);
       throw err;
     }
-    return { received: true, result };
   }
 
-  // Failed attempts carry no event ID, so every retry gets its own row. If the audit write itself fails
-  // (for example, the database is down), log it and keep the original error going back to Stripe.
-  private async recordFailure(event: Stripe.Event, err: unknown): Promise<void> {
+  // If recording the outcome fails, the change has already been applied. The event stays 'received' and the retry
+  // applies it again, which is safe because every handler is idempotent.
+  private async markOutcome(event: Stripe.Event, result: 'applied' | 'ignored' | 'review', error?: string): Promise<void> {
+    try {
+      await markWebhookEvent(this.prisma, event.id, result, error);
+    } catch (err) {
+      this.logger.error(`Could not record outcome of ${event.id}: ${String(err)}`);
+    }
+  }
+
+  private async markFailed(event: Stripe.Event, err: unknown): Promise<void> {
     const message = err instanceof Error ? err.message : String(err);
     try {
-      await this.prisma.withTenant({ role: 'owner' }, (tx) =>
-        recordPaymentAudit(tx, {
-          source: 'stripe_webhook',
-          action: 'webhook_failed',
-          status: 'failed',
-          eventType: event.type,
-          error: message.slice(0, 500),
-          detail: { eventId: event.id },
-        }),
-      );
-    } catch (auditErr) {
-      this.logger.error(`Could not record failed webhook ${event.id}: ${String(auditErr)}`);
+      await markWebhookEvent(this.prisma, event.id, 'failed', message);
+    } catch (recordErr) {
+      this.logger.error(`Could not record failure of ${event.id}: ${String(recordErr)}`);
     }
   }
 }

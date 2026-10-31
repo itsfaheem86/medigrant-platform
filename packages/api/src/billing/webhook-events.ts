@@ -1,0 +1,43 @@
+import type Stripe from 'stripe';
+import type { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+
+// Records a Stripe event before it is applied. Returns 'duplicate' when the event was already applied or ignored,
+// so it must not run again. Returns 'process' for a new event, or one that failed last time and is being retried.
+export function claimWebhookEvent(prisma: PrismaService, event: Stripe.Event): Promise<'process' | 'duplicate'> {
+  return prisma.withTenant({ role: 'owner' }, async (tx) => {
+    const existing = await tx.webhookEvent.findUnique({ where: { stripeEventId: event.id } });
+    if (existing) {
+      if (existing.status === 'applied' || existing.status === 'ignored') return 'duplicate';
+      await tx.webhookEvent.update({
+        where: { id: existing.id },
+        data: { status: 'received', attempts: { increment: 1 } },
+      });
+      return 'process';
+    }
+    await tx.webhookEvent.create({
+      data: {
+        stripeEventId: event.id,
+        eventType: event.type,
+        status: 'received',
+        attempts: 1,
+        payload: event as unknown as Prisma.InputJsonValue,
+      },
+    });
+    return 'process';
+  });
+}
+
+export function markWebhookEvent(
+  prisma: PrismaService,
+  stripeEventId: string,
+  status: 'applied' | 'ignored' | 'failed' | 'review',
+  error?: string,
+) {
+  return prisma.withTenant({ role: 'owner' }, (tx) =>
+    tx.webhookEvent.update({
+      where: { stripeEventId },
+      data: { status, error: error ? error.slice(0, 500) : null, processedAt: new Date() },
+    }),
+  );
+}

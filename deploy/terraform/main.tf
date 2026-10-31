@@ -1,6 +1,7 @@
 # Medigrant AWS infrastructure: VPC, EKS, RDS PostgreSQL, ECR, and an application secret.
-# Not validated with `terraform validate` on the machine used to write it (Terraform is not installed).
-# Run `terraform init && terraform validate && terraform plan` before the first apply.
+# Validated with `terraform validate` and `terraform plan` against the sandbox account (ap-southeast-2).
+# Run `terraform plan` before any apply. The EKS and VPC resources are not applied yet. Target storage, cloudfront
+# and iam resources to change only those.
 #
 # Demo sizing: one NAT gateway, single-AZ database, two t3.medium nodes. Multi-AZ and per-AZ NAT
 # are production settings and are left out on purpose. See the cost notes in plan.md.

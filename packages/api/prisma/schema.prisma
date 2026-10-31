@@ -82,31 +82,44 @@ model Hospital {
   qaEntries         QaEntry[]
   visitNotes        VisitNote[]
   visitAttachments  VisitAttachment[]
-  paymentAudits     PaymentAudit[]
+  payments          Payment[]
 }
 
-// Append-only record of payment changes. The app role can read and insert rows, never update or delete them.
-// See the payment_audit migration. Failed webhook attempts have no hospital, so hospitalId can be null.
-model PaymentAudit {
-  id                       String    @id @default(cuid())
-  createdAt                DateTime  @default(now())
-  hospitalId               String?
-  hospital                 Hospital? @relation(fields: [hospitalId], references: [id])
-  source                   String
-  action                   String
-  status                   String
-  eventType                String?
-  stripeEventId            String?   @unique
-  stripeObjectId           String?
-  planBefore               String?
-  planAfter                String?
-  subscriptionStatusBefore String?
-  subscriptionStatusAfter  String?
-  actorStaffId             String?
-  error                    String?
-  detail                   Json?
+// Each Stripe invoice. status is paid, failed, or refunded. Every change is kept in the audit schema (see the
+// payment_history migration), so this table holds only the current status.
+model Payment {
+  id                    String       @id @default(cuid())
+  hospitalId            String
+  hospital              Hospital     @relation(fields: [hospitalId], references: [id])
+  subscriptionId        String
+  subscription          Subscription @relation(fields: [subscriptionId], references: [id])
+  stripeInvoiceId       String       @unique
+  stripePaymentIntentId String?
+  amountCents           Int
+  currency              String
+  status                String
+  paidAt                DateTime?
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @default(now())
+  eventId               String?
+  updatedBy             String       @default("system")
 
   @@index([hospitalId, createdAt])
+}
+
+// Every Stripe event we received, with its outcome and payload. Stripe retries show up as the same row, with more attempts.
+model WebhookEvent {
+  id            String    @id @default(cuid())
+  stripeEventId String    @unique
+  eventType     String
+  status        String
+  attempts      Int       @default(0)
+  error         String?
+  payload       Json
+  receivedAt    DateTime  @default(now())
+  processedAt   DateTime?
+
+  @@index([status])
 }
 
 model Subscription {
@@ -119,6 +132,9 @@ model Subscription {
   stripeCustomerId     String?            @unique
   stripeSubscriptionId String?            @unique
   currentPeriodEnd     DateTime?
+  eventId              String?
+  updatedBy            String             @default("system")
+  payments             Payment[]
 }
 
 // hospitalId is null only for the Medigrant owner.

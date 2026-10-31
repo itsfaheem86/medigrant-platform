@@ -1,7 +1,6 @@
 import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../tenant/tenant';
-import { recordPaymentAudit } from './payment-audit';
 import { StripeService } from './stripe.service';
 
 @Injectable()
@@ -20,7 +19,6 @@ export class BillingService {
     hospitalId: string;
     adminEmail: string;
     stripeCustomerId: string | null;
-    actorStaffId?: string;
   }): Promise<string> {
     const client = this.stripe.assertConfigured();
     const session = await client.checkout.sessions.create({
@@ -37,17 +35,6 @@ export class BillingService {
       cancel_url: `${this.stripe.appUrl}/billing?checkout=cancelled`,
     });
     if (!session.url) throw new ServiceUnavailableException('Stripe did not return a checkout link');
-    await this.prisma.withTenant({ role: 'owner' }, (tx) =>
-      recordPaymentAudit(tx, {
-        hospitalId: params.hospitalId,
-        source: 'api',
-        action: 'checkout_started',
-        status: 'created',
-        stripeObjectId: session.id,
-        actorStaffId: params.actorStaffId ?? null,
-        planAfter: 'pro',
-      }),
-    );
     return session.url;
   }
 
@@ -83,7 +70,6 @@ export class BillingService {
       hospitalId,
       adminEmail: email,
       stripeCustomerId: subscription.stripeCustomerId,
-      actorStaffId: user.sub,
     });
     return { url };
   }
