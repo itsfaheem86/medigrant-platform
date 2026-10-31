@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useUrlTab } from '@/hooks/use-url-tab';
 import { getErrorMessage } from '@/lib/errors';
 import { PhotoUploader } from '@/features/staff/components/photo-uploader';
 import { useDoctorQuery, useMeQuery, useProfileQuery, useUpdateProfileMutation } from '@/services/api';
@@ -27,6 +28,7 @@ const passwordSchema = z.object({
 
 // Details (name, and for doctors the public photo) and password, each on its own tab.
 export function ProfilePage() {
+  const [tab, setTab] = useUrlTab('tab', ['details', 'password'] as const, 'details');
   const { data: profile, isLoading } = useProfileQuery();
   // A doctor's public photo lives on their profile. Other roles have no doctor record, so the query is skipped.
   const { data: me } = useMeQuery();
@@ -76,7 +78,7 @@ export function ProfilePage() {
     <div className="space-y-6">
       <PageHeader title="Profile" description="Your name, sign-in details and, for doctors, your public photo." />
 
-      <Tabs defaultValue="details" className="max-w-2xl">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as 'details' | 'password')} className="max-w-2xl">
         <TabsList>
           <TabsTrigger value="details">Details</TabsTrigger>
           <TabsTrigger value="password">Password</TabsTrigger>

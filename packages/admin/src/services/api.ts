@@ -164,6 +164,7 @@ export type CurrentPlan = {
   doctorCount: number;
   chatbotEmbed: boolean;
   cancelAtPeriodEnd: boolean;
+  currentPeriodEnd: string | null;
 };
 
 export type PaymentStatus = 'paid' | 'failed' | 'refunded';
@@ -376,6 +377,10 @@ export const api = createApi({
       query: () => ({ url: '/admin/billing/cancel', method: 'POST' }),
       invalidatesTags: ['Billing'],
     }),
+    requestResume: build.mutation<{ cancelAtPeriodEnd: boolean }, void>({
+      query: () => ({ url: '/admin/billing/resume', method: 'POST' }),
+      invalidatesTags: ['Billing'],
+    }),
 
     platformHospitals: build.query<PlatformHospital[], void>({
       query: () => '/platform/hospitals',
@@ -471,6 +476,7 @@ export const {
   useStartCheckoutMutation,
   useBillingPaymentsQuery,
   useRequestCancelMutation,
+  useRequestResumeMutation,
   usePlatformHospitalsQuery,
   useSetHospitalStatusMutation,
   useRevenueQuery,

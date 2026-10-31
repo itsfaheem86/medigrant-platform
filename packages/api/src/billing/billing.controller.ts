@@ -35,4 +35,10 @@ export class BillingController {
   cancel(@CurrentUser() user: AuthUser) {
     return this.billing.requestCancel(user);
   }
+
+  @Post('resume')
+  @HttpCode(200)
+  resume(@CurrentUser() user: AuthUser) {
+    return this.billing.requestResume(user);
+  }
 }

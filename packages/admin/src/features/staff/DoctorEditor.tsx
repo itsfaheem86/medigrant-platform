@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useUrlTab } from '@/hooks/use-url-tab';
 import { DateOverrides } from '@/features/staff/DateOverrides';
 import { useSlugCheck } from '@/features/staff/hooks/use-slug-check';
 import { getErrorMessage } from '@/lib/errors';
@@ -56,7 +57,11 @@ function rowsFrom(windows: WorkingWindow[]): { rows: DayRow[]; extra: boolean } 
   return { rows, extra };
 }
 
+const DOCTOR_TABS = ['profile', 'booking', 'hours', 'exceptions'] as const;
+type DoctorTab = (typeof DOCTOR_TABS)[number];
+
 export function DoctorEditor({ doctorId }: { doctorId: string }) {
+  const [tab, setTab] = useUrlTab('doctorTab', DOCTOR_TABS, 'profile');
   const { data, isLoading, error } = useDoctorQuery(doctorId);
   const { data: me } = useMeQuery();
   const [updateDoctor, updateState] = useUpdateDoctorMutation();
@@ -134,7 +139,7 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
 
   return (
     <form className="flex flex-col gap-6" onSubmit={form.handleSubmit(save)}>
-      <Tabs defaultValue="profile">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as DoctorTab)}>
         <TabsList className="w-full justify-start overflow-x-auto overflow-y-hidden">
           <TabsTrigger value="profile">Public profile</TabsTrigger>
           <TabsTrigger value="booking">Booking rules</TabsTrigger>

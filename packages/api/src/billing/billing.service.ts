@@ -53,6 +53,7 @@ export class BillingService {
       doctorCount,
       chatbotEmbed: subscription.plan.chatbotEmbed,
       cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+      currentPeriodEnd: subscription.currentPeriodEnd,
     };
   }
 
@@ -86,6 +87,27 @@ export class BillingService {
         select: { id: true, amountCents: true, currency: true, status: true, paidAt: true, stripeInvoiceId: true, createdAt: true },
       }),
     );
+  }
+
+  // Undoes a pending cancellation while the paid period is still running. Nothing new is charged: the same subscription
+  // carries on. Once the period has ended, the hospital is on Free, and subscribing again is a new checkout.
+  async requestResume(user: AuthUser): Promise<{ cancelAtPeriodEnd: boolean }> {
+    const hospitalId = user.hospitalId!;
+    const subscription = await this.prisma.withTenant({ role: 'staff', hospitalId }, (tx) =>
+      tx.subscription.findUniqueOrThrow({ where: { hospitalId }, include: { plan: true } }),
+    );
+    if (subscription.plan.code !== 'pro' || !subscription.stripeSubscriptionId || !subscription.cancelAtPeriodEnd) {
+      throw new BadRequestException('There is no pending cancellation to undo');
+    }
+
+    const client = this.stripe.assertConfigured();
+    await client.subscriptions.update(subscription.stripeSubscriptionId, { cancel_at_period_end: false });
+
+    await this.prisma.withTenant({ role: 'owner' }, async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.updated_by', ${`staff:${user.sub}`}, true)`;
+      await tx.subscription.update({ where: { id: subscription.id }, data: { cancelAtPeriodEnd: false } });
+    });
+    return { cancelAtPeriodEnd: false };
   }
 
   // Stripe keeps Pro until the paid period ends. The request is stored, and the audit records the admin who made it.

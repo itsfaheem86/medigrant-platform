@@ -60,6 +60,13 @@ export class DuplicateSubscriptionError extends Error {
   }
 }
 
+// The end of the paid period. Stripe moved this field between API versions, so both places are checked.
+function periodEndOf(sub: Stripe.Subscription): Date | null {
+  const loose = sub as unknown as { current_period_end?: number; items?: { data?: { current_period_end?: number }[] } };
+  const seconds = loose.current_period_end ?? loose.items?.data?.[0]?.current_period_end;
+  return seconds ? new Date(seconds * 1000) : null;
+}
+
 type LinkableRow = { hospitalId: string; stripeSubscriptionId: string | null; status: string };
 
 function assertCanLink(row: LinkableRow, incomingSubscriptionId: string): void {
@@ -134,6 +141,12 @@ export async function applyStripeEvent(
         },
       });
       await tx.hospital.update({ where: { id: hospitalId }, data: { status: 'active' } });
+
+      // The checkout event has no period end, so ask Stripe for it. The period end is shown on the billing page.
+      if (stripe && stripeSubscriptionId) {
+        const remote = await stripe.subscriptions.retrieve(stripeSubscriptionId);
+        await tx.subscription.update({ where: { id: row.id }, data: { currentPeriodEnd: periodEndOf(remote) } });
+      }
       return 'applied';
     }
 
@@ -156,8 +169,13 @@ export async function applyStripeEvent(
       // Skip the write when nothing changed, so the history only holds real changes.
       const status = mapSubscriptionStatus(sub.status);
       const cancelAtPeriodEnd = sub.cancel_at_period_end === true;
-      if (status !== existing.status || cancelAtPeriodEnd !== existing.cancelAtPeriodEnd) {
-        await tx.subscription.update({ where: { id: existing.id }, data: { status, cancelAtPeriodEnd } });
+      const periodEnd = periodEndOf(sub);
+      const periodChanged = (periodEnd?.getTime() ?? null) !== (existing.currentPeriodEnd?.getTime() ?? null);
+      if (status !== existing.status || cancelAtPeriodEnd !== existing.cancelAtPeriodEnd || periodChanged) {
+        await tx.subscription.update({
+          where: { id: existing.id },
+          data: { status, cancelAtPeriodEnd, currentPeriodEnd: periodEnd },
+        });
       }
       return 'applied';
     }

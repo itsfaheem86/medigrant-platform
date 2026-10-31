@@ -1,18 +1,21 @@
 import { useState } from 'react';
 import { Check, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
+import { useUrlTab } from '@/hooks/use-url-tab';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { getErrorMessage } from '@/lib/errors';
 import {
   useBillingPaymentsQuery,
   useCurrentPlanQuery,
   useRequestCancelMutation,
+  useRequestResumeMutation,
   useStartCheckoutMutation,
 } from '@/services/api';
 import { Feature } from '@/features/billing/components/plan-feature';
@@ -22,14 +25,25 @@ const money = (cents: number, currency: string) =>
 
 const PAYMENT_VARIANT = { paid: 'default', failed: 'destructive', refunded: 'secondary' } as const;
 
-// Current plan, usage against the plan's limits, the upgrade path, cancellation, and payment history.
-// Stripe Checkout takes over for payment.
+// Two tabs: the plan (usage, upgrade, cancellation) and the payment history. Stripe Checkout takes over for payment.
 export function BillingPage() {
+  const [tab, setTab] = useUrlTab('tab', ['plan', 'payments'] as const, 'plan');
+
   const { data, isLoading } = useCurrentPlanQuery();
   const { data: payments = [] } = useBillingPaymentsQuery();
   const [startCheckout, checkoutState] = useStartCheckoutMutation();
   const [requestCancel, cancelState] = useRequestCancelMutation();
+  const [requestResume, resumeState] = useRequestResumeMutation();
   const [cancelOpen, setCancelOpen] = useState(false);
+
+  async function resume() {
+    try {
+      await requestResume().unwrap();
+      toast.success('Cancellation undone. Pro continues on the same billing cycle, with no new charge.');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  }
 
   async function cancel() {
     try {
@@ -55,12 +69,20 @@ export function BillingPage() {
   }
 
   const isPro = data.plan === 'pro';
+  const periodEnd = data.currentPeriodEnd ? new Date(data.currentPeriodEnd).toLocaleDateString() : null;
   const usage = data.maxDoctors === null ? null : Math.min(100, Math.round((data.doctorCount / data.maxDoctors) * 100));
 
   return (
     <div className="space-y-6">
       <PageHeader title="Billing" description="Your plan, what it includes, and how much of it you are using." />
 
+      <Tabs value={tab} onValueChange={(v) => setTab(v as 'plan' | 'payments')}>
+        <TabsList>
+          <TabsTrigger value="plan">Plan</TabsTrigger>
+          <TabsTrigger value="payments">Payments</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="plan" className="space-y-6">
       <div className="grid max-w-4xl items-stretch gap-6 md:grid-cols-2">
         <Card className="h-full">
           <CardContent className="flex flex-1 flex-col gap-6 p-6">
@@ -70,7 +92,7 @@ export function BillingPage() {
                 <p className="mt-1 text-4xl font-semibold tracking-tight">{isPro ? 'Pro' : 'Free'}</p>
               </div>
               <Badge variant={isPro ? 'default' : 'secondary'} className="capitalize">
-                {data.status}
+                {isPro ? data.status : 'Free plan'}
               </Badge>
             </div>
 
@@ -153,10 +175,17 @@ export function BillingPage() {
             <CardTitle>Cancel Pro</CardTitle>
             <CardDescription>
               {data.cancelAtPeriodEnd
-                ? 'Cancellation requested. Pro stays active until the end of the paid period, then the hospital moves to Free.'
-                : 'Pro stays active until the end of the paid period, then the hospital moves to Free. No refund is issued.'}
+                ? `Cancellation requested. Pro stays active until ${periodEnd}, then the hospital moves to Free.`
+                : `Pro stays active until ${periodEnd ?? 'the end of the paid period'}, then the hospital moves to Free. No refund is issued.`}
             </CardDescription>
           </CardHeader>
+          {data.cancelAtPeriodEnd && (
+            <CardContent>
+              <Button variant="outline" onClick={resume} disabled={resumeState.isLoading}>
+                {resumeState.isLoading ? 'Resuming...' : 'Keep my subscription'}
+              </Button>
+            </CardContent>
+          )}
           {!data.cancelAtPeriodEnd && (
             <CardContent>
               <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
@@ -184,6 +213,9 @@ export function BillingPage() {
         </Card>
       )}
 
+        </TabsContent>
+
+        <TabsContent value="payments">
       <Card className="max-w-4xl">
         <CardHeader>
           <CardTitle>Payment history</CardTitle>
@@ -218,6 +250,8 @@ export function BillingPage() {
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
