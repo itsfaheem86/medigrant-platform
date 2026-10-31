@@ -91,6 +91,14 @@ export class AdminPortalController {
     return this.qa.create(user, dto);
   }
 
+  // Embeds the Q&A entries that have no embedding yet, for example entries saved before retrieval was turned on.
+  @Post('qa/reindex')
+  @Roles('hospital_admin')
+  @HttpCode(200)
+  reindexQa(@CurrentUser() user: AuthUser) {
+    return this.qa.reindex(user);
+  }
+
   @Patch('qa/:id')
   @Roles('hospital_admin')
   updateQa(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: QaDto) {

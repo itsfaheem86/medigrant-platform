@@ -2,6 +2,8 @@ import { ForbiddenException, Injectable, ServiceUnavailableException } from '@ne
 import { ConfigService } from '@nestjs/config';
 import Anthropic from '@anthropic-ai/sdk';
 import { BookingsService } from '../bookings/bookings.service';
+import { EmbeddingService, toVectorLiteral } from '../embeddings/embedding.service';
+import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { formatInZone } from '../slots/slot-math';
 import { SlotsService } from '../slots/slots.service';
@@ -32,6 +34,7 @@ export class ChatService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly embeddings: EmbeddingService,
     private readonly slots: SlotsService,
     private readonly bookings: BookingsService,
     config: ConfigService,
@@ -61,7 +64,8 @@ export class ChatService {
     if (!this.anthropic) throw new ServiceUnavailableException('The assistant is not configured yet');
 
     const scope = await this.resolveScope(dto.hospitalKey, origin);
-    const context = await this.loadContext(scope);
+    const latest = [...dto.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+    const context = await this.loadContext(scope, latest);
     const system = buildSystemPrompt({
       nowUtc: new Date().toISOString(),
       specialties: context.specialties,
@@ -116,18 +120,46 @@ export class ChatService {
     return { id: booking.id, startUtc: booking.startUtc, endUtc: booking.endUtc, status: booking.status, confirmationUrl };
   }
 
-  private async loadContext(scope: Scope) {
+  // The Q&A the assistant may use. With embeddings on, only the entries closest to the patient's latest message.
+  // Otherwise the hospital's entries as before, up to a fixed number.
+  private async loadContext(scope: Scope, question: string) {
+    const vector = this.embeddings.enabled && question.trim() ? await this.embeddings.embed(question) : null;
     return this.prisma.withTenant({ role: 'public' }, async (tx) => {
       const [specialties, qa] = await Promise.all([
         tx.specialty.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
-        tx.qaEntry.findMany({
-          where: scope.mode === 'embed' ? { OR: [{ hospitalId: scope.hospitalId }, { hospitalId: null }] } : {},
-          take: 40,
-          select: { question: true, answer: true },
-        }),
+        vector
+          ? this.retrieveQa(tx, scope, vector)
+          : tx.qaEntry.findMany({
+              where: scope.mode === 'embed' ? { OR: [{ hospitalId: scope.hospitalId }, { hospitalId: null }] } : {},
+              take: 40,
+              select: { question: true, answer: true },
+            }),
       ]);
       return { specialties: specialties.map((s) => s.name), qa };
     });
+  }
+
+  // The entries closest to the question, from this hospital and the platform-wide ones. Entries without an embedding
+  // yet are added as well, so a new entry is never invisible to the assistant.
+  private async retrieveQa(tx: Prisma.TransactionClient, scope: Scope, vector: number[]) {
+    const literal = toVectorLiteral(vector);
+    const hospitalId = scope.mode === 'embed' ? scope.hospitalId : null;
+    const ranked = hospitalId
+      ? await tx.$queryRaw<{ question: string; answer: string }[]>`
+          SELECT question, answer FROM "QaEntry"
+          WHERE "embedding" IS NOT NULL AND ("hospitalId" = ${hospitalId} OR "hospitalId" IS NULL)
+          ORDER BY "embedding" <=> ${literal}::vector LIMIT 8`
+      : await tx.$queryRaw<{ question: string; answer: string }[]>`
+          SELECT question, answer FROM "QaEntry"
+          WHERE "embedding" IS NOT NULL AND "hospitalId" IS NULL
+          ORDER BY "embedding" <=> ${literal}::vector LIMIT 8`;
+    const unembedded = hospitalId
+      ? await tx.$queryRaw<{ question: string; answer: string }[]>`
+          SELECT question, answer FROM "QaEntry"
+          WHERE "embedding" IS NULL AND ("hospitalId" = ${hospitalId} OR "hospitalId" IS NULL) LIMIT 10`
+      : await tx.$queryRaw<{ question: string; answer: string }[]>`
+          SELECT question, answer FROM "QaEntry" WHERE "embedding" IS NULL AND "hospitalId" IS NULL LIMIT 10`;
+    return [...ranked, ...unembedded];
   }
 
   // Returns the doctor's hospital timezone. Throws if the doctor is outside the widget's hospital.

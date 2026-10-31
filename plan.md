@@ -91,7 +91,9 @@ Double-booking guard: a unique constraint on `(doctor_id, start_time)`. Booking 
 - Two modes:
   - **Marketplace** (patient app): searches across all hospitals.
   - **Embed** (widget on a hospital site): scoped to that hospital. The hospital ID comes from the key, never from the model.
-- Claude receives the specialty list and Q&A as context.
+- Q&A retrieval: each Q&A entry is embedded (Amazon Titan Text Embeddings V2 on Bedrock) and stored in Postgres with pgvector. For each patient message, the assistant receives the closest entries from the hospital and the platform-wide list, plus any entry not yet embedded. Schedules are never retrieved: doctors and open times come from live tools, so availability is always current.
+- Without embeddings (`EMBEDDINGS_ENABLED` off), the assistant receives up to 40 Q&A entries as context, as before.
+- Entries saved before embeddings were turned on are embedded by the hospital admin's reindex action.
 - The server enforces confirmation, not the model: `create_booking` runs only after an explicit patient confirm turn, and the slot is re-checked at booking time.
 - Guardrails: no diagnosis or medical advice, emergency situations get a "call emergency services" message, and a clarifying question when intent is unclear.
 

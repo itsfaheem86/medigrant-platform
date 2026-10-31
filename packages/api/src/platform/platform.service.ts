@@ -1,11 +1,15 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { QaDto } from '../admin/dto/qa.dto';
+import { EmbeddingService, toVectorLiteral } from '../embeddings/embedding.service';
 
 // Owner-only operations. Every call runs in the owner context, which sees all hospitals.
 @Injectable()
 export class PlatformService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly embeddings: EmbeddingService,
+  ) {}
 
   private readonly owner = { role: 'owner' as const };
 
@@ -64,25 +68,38 @@ export class PlatformService {
     );
   }
 
-  qaCreate(dto: QaDto) {
-    return this.prisma.withTenant(this.owner, (tx) =>
-      tx.qaEntry.create({
+  // Platform Q&A is embedded like a hospital's, so the marketplace assistant can retrieve it.
+  async qaCreate(dto: QaDto) {
+    const vector = await this.embeddings.embed(`${dto.question}\n${dto.answer}`);
+    return this.prisma.withTenant(this.owner, async (tx) => {
+      const entry = await tx.qaEntry.create({
         data: { hospitalId: null, question: dto.question, answer: dto.answer },
         select: { id: true, question: true, answer: true },
-      }),
-    );
+      });
+      await this.storeVector(tx, entry.id, vector);
+      return entry;
+    });
   }
 
   async qaUpdate(id: string, dto: QaDto) {
+    const vector = await this.embeddings.embed(`${dto.question}\n${dto.answer}`);
     return this.prisma.withTenant(this.owner, async (tx) => {
       const existing = await tx.qaEntry.findFirst({ where: { id, hospitalId: null }, select: { id: true } });
       if (!existing) throw new NotFoundException('Platform Q&A entry not found');
-      return tx.qaEntry.update({
+      const entry = await tx.qaEntry.update({
         where: { id },
         data: { question: dto.question, answer: dto.answer },
         select: { id: true, question: true, answer: true },
       });
+      await this.storeVector(tx, id, vector);
+      return entry;
     });
+  }
+
+  // Writes the vector with raw SQL, since Prisma cannot write the pgvector type.
+  private async storeVector(tx: { $executeRaw: PrismaService['$executeRaw'] }, id: string, vector: number[] | null) {
+    if (!vector) return;
+    await tx.$executeRaw`UPDATE "QaEntry" SET "embedding" = ${toVectorLiteral(vector)}::vector, "embeddedAt" = now() WHERE id = ${id}`;
   }
 
   async qaDelete(id: string) {

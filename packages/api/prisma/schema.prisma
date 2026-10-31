@@ -285,6 +285,10 @@ model QaEntry {
   question   String
   answer     String
   createdAt  DateTime  @default(now())
+  // Embedding of the question and answer, for retrieval. Written by the API (raw SQL), not by Prisma. Null until
+  // embedded. The vector column is declared in the migration because Prisma cannot describe pgvector.
+  embedding  Unsupported("vector(1024)")?
+  embeddedAt DateTime?
 
   @@index([hospitalId])
 }
