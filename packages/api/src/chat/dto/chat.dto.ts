@@ -33,11 +33,23 @@ export class ChatMessageDto {
   @IsString()
   @Length(10, 100)
   hospitalKey?: string;
+
+  // The patient's IANA timezone, from the browser. An unknown value is ignored, and the hospital's is used.
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  timezone?: string;
 }
 
 export class ChatConfirmDto {
   @IsString()
   doctorId!: string;
+
+  // The patient's IANA timezone, from the browser. Used for the confirmation email only.
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  timezone?: string;
 
   @IsISO8601()
   startUtc!: string;

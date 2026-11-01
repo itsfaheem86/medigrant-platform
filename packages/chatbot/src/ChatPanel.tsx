@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { ApiError, ChatMessage, confirmBooking, ConfirmDetails, Proposal, sendMessage } from './api';
+import { ApiError, ChatMessage, confirmBooking, ConfirmDetails, Proposal, receiptPdfUrl, sendMessage } from './api';
 
 const GREETING = 'Hi. Tell me what is bothering you, or what kind of doctor you need, and I will help you find a time.';
 const SUGGESTIONS = ['I have stomach pain', 'I need a heart check-up', 'Book a general consultation'];
@@ -8,7 +8,7 @@ const SUGGESTIONS = ['I have stomach pain', 'I need a heart check-up', 'Book a g
 const BRAND_BG = 'bg-[var(--chat-brand,#0f766e)]';
 const BRAND_INK = 'text-[var(--chat-brand-ink,#ffffff)]';
 
-// receiptUrl opens the confirmation page, where the guest can download the receipt.
+// receiptUrl downloads the receipt PDF straight from the API, so the patient stays on the hospital's site.
 type Display = ChatMessage | { role: 'booked'; content: string; receiptUrl?: string };
 
 // What is kept between visits: the conversation as shown, the history sent to the API, and a pending proposal.
@@ -117,7 +117,7 @@ export function ChatPanel({
         {
           role: 'booked',
           content: `Booked with ${proposal.doctorName} at ${formatLocal(booking.startUtc)}. A confirmation will be sent to ${details.patientEmail}.`,
-          receiptUrl: booking.confirmationUrl,
+          receiptUrl: receiptPdfUrl(apiBase, booking.id, booking.receiptToken),
         },
       ]);
       setProposal(null);
@@ -160,8 +160,7 @@ export function ChatPanel({
                 {m.receiptUrl && (
                   <a
                     href={m.receiptUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    download
                     className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
                   >
                     Download receipt (PDF)

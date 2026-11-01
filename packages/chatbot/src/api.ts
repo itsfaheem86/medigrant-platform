@@ -46,7 +46,15 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 }
 
 export function sendMessage(apiBase: string, messages: ChatMessage[], hospitalKey?: string) {
-  return post<MessageResponse>(`${apiBase}/chat/message`, { messages, hospitalKey });
+  // The assistant reads "today" and "tomorrow" in the patient's own timezone, and gives times in it.
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return post<MessageResponse>(`${apiBase}/chat/message`, { messages, hospitalKey, timezone });
+}
+
+// The receipt PDF, served by the API as a download, with the patient's own time on it.
+export function receiptPdfUrl(apiBase: string, bookingId: string, receiptToken: string): string {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return `${apiBase}/patient/bookings/${encodeURIComponent(bookingId)}/receipt.pdf?token=${encodeURIComponent(receiptToken)}&tz=${encodeURIComponent(tz)}`;
 }
 
 export function confirmBooking(
@@ -55,12 +63,13 @@ export function confirmBooking(
   details: ConfirmDetails,
   hospitalKey?: string,
 ) {
-  return post<{ id: string; startUtc: string; endUtc: string; status: string; confirmationUrl: string }>(`${apiBase}/chat/confirm`, {
+  return post<{ id: string; startUtc: string; endUtc: string; status: string; confirmationUrl: string; receiptToken: string }>(`${apiBase}/chat/confirm`, {
     doctorId: proposal.doctorId,
     startUtc: proposal.startUtc,
     reason: proposal.reason ?? undefined,
     visitType: proposal.visitType,
     hospitalKey,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     ...details,
   });
 }

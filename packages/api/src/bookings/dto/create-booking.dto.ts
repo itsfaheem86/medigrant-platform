@@ -25,6 +25,12 @@ export class CreateBookingDto {
   @Length(0, 500)
   reason?: string;
 
+  // The patient's IANA timezone, from the browser. Used only for the confirmation email. Unknown values are ignored.
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  timezone?: string;
+
   // In-person is the default. A video visit needs a doctor who offers video.
   @IsOptional()
   @IsIn(['in_person', 'video'])

@@ -8,7 +8,7 @@ export type BookingEmail = {
   doctorName: string;
   hospitalName: string;
   when: string;
-  confirmationUrl: string;
+  receiptUrl: string;
 };
 
 // What one email says. The same content is sent as HTML and as plain text.
@@ -138,8 +138,8 @@ export class MailerService {
         { label: 'Hospital', value: booking.hospitalName },
         { label: 'When', value: booking.when },
       ],
-      button: { label: 'View your receipt', url: booking.confirmationUrl },
-      footnote: 'Keep this email. The button is your way back to your booking if you are not signed in.',
+      button: { label: 'Download receipt (PDF)', url: booking.receiptUrl },
+      footnote: 'Keep this email. The button downloads your receipt as a PDF, with your time and the clinic time.',
     });
   }
 

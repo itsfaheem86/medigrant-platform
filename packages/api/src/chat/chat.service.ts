@@ -5,7 +5,7 @@ import { BookingsService } from '../bookings/bookings.service';
 import { EmbeddingService, toVectorLiteral } from '../embeddings/embedding.service';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { formatInZone } from '../slots/slot-math';
+import { formatInZone, isValidTimeZone, zonedToUtc } from '../slots/slot-math';
 import { SlotsService } from '../slots/slots.service';
 import { ChatConfirmDto, ChatMessageDto } from './dto/chat.dto';
 import { buildSystemPrompt, CHAT_TOOLS } from './chat.prompt';
@@ -66,8 +66,10 @@ export class ChatService {
     const scope = await this.resolveScope(dto.hospitalKey, origin);
     const latest = [...dto.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
     const context = await this.loadContext(scope, latest);
+    const patientTz = dto.timezone && isValidTimeZone(dto.timezone) ? dto.timezone : null;
     const system = buildSystemPrompt({
       nowUtc: new Date().toISOString(),
+      patientTimezone: patientTz,
       specialties: context.specialties,
       qa: context.qa,
       hospitalName: scope.mode === 'embed' ? scope.hospitalName : null,
@@ -85,7 +87,7 @@ export class ChatService {
           messages,
         }),
       runTool: async (name, input) => {
-        const outcome = await this.runTool(name, input, scope);
+        const outcome = await this.runTool(name, input, scope, patientTz);
         if (outcome.proposal) proposal = outcome.proposal;
         return outcome.result;
       },
@@ -112,12 +114,21 @@ export class ChatService {
         patientPhone: dto.patientPhone,
         reason: dto.reason,
         visitType: dto.visitType,
+        timezone: dto.timezone,
       },
       'chat',
     );
     // The confirmation page on the patient site has the receipt download. The token travels in the link.
     const confirmationUrl = `${this.patientSiteUrl}/booking/confirmed?ref=${encodeURIComponent(booking.id)}&t=${encodeURIComponent(booking.receiptToken)}`;
-    return { id: booking.id, startUtc: booking.startUtc, endUtc: booking.endUtc, status: booking.status, confirmationUrl };
+    // receiptToken lets the widget download the receipt PDF straight from the API, without leaving the hospital's site.
+    return {
+      id: booking.id,
+      startUtc: booking.startUtc,
+      endUtc: booking.endUtc,
+      status: booking.status,
+      confirmationUrl,
+      receiptToken: booking.receiptToken,
+    };
   }
 
   // The Q&A the assistant may use. With embeddings on, only the entries closest to the patient's latest message.
@@ -126,7 +137,17 @@ export class ChatService {
     const vector = this.embeddings.enabled && question.trim() ? await this.embeddings.embed(question) : null;
     return this.prisma.withTenant({ role: 'public' }, async (tx) => {
       const [specialties, qa] = await Promise.all([
-        tx.specialty.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
+        // Only specialties a bookable doctor offers, and in embed mode only this hospital's. Otherwise the assistant
+        // offers a specialty the clinic does not have, and only finds out when the doctor search comes back empty.
+        tx.specialty.findMany({
+          where: {
+            doctors: {
+              some: { doctor: { active: true, ...(scope.mode === 'embed' ? { hospitalId: scope.hospitalId } : {}) } },
+            },
+          },
+          select: { name: true },
+          orderBy: { name: 'asc' },
+        }),
         vector
           ? this.retrieveQa(tx, scope, vector)
           : tx.qaEntry.findMany({
@@ -188,6 +209,7 @@ export class ChatService {
     name: string,
     rawInput: unknown,
     scope: Scope,
+    patientTz: string | null = null,
   ): Promise<{ result: unknown; proposal?: Proposal }> {
     const input = (rawInput ?? {}) as Record<string, unknown>;
 
@@ -271,11 +293,25 @@ export class ChatService {
       const doctor = await this.assertDoctorInScope(doctorId, scope);
       if (!doctor) return { result: { error: 'Unknown doctorId. Call find_doctors first.' } };
 
-      const { slots } = await this.slots.getOpenSlots(doctorId, date, date);
+      // The date is the patient's local date. Their day can span two hospital days, so search both and keep the
+      // slots that start within the patient's day. Without a patient timezone, the hospital's is used.
+      const hospitalTz = doctor.hospital.timezone;
+      const tz = patientTz ?? hospitalTz;
+      const dayStart = zonedToUtc(date, 0, tz);
+      const dayEnd = zonedToUtc(date, 24 * 60, tz);
+      const from = formatInZone(dayStart, hospitalTz).slice(0, 10);
+      const to = formatInZone(new Date(dayEnd.getTime() - 1), hospitalTz).slice(0, 10);
+      const { slots } = await this.slots.getOpenSlots(doctorId, from, to);
+      const onDay = slots.filter((s) => {
+        const t = Date.parse(s.startUtc);
+        return t >= dayStart.getTime() && t < dayEnd.getTime();
+      });
+      // Only the patient's time is given. With the hospital's time alongside, the model sometimes matched "9am"
+      // to the hospital's 9am and proposed a slot that was 7:30 PM for the patient.
       return {
         result: {
-          timezone: doctor.hospital.timezone,
-          slots: slots.slice(0, 8).map((s) => ({ startUtc: s.startUtc, local: s.localStart })),
+          timezone: tz,
+          slots: onDay.slice(0, 8).map((s) => ({ startUtc: s.startUtc, time: formatInZone(new Date(s.startUtc), tz) })),
         },
       };
     }
@@ -296,8 +332,8 @@ export class ChatService {
 
       // In person unless the patient asked for video. The doctor must offer the type chosen.
       const visitType: 'in_person' | 'video' = input.visitType === 'video' ? 'video' : 'in_person';
-      if (visitType === 'video' && !doctor.offersVideo) return { result: { error: 'This doctor does not offer video visits. Offer in-person instead.' } };
-      if (visitType === 'in_person' && !doctor.offersInPerson) return { result: { error: 'This doctor does not offer in-person visits. Offer video instead.' } };
+      if (visitType === 'video' && !doctor.offersVideo) return { result: { error: 'This doctor does not offer online video consultations. Offer an in-person visit instead.' } };
+      if (visitType === 'in_person' && !doctor.offersInPerson) return { result: { error: 'This doctor does not offer in-person visits. Offer an online video consultation instead.' } };
 
       const reason = typeof input.reason === 'string' && input.reason.trim() ? input.reason.trim().slice(0, 500) : null;
       const proposal: Proposal = {

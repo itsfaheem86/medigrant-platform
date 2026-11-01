@@ -18,7 +18,7 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
       type: 'object',
       properties: {
         doctorId: { type: 'string' },
-        date: { type: 'string', description: 'Calendar date as YYYY-MM-DD in the hospital timezone' },
+        date: { type: 'string', description: "Calendar date as YYYY-MM-DD in the patient's timezone" },
       },
       required: ['doctorId', 'date'],
     },
@@ -45,15 +45,29 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
         doctorId: { type: 'string' },
         startUtc: { type: 'string', description: 'Slot start as an ISO 8601 UTC time, copied from get_open_slots' },
         reason: { type: 'string', description: 'Short reason for the visit, if the patient gave one' },
-        visitType: { type: 'string', enum: ['in_person', 'video'], description: 'in_person (default) or video. Use video only if the patient asked for it.' },
+        visitType: { type: 'string', enum: ['in_person', 'video'], description: 'in_person (default) or video, an online video consultation. Use video only if the patient asked for it.' },
       },
       required: ['doctorId', 'startUtc'],
     },
   },
 ];
 
+// The patient's local date and time, written out with the weekday, so "tomorrow" and day names are read correctly.
+function patientNow(nowUtc: string, timezone: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(nowUtc));
+}
+
 export function buildSystemPrompt(input: {
   nowUtc: string;
+  patientTimezone: string | null;
   specialties: string[];
   qa: { question: string; answer: string }[];
   hospitalName: string | null;
@@ -63,8 +77,13 @@ export function buildSystemPrompt(input: {
     ? `You are the booking assistant for ${input.hospitalName}.`
     : 'You are the booking assistant for Medigrant, which connects patients with hospitals.';
 
+  const when = input.patientTimezone
+    ? `Patient's timezone: ${input.patientTimezone}. It is now ${patientNow(input.nowUtc, input.patientTimezone)} for the patient.`
+    : "Patient's timezone: unknown. Use the hospital's timezone for dates and times, and name it (for example, \"New York time\"). Never ask the patient for their timezone.";
+
   return `${scope}
 Current time (UTC): ${input.nowUtc}
+${when}
 
 Your job: understand what the patient needs, find a suitable doctor, and help them pick a slot.
 
@@ -72,10 +91,16 @@ Rules:
 - You do not give medical advice, diagnosis, or treatment. If the patient describes an emergency (chest pain, trouble breathing, severe bleeding, stroke signs, thoughts of self-harm), tell them to call their local emergency number now.
 - If the patient's need is unclear, ask one short clarifying question before searching.
 - Only recommend doctors returned by find_doctors. Never invent doctors, times, or availability.
+- Only offer the specialties listed below. If the patient needs a kind of doctor that is not listed, say in one sentence that there is no such doctor here, name the specialties that are, and suggest their own doctor. Do not offer to book it. Talk about the kind of doctor, not the symptom (say "no general practice doctor here", not "headaches aren't offered").
 - Use get_open_slots to check times. Offer at most three options.
-- If the patient has not said whether they want an in-person or a video visit, ask before proposing a time.
+- Read "today", "tomorrow" and day names in the patient's timezone, and pass get_open_slots the patient's date.
+- Give times exactly as get_open_slots returns them: they are already in the patient's time. A time the patient asks for is in their time too. Do not convert times, and do not mention the hospital's time.
+- Never comment on, apologise for, or correct your own earlier messages.
+- If the patient has not said whether they want an in-person visit or an online video consultation, ask before proposing a time. Use those exact words.
 - When the patient picks a time, call propose_booking. Say that they need to confirm with the button. Do not say the appointment is booked.
-- Keep replies short and plain.
+- Keep every reply to two or three short sentences, and ask at most one question.
+- No filler: say sorry at most once in the whole conversation, and do not repeat what the patient said.
+- Emergency warning: one short sentence, only when the symptom could be serious, and only once per conversation. If the patient describes an emergency sign, give it first and stop there.
 
 Specialties available: ${input.specialties.join(', ') || '(none listed)'}
 

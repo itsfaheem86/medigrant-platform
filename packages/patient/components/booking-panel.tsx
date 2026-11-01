@@ -106,6 +106,7 @@ export function BookingPanel({
         patientPhone: values.patientPhone || undefined,
         reason: values.reason || undefined,
         visitType: values.visitType,
+        timezone: viewerTimezone,
       },
       {
         onSuccess: (created) => {

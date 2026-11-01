@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '../generated/prisma/client';
-import { formatInZone } from '../slots/slot-math';
+import { formatInZone, isValidTimeZone } from '../slots/slot-math';
 import { SlotsService } from '../slots/slots.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { MailerService } from '../mail/mailer.service';
@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 @Injectable()
 export class BookingsService {
   private readonly patientSiteUrl: string;
+  private readonly apiPublicUrl: string;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -19,6 +20,8 @@ export class BookingsService {
     config: ConfigService,
   ) {
     this.patientSiteUrl = (config.get<string>('PATIENT_SITE_URL') ?? 'http://localhost:4000').replace(/\/$/, '');
+    // Where this API is reached from outside, for links in emails. Set API_PUBLIC_URL in each environment.
+    this.apiPublicUrl = (config.get<string>('API_PUBLIC_URL') ?? 'http://localhost:3001/api').replace(/\/$/, '');
   }
 
   // What the confirmation page may show: time, doctor and hospital. No patient details.
@@ -105,22 +108,31 @@ export class BookingsService {
 
       // Confirmation email, when the patient gave an address. The mailer logs failures and never throws.
       if (booking && dto.patientEmail) {
-        const when = new Date(booking.startUtc).toLocaleString('en-GB', {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-          timeZone: doctor.hospital.timezone,
-        });
+        // The patient's own time first, since that's who reads this email. The clinic's time follows when it differs.
+        const fmt = (zone: string) =>
+          new Date(booking.startUtc).toLocaleString('en-GB', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: zone,
+          });
+        const patientZone = dto.timezone && isValidTimeZone(dto.timezone) ? dto.timezone : doctor.hospital.timezone;
+        const clinicZone = doctor.hospital.timezone;
+        const when =
+          patientZone === clinicZone
+            ? `${fmt(patientZone)} (${patientZone})`
+            : `${fmt(patientZone)} (${patientZone}). Clinic time: ${fmt(clinicZone)} (${clinicZone})`;
         await this.mailer.sendBookingConfirmation({
           to: dto.patientEmail,
           patientName: dto.patientName,
           doctorName: doctor.displayName,
           hospitalName: doctor.hospital.name,
-          when: `${when} (${doctor.hospital.timezone})`,
-          confirmationUrl: `${this.patientSiteUrl}/booking/confirmed?ref=${encodeURIComponent(booking.id)}&t=${encodeURIComponent(booking.receiptToken)}`,
+          when,
+          // The button downloads the PDF straight from the API, in the patient's timezone. No page to load first.
+          receiptUrl: `${this.apiPublicUrl}/patient/bookings/${encodeURIComponent(booking.id)}/receipt.pdf?token=${encodeURIComponent(booking.receiptToken)}&tz=${encodeURIComponent(patientZone)}`,
         });
       }
       return booking;
