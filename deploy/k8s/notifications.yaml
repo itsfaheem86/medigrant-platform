@@ -1,0 +1,74 @@
+# Notifications worker: reads the email queue and sends through SES. It serves no HTTP, so it has no Service or
+# Ingress. Apply after base.yaml (it uses the medigrant namespace and the shared medigrant-config map):
+#   kubectl apply -f deploy/k8s/notifications.yaml
+# Replace REGISTRY and TAG, and replace NOTIFICATIONS_ROLE_ARN with the notifications_role_arn output of deploy/terraform.
+# Secret values are never stored here. See secret.example.yaml.
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: medigrant-notifications
+  namespace: medigrant
+  annotations:
+    eks.amazonaws.com/role-arn: NOTIFICATIONS_ROLE_ARN
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifications
+  namespace: medigrant
+spec:
+  # Two workers is enough, and SQS gives each message to one of them. A repeat is harmless: the worker skips an id it
+  # has already sent.
+  replicas: 2
+  selector:
+    matchLabels: { app: notifications }
+  template:
+    metadata:
+      labels: { app: notifications }
+    spec:
+      serviceAccountName: medigrant-notifications
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: notifications
+          image: REGISTRY/medigrant-notifications:TAG
+          envFrom:
+            - configMapRef: { name: medigrant-config }
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: EMAIL_TRANSPORT
+              value: ses
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: medigrant-secrets, key: NOTIFICATIONS_DATABASE_URL } }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+---
+# One-off job. Run before each release, after the image is pushed:
+#   kubectl -n medigrant delete job medigrant-notifications-migrate --ignore-not-found
+#   kubectl apply -f deploy/k8s/notifications.yaml
+#   kubectl -n medigrant wait --for=condition=complete job/medigrant-notifications-migrate --timeout=5m
+# The database and its role are created once, by hand, before the first run (see the deploy runbook).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: medigrant-notifications-migrate
+  namespace: medigrant
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: REGISTRY/medigrant-notifications-migrate:TAG
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: medigrant-secrets, key: NOTIFICATIONS_DATABASE_URL } }

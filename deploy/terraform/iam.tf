@@ -31,10 +31,10 @@ data "aws_iam_policy_document" "api" {
     resources = ["${aws_s3_bucket.uploads.arn}/*", aws_s3_bucket.uploads.arn]
   }
 
-  # Outgoing email for the password reset and booking confirmation messages.
+  # Queues outgoing email for the notifications worker. The API never sends email itself.
   statement {
-    actions   = ["ses:SendEmail", "ses:SendRawEmail"]
-    resources = ["arn:aws:ses:${var.region}:${data.aws_caller_identity.current.account_id}:identity/${var.ses_domain}"]
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.notifications.arn]
   }
 
   # Titan embeddings for the assistant's Q&A retrieval. Foundation model ARNs have no account ID.
@@ -78,4 +78,52 @@ resource "aws_iam_role_policy" "api" {
   name   = "${var.cluster_name}-api"
   role   = aws_iam_role.api.id
   policy = data.aws_iam_policy_document.api.json
+}
+
+# Role for the notifications worker. It reads the queue and sends email through SES. It has no database or
+# S3 access; its own database is reached with the connection string in the Kubernetes secret.
+data "aws_iam_policy_document" "notifications_assume" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [module.eks.oidc_provider_arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${module.eks.oidc_provider}:sub"
+      values   = ["system:serviceaccount:${var.notifications_namespace}:${var.notifications_service_account}"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${module.eks.oidc_provider}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "notifications" {
+  statement {
+    actions = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ChangeMessageVisibility"]
+    resources = [aws_sqs_queue.notifications.arn]
+  }
+
+  statement {
+    actions   = ["ses:SendEmail", "ses:SendRawEmail"]
+    resources = ["arn:aws:ses:${var.ses_region}:${data.aws_caller_identity.current.account_id}:identity/${var.ses_domain}"]
+  }
+}
+
+resource "aws_iam_role" "notifications" {
+  name               = "${var.cluster_name}-notifications"
+  assume_role_policy = data.aws_iam_policy_document.notifications_assume.json
+}
+
+resource "aws_iam_role_policy" "notifications" {
+  name   = "${var.cluster_name}-notifications"
+  role   = aws_iam_role.notifications.id
+  policy = data.aws_iam_policy_document.notifications.json
 }

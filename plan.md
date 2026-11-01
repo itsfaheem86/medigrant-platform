@@ -121,7 +121,7 @@ Doctors are staff records with their own logins. Nurses are not part of the mode
 
 Rule for all frontends: code used across features goes in the global `components/` or `hooks/` folder. Code used by one feature stays inside that feature's folder.
 
-### packages/api
+### apps/services/core
 
 ```
 src/
@@ -150,7 +150,7 @@ prisma/                      schema.prisma, migrations (including RLS SQL), seed
 test/                        e2e and cross-tenant isolation specs
 ```
 
-### packages/admin
+### apps/client/admin
 
 ```
 src/
@@ -171,7 +171,7 @@ src/
   lib/                              Zod schemas, utils
 ```
 
-### packages/patient
+### apps/client/patient
 
 ```
 src/

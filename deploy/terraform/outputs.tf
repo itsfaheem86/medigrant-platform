@@ -35,3 +35,13 @@ output "app_secret_name" {
   description = "Secrets Manager secret to fill with the application values"
   value       = aws_secretsmanager_secret.app.name
 }
+
+output "notifications_queue_url" {
+  description = "Set as SQS_QUEUE_URL in the config maps of the API and the notifications worker"
+  value       = aws_sqs_queue.notifications.url
+}
+
+output "notifications_role_arn" {
+  description = "Set as the eks.amazonaws.com/role-arn annotation on the medigrant-notifications service account"
+  value       = aws_iam_role.notifications.arn
+}

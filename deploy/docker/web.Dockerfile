@@ -18,7 +18,7 @@ RUN pnpm --filter @medigrant/admin build
 
 FROM nginx:1.27-alpine AS admin
 COPY deploy/docker/nginx-spa.conf /etc/nginx/conf.d/default.conf
-COPY --from=admin-build /repo/packages/admin/dist /usr/share/nginx/html
+COPY --from=admin-build /repo/apps/client/admin/dist /usr/share/nginx/html
 EXPOSE 8080
 
 # Patient is a Next.js server, so it runs next start with production dependencies.
@@ -32,7 +32,7 @@ FROM node:22-alpine AS patient
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=patient-build /out ./
-COPY --from=patient-build /repo/packages/patient/.next ./.next
+COPY --from=patient-build /repo/apps/client/patient/.next ./.next
 USER node
 EXPOSE 4000
 CMD ["node_modules/.bin/next", "start", "--port", "4000"]

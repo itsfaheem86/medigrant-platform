@@ -1,0 +1,356 @@
+// Tenant tables carry hospitalId and are isolated by row-level security.
+// See prisma/migrations/*_rls/migration.sql. Every new tenant table needs
+// ENABLE ROW LEVEL SECURITY plus policies in a migration.
+// Times of day are stored as minutes from local midnight in the hospital's
+// timezone. Booking times are stored in UTC.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum HospitalStatus {
+  pending
+  active
+  suspended
+}
+
+enum StaffRole {
+  owner
+  hospital_admin
+  manager
+  doctor
+  front_desk
+}
+
+enum SubscriptionStatus {
+  incomplete
+  active
+  past_due
+  canceled
+}
+
+enum BookingStatus {
+  confirmed
+  completed
+  cancelled
+}
+
+enum BookingSource {
+  manual
+  chat
+}
+
+enum VisitType {
+  in_person
+  video
+}
+
+model Plan {
+  id            String         @id @default(cuid())
+  code          String         @unique
+  name          String
+  maxDoctors    Int?
+  chatbotEmbed  Boolean        @default(false)
+  priceCents    Int            @default(0)
+  subscriptions Subscription[]
+}
+
+model Hospital {
+  id                String            @id @default(cuid())
+  name              String
+  slug              String            @unique
+  address           String?
+  logoKey           String?
+  timezone          String
+  status            HospitalStatus    @default(pending)
+  publicKey         String            @unique
+  allowedOrigins    String[]
+  createdAt         DateTime          @default(now())
+  subscription      Subscription?
+  staff             Staff[]
+  doctors           Doctor[]
+  doctorSpecialties DoctorSpecialty[]
+  workingHours      WorkingHours[]
+  dateOverrides     DateOverride[]
+  bookings          Booking[]
+  qaEntries         QaEntry[]
+  visitNotes        VisitNote[]
+  visitAttachments  VisitAttachment[]
+  payments          Payment[]
+}
+
+// Each Stripe invoice. status is paid, failed, or refunded. Every change is kept in the audit schema (see the
+// payment_history migration), so this table holds only the current status.
+model Payment {
+  id                    String       @id @default(cuid())
+  hospitalId            String
+  hospital              Hospital     @relation(fields: [hospitalId], references: [id])
+  subscriptionId        String
+  subscription          Subscription @relation(fields: [subscriptionId], references: [id])
+  stripeInvoiceId       String       @unique
+  stripePaymentIntentId String?
+  amountCents           Int
+  currency              String
+  status                String
+  paidAt                DateTime?
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @default(now())
+  eventId               String?
+  updatedBy             String       @default("system")
+
+  @@index([hospitalId, createdAt])
+}
+
+// Every Stripe event we received, with its outcome and payload. Stripe retries show up as the same row, with more attempts.
+model WebhookEvent {
+  id            String    @id @default(cuid())
+  stripeEventId String    @unique
+  eventType     String
+  status        String
+  attempts      Int       @default(0)
+  error         String?
+  payload       Json
+  receivedAt    DateTime  @default(now())
+  processedAt   DateTime?
+  resolvedAt    DateTime?
+  resolvedBy    String?
+
+  @@index([status])
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  hospitalId           String             @unique
+  hospital             Hospital           @relation(fields: [hospitalId], references: [id])
+  planId               String
+  plan                 Plan               @relation(fields: [planId], references: [id])
+  status               SubscriptionStatus
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String?            @unique
+  currentPeriodEnd     DateTime?
+  eventId              String?
+  updatedBy            String             @default("system")
+  cancelAtPeriodEnd    Boolean            @default(false)
+  payments             Payment[]
+}
+
+// hospitalId is null only for the Medigrant owner.
+model Staff {
+  id           String    @id @default(cuid())
+  hospitalId   String?
+  hospital     Hospital? @relation(fields: [hospitalId], references: [id])
+  role         StaffRole
+  name         String
+  email        String    @unique
+  passwordHash  String
+  createdAt     DateTime  @default(now())
+  // Set when an admin deactivates the person. Deactivated staff cannot sign in.
+  deactivatedAt DateTime?
+  // Password reset: SHA-256 of the one-time token, and when it stops working.
+  passwordResetTokenHash String?   @unique
+  passwordResetExpiresAt DateTime?
+  // Sessions issued before this time are rejected by the guard.
+  passwordChangedAt      DateTime?
+  // The timezone this person sees times in across the admin. Empty means the hospital's timezone.
+  timezone               String?
+  doctor                 Doctor?
+
+  @@index([hospitalId])
+}
+
+// displayName is public. Staff holds the private fields (email, password
+// hash), so public queries read Doctor and never touch Staff.
+model Doctor {
+  id                  String            @id @default(cuid())
+  hospitalId          String
+  hospital            Hospital          @relation(fields: [hospitalId], references: [id])
+  staffId             String            @unique
+  staff               Staff             @relation(fields: [staffId], references: [id])
+  displayName         String
+  slug                String             @unique
+  photoKey            String?
+  // Inactive doctors are hidden from patients and cannot take bookings. Their history stays.
+  active              Boolean           @default(true)
+  // Which visit types the doctor offers. At least one is on.
+  offersInPerson      Boolean           @default(true)
+  offersVideo         Boolean           @default(false)
+  slotIntervalMinutes Int               @default(30)
+  durationMinutes     Int               @default(30)
+  bufferMinutes       Int               @default(0)
+  minNoticeMinutes    Int               @default(60)
+  specialties         DoctorSpecialty[]
+  workingHours        WorkingHours[]
+  dateOverrides       DateOverride[]
+  bookings            Booking[]
+
+  @@index([hospitalId])
+}
+
+model Specialty {
+  id      String            @id @default(cuid())
+  name    String            @unique
+  slug    String            @unique
+  doctors DoctorSpecialty[]
+}
+
+model DoctorSpecialty {
+  doctorId    String
+  doctor      Doctor    @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  specialtyId String
+  specialty   Specialty @relation(fields: [specialtyId], references: [id])
+  hospitalId  String
+  hospital    Hospital  @relation(fields: [hospitalId], references: [id])
+
+  @@id([doctorId, specialtyId])
+  @@index([hospitalId])
+}
+
+model WorkingHours {
+  id          String   @id @default(cuid())
+  hospitalId  String
+  hospital    Hospital @relation(fields: [hospitalId], references: [id])
+  doctorId    String
+  doctor      Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+
+  @@unique([doctorId, weekday, startMinute])
+  @@index([hospitalId])
+}
+
+model DateOverride {
+  id          String   @id @default(cuid())
+  hospitalId  String
+  hospital    Hospital @relation(fields: [hospitalId], references: [id])
+  doctorId    String
+  doctor      Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  date        DateTime @db.Date
+  startMinute Int?
+  endMinute   Int?
+  unavailable Boolean  @default(false)
+
+  @@index([doctorId, date])
+  @@index([hospitalId])
+}
+
+// One active booking per doctor and start time. The uniqueness is a partial index
+// (WHERE status <> 'cancelled') that Prisma cannot express, so it lives in
+// migrations/20261025000200_booking_active_slot_index. Do not add @@unique here,
+// and do not let `prisma migrate dev` drop that index.
+model Booking {
+  id           String        @id @default(cuid())
+  hospitalId   String
+  hospital     Hospital      @relation(fields: [hospitalId], references: [id])
+  doctorId     String
+  doctor       Doctor        @relation(fields: [doctorId], references: [id])
+  startUtc     DateTime
+  endUtc       DateTime
+  // The IANA timezone the hospital had when the booking was made. The instant above is exact; this is how it was
+  // agreed, so the booking still reads in that zone if the hospital later changes its own.
+  timezone     String
+  // A random secret given to the person who booked. The guest receipt needs it, so the receipt cannot be read by
+  // booking id alone. Unique, set in the migration.
+  receiptToken String
+  status       BookingStatus @default(confirmed)
+  source       BookingSource
+  patientName  String
+  patientPhone String?
+  patientEmail String?
+  reason       String?
+  visitType    VisitType     @default(in_person)
+  // Video visits: the Jitsi room, when the patient asked to join, and when the doctor accepted.
+  videoRoom    String?
+  videoRequestedAt DateTime?
+  videoAcceptedAt  DateTime?
+  createdAt    DateTime      @default(now())
+  // Set when the booking was made by a signed-in patient. Guest bookings have no patient.
+  patientId    String?
+  patient      Patient?      @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  // The doctor's note after a visit, with any files attached to it.
+  visitNote    VisitNote?
+
+  @@index([hospitalId, startUtc])
+  @@index([patientId])
+}
+
+// The doctor's note for one visit. One per booking. Tenant table: row-level security is set in the migration.
+model VisitNote {
+  id          String            @id @default(cuid())
+  hospitalId  String
+  hospital    Hospital          @relation(fields: [hospitalId], references: [id])
+  bookingId   String            @unique
+  booking     Booking           @relation(fields: [bookingId], references: [id])
+  text        String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  attachments VisitAttachment[]
+}
+
+// A photo or PDF the doctor attached to a visit note. The file itself is in S3, under the booking's prefix.
+model VisitAttachment {
+  id          String    @id @default(cuid())
+  hospitalId  String
+  hospital    Hospital  @relation(fields: [hospitalId], references: [id])
+  noteId      String
+  note        VisitNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  storageKey  String    @unique
+  filename    String
+  contentType String
+  sizeBytes   Int
+  createdAt   DateTime  @default(now())
+}
+
+// Patients have accounts, not hospitals. Only the owner context reads this table (see its migration).
+model Patient {
+  id                     String    @id @default(cuid())
+  email                  String    @unique
+  name                   String
+  phone                  String?
+  passwordHash           String
+  passwordResetTokenHash String?   @unique
+  passwordResetExpiresAt DateTime?
+  passwordChangedAt      DateTime?
+  createdAt              DateTime  @default(now())
+  bookings               Booking[]
+}
+
+// hospitalId is null for platform-wide Q&A that the marketplace chatbot uses.
+model QaEntry {
+  id         String    @id @default(cuid())
+  hospitalId String?
+  hospital   Hospital? @relation(fields: [hospitalId], references: [id])
+  question   String
+  answer     String
+  createdAt  DateTime  @default(now())
+  // Embedding of the question and answer, for retrieval. Written by the API (raw SQL), not by Prisma. Null until
+  // embedded. The vector column is declared in the migration because Prisma cannot describe pgvector.
+  embedding  Unsupported("vector(1024)")?
+  embeddedAt DateTime?
+
+  @@index([hospitalId])
+}
+
+// Emails waiting to be published to SQS. Written in the same transaction as the change that caused them, so an email
+// exists only when its change was saved. The relay sends pending rows and marks them sent. Only the owner context reads it.
+model EmailOutbox {
+  id            String    @id
+  hospitalId    String?
+  type          String
+  to            String
+  data          Json?
+  status        String    @default("pending") // pending | sent
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  sentAt        DateTime?
+
+  @@index([status, nextAttemptAt])
+}

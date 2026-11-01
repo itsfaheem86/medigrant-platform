@@ -4,7 +4,7 @@
 **/generated
 **/*.log
 .git
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 docker-compose.yml

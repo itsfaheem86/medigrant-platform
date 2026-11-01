@@ -51,3 +51,21 @@ variable "db_username" {
   type        = string
   default     = "medigrant_admin"
 }
+
+variable "ses_region" {
+  description = "Region where the SES identity is verified. Email sends work from ap-southeast-1 (Singapore), outside the Sydney-only org policy"
+  type        = string
+  default     = "ap-southeast-1"
+}
+
+variable "notifications_namespace" {
+  description = "Kubernetes namespace of the notifications worker. Must match deploy/k8s/notifications.yaml"
+  type        = string
+  default     = "medigrant"
+}
+
+variable "notifications_service_account" {
+  description = "Kubernetes service account the notifications worker runs as. Must match deploy/k8s/notifications.yaml"
+  type        = string
+  default     = "medigrant-notifications"
+}

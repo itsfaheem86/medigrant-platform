@@ -21,8 +21,13 @@ data:
   ANTHROPIC_MODEL: "claude-haiku-5-5"
   S3_BUCKET: "UPLOADS_BUCKET"
   S3_REGION: "ap-southeast-2"
+  # SES is verified in Singapore. The notifications worker sends from this region (see notifications.yaml).
   SES_REGION: "ap-southeast-1"
   SES_FROM_EMAIL: "Medigrant <no-reply@itsfaheem.com>"
+  # The notification queue. The API publishes here; the notifications worker reads it. Set from the
+  # notifications_queue_url output of deploy/terraform.
+  SQS_REGION: "ap-southeast-2"
+  SQS_QUEUE_URL: "QUEUE_URL"
   # Where Stripe webhook alerts go. Set to the on-call developer's address for each environment.
   OPS_ALERT_EMAIL: "itsfaheem86@gmail.com"
   API_PUBLIC_URL: "https://api.example.com"

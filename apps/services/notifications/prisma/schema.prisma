@@ -1,0 +1,25 @@
+// The notifications service's own database. It holds no tenant data and shares no tables with the API.
+// One row per email. The id is the message id the API sets, so a redelivered message never sends twice.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Notification {
+  id        String    @id
+  type      String
+  to        String
+  status    String    @default("pending") // pending | sent | failed
+  attempts  Int       @default(0)
+  lastError String?
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+
+  @@index([status])
+}

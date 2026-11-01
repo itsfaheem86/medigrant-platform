@@ -24,9 +24,10 @@ Medigrant is a multi-hospital appointment booking platform. Hospitals self-regis
 
 pnpm workspace. Root `package.json` has scripts only. Install each package's dependencies inside that package (or with `pnpm --filter`), never at the root.
 
-- `packages/api`: NestJS 12, REST under `/api`, Prisma 7, class-validator, Stripe, Anthropic SDK.
-- `packages/admin`: React + Vite portal. Hospital staff views and the owner's platform view. Redux Toolkit with RTK Query. Routes are gated by role in `src/App.tsx`, and the API enforces the same rules.
-- `packages/patient`: Next.js 16 (App Router) marketplace. Server components fetch from the API. Imports `ChatPanel` from `@medigrant/chatbot/panel`.
+- `apps/services/core`: NestJS 12, REST under `/api`, Prisma 7, class-validator, Stripe, Anthropic SDK.
+- `apps/services/notifications`: worker, no HTTP. Reads the SQS notification queue, sends email through SES, and records each email in its own database (`medigrant_notifications`, separate from the API's). Failed sends stay on the queue and move to the dead-letter queue after 5 tries.
+- `apps/client/admin`: React + Vite portal. Hospital staff views and the owner's platform view. Redux Toolkit with RTK Query. Routes are gated by role in `src/App.tsx`, and the API enforces the same rules.
+- `apps/client/patient`: Next.js 16 (App Router) marketplace. Server components fetch from the API. Imports `ChatPanel` from `@medigrant/chatbot/panel`.
 - `packages/chatbot`: React widget. Builds to one IIFE script (`dist/medigrant-chat.js`). Renders in a shadow DOM, with Tailwind compiled into it. `src/main.tsx` is the entry, and `src/Widget.tsx` is the component. Do not create a lowercase `widget.tsx`: Windows treats it as the same file.
 - `packages/shared`: not created yet. Planned for types generated from the OpenAPI spec.
 - `deploy/`: Dockerfiles (`docker/`), Kubernetes manifests (`k8s/`), and Terraform (`terraform/`).
@@ -45,7 +46,7 @@ Rules that span files:
 
 - Staff sign-in: `POST /auth/login`, cookie `access_token`. The guard reloads the staff row and hospital on every request. It rejects a deactivated person, a hospital that is not `active` (except for owners), and any session issued before `passwordChangedAt`.
 - Hospital sign-up is two steps. `POST /auth/register-hospital` creates the pending hospital and admin, and returns a setup token. `POST /auth/register-hospital/plan` activates Free (and sets the session cookie) or returns a Stripe checkout link for Pro. Sign-in for an admin whose hospital has no plan returns `409` with `code: PLAN_REQUIRED` and a setup token, and the admin UI resumes at the plan step.
-- Password reset (staff and patients): `POST .../password/forgot` always answers the same way. The token is random, stored only as a SHA-256 hash, valid for one hour, and works once. `MailerService` writes the link to the API log until a mail provider is connected.
+- Password reset (staff and patients): `POST .../password/forgot` always answers the same way. The token is random, stored only as a SHA-256 hash, valid for one hour, and works once. Emails go through an outbox. `MailerService` writes the email into `EmailOutbox` inside the same transaction as the change that caused it (booking, reset token, webhook status). `EmailRelay` in the API publishes pending rows to the SQS notification queue after the commit, with backoff on failure. Outbox rows are owner-only under RLS, and the reset link is cleared once sent. Without `SQS_QUEUE_URL` rows wait in the outbox.
 - Availability checks: `GET /auth/hospital-slug-available` (hospital profile link) and `GET /admin/doctors/slug-available` (doctor profile link).
 
 ### Chatbot
@@ -72,7 +73,7 @@ Rules that span files:
 
 ## Commands
 
-Run from the repo root unless noted. Copy `packages/api/.env.example` to `packages/api/.env` first.
+Run from the repo root unless noted. Copy `apps/services/core/.env.example` to `apps/services/core/.env` first.
 
 - Start Postgres: `pnpm db:up` (Docker Desktop must be running)
 - Apply migrations: `pnpm --filter @medigrant/api prisma:deploy` (`prisma:migrate` creates a new one, but see the Booking note under RLS rules)
@@ -88,7 +89,8 @@ Health check: `GET /api/health` runs `SELECT 1` as the app role.
 
 End-to-end checks (run after `prisma:seed` and with the API running):
 
-- Start the stand-in model: `node packages/api/test/support/fake-anthropic.cjs` (port 4555). It is a script, not Claude.
+- Start the stand-in model: `node apps/services/core/test/support/fake-anthropic.cjs` (port 4555). It is a script, not Claude.
+- Notification queue (local): `docker compose up -d elasticmq` (SQS API on port 9324). Start the worker with `pnpm --filter @medigrant/notifications dev`. Its database needs `prisma migrate deploy` run from `apps/services/notifications` first. It logs emails unless `EMAIL_TRANSPORT=ses` is set.
 - Start the API with `ANTHROPIC_BASE_URL=http://localhost:4555 ANTHROPIC_API_KEY=anything`.
 - Run: `E2E_API_URL=http://localhost:3001/api pnpm --filter @medigrant/api test -- e2e`
 - Browser pass (manual): patient site on port 4000, admin portal on 5173, sample clinic page `packages/chatbot/demo/index.html` served on port 4100 (`python -m http.server 4100` from `packages/chatbot`, after `pnpm --filter @medigrant/chatbot build`).
