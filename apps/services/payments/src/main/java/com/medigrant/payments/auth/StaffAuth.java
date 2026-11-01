@@ -53,7 +53,8 @@ public class StaffAuth {
 
         long issuedAt = claims.path("iat").asLong(0);
         Optional<Instant> notBefore = access.notBefore(staffId);
-        if (notBefore.isPresent() && issuedAt < notBefore.get().getEpochSecond()) throw unauthorized();
+        // At or before the moment of the change: a session issued in the same second as the removal is refused too.
+        if (notBefore.isPresent() && issuedAt <= notBefore.get().getEpochSecond()) throw unauthorized();
 
         if (!OWNER.equals(role)) {
             if (hospitalId == null) throw unauthorized();
