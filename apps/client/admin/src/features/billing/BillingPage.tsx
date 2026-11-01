@@ -274,7 +274,7 @@ export function BillingPage() {
                     <TableCell>
                       <Badge variant={PAYMENT_VARIANT[p.status]} className="capitalize">{p.status}</Badge>
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">{p.stripeInvoiceId}</TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{p.id}</TableCell>
                     <TableCell className="text-right">
                       <Button variant="outline" size="sm" onClick={() => openReceipt(() => getReceipt(p.id).unwrap())}>
                         <FileDown /> PDF

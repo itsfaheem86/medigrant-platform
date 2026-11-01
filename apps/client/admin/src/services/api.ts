@@ -174,12 +174,12 @@ export type CurrentPlan = {
 export type PaymentStatus = 'paid' | 'failed' | 'refunded';
 
 export type PaymentRow = {
+  // The Stripe invoice id. The payments service uses it as the payment id.
   id: string;
   amountCents: number;
   currency: string;
   status: PaymentStatus;
   paidAt: string | null;
-  stripeInvoiceId: string;
   createdAt: string;
 };
 
