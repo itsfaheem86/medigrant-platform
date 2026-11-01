@@ -1,4 +1,5 @@
-import { Body, Controller, Headers, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, HttpException, Post, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { ChatConfirmDto, ChatMessageDto } from './dto/chat.dto';
 import { ChatService } from './chat.service';
@@ -8,10 +9,35 @@ import { ChatService } from './chat.service';
 export class ChatController {
   constructor(private readonly chat: ChatService) {}
 
-  @Post('message')
+  // The chat reply, sent as server-sent events: { type: 'delta', text } while the model writes, then
+  // { type: 'done', reply, proposal }, or { type: 'error', message }.
+  @Post('message/stream')
   @HttpCode(200)
-  message(@Body() dto: ChatMessageDto, @Headers('origin') origin: string | undefined) {
-    return this.chat.handleMessage(dto, origin);
+  async messageStream(
+    @Body() dto: ChatMessageDto,
+    @Headers('origin') origin: string | undefined,
+    @Res() res: Response,
+  ): Promise<void> {
+    // Refused requests (wrong origin, unknown or Free-plan key) get a normal HTTP error, before the stream opens.
+    await this.chat.resolveScope(dto.hospitalKey, origin);
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    const send = (event: Record<string, unknown>) => res.write(`data: ${JSON.stringify(event)}\n\n`);
+    try {
+      const result = await this.chat.handleMessage(dto, origin, (text) => send({ type: 'delta', text }));
+      send({ type: 'done', ...result });
+    } catch (err) {
+      send({
+        type: 'error',
+        message: err instanceof HttpException ? err.message : 'Something went wrong. Please try again.',
+      });
+    } finally {
+      res.end();
+    }
   }
 
   @Post('confirm')

@@ -60,7 +60,8 @@ export class ChatService {
     return { mode: 'embed', hospitalId: row.id, hospitalName: row.name };
   }
 
-  async handleMessage(dto: ChatMessageDto, origin: string | undefined) {
+  // onDelta, when given, receives each piece of the reply text as the model writes it (streaming).
+  async handleMessage(dto: ChatMessageDto, origin: string | undefined, onDelta?: (text: string) => void) {
     if (!this.anthropic) throw new ServiceUnavailableException('The assistant is not configured yet');
 
     const scope = await this.resolveScope(dto.hospitalKey, origin);
@@ -78,14 +79,20 @@ export class ChatService {
     let proposal: Proposal | null = null;
     const reply = await runToolLoop({
       messages: dto.messages.map((m) => ({ role: m.role, content: m.content })),
-      create: (messages) =>
-        this.anthropic!.messages.create({
+      create: (messages) => {
+        const params: Anthropic.MessageCreateParamsNonStreaming = {
           model: this.model,
           max_tokens: 700,
           system,
           tools: CHAT_TOOLS,
           messages,
-        }),
+        };
+        if (!onDelta) return this.anthropic!.messages.create(params);
+        // Text reaches the patient as it is written. The final message is still needed for tool calls.
+        const stream = this.anthropic!.messages.stream(params);
+        stream.on('text', (text) => onDelta(text));
+        return stream.finalMessage();
+      },
       runTool: async (name, input) => {
         const outcome = await this.runTool(name, input, scope, patientTz);
         if (outcome.proposal) proposal = outcome.proposal;
@@ -127,7 +134,6 @@ export class ChatService {
       endUtc: booking.endUtc,
       status: booking.status,
       confirmationUrl,
-      receiptToken: booking.receiptToken,
     };
   }
 
@@ -228,6 +234,8 @@ export class ChatService {
           select: {
             id: true,
             displayName: true,
+            offersInPerson: true,
+            offersVideo: true,
             hospital: { select: { name: true } },
             specialties: { select: { specialty: { select: { name: true } } } },
           },
@@ -239,6 +247,8 @@ export class ChatService {
           name: d.displayName,
           hospital: d.hospital.name,
           specialties: d.specialties.map((s) => s.specialty.name),
+          // Only offer these. A doctor who offers one type must not be offered the other.
+          visitTypes: [...(d.offersInPerson ? ['in_person'] : []), ...(d.offersVideo ? ['video'] : [])],
         })),
       };
     }

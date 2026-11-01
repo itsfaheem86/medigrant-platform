@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes, timingSafeEqual } from 'crypto';
+import { VideoService } from '../video/video.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '../generated/prisma/client';
 import { formatInZone, isValidTimeZone } from '../slots/slot-math';
@@ -17,6 +18,7 @@ export class BookingsService {
     private readonly prisma: PrismaService,
     private readonly slots: SlotsService,
     private readonly mailer: MailerService,
+    private readonly video: VideoService,
     config: ConfigService,
   ) {
     this.patientSiteUrl = (config.get<string>('PATIENT_SITE_URL') ?? 'http://localhost:4000').replace(/\/$/, '');
@@ -100,6 +102,9 @@ export class BookingsService {
             visitType,
             // An unguessable room name. The patient joins through the account, once the doctor accepts.
             videoRoom: visitType === 'video' ? `medigrant-${randomBytes(12).toString('hex')}` : null,
+            // A guest has no account to join from, so the join link in the email is the way in. It opens without a
+            // doctor's approval, within the join window. Account bookings still wait for the doctor.
+            videoAcceptedAt: visitType === 'video' && !patientId ? new Date() : null,
           },
           // The token is returned only to whoever made the booking. It opens the receipt later.
           select: { id: true, startUtc: true, endUtc: true, status: true, receiptToken: true },
@@ -132,7 +137,8 @@ export class BookingsService {
           hospitalName: doctor.hospital.name,
           when,
           // The button downloads the PDF straight from the API, in the patient's timezone. No page to load first.
-          receiptUrl: `${this.apiPublicUrl}/patient/bookings/${encodeURIComponent(booking.id)}/receipt.pdf?token=${encodeURIComponent(booking.receiptToken)}&tz=${encodeURIComponent(patientZone)}`,
+          receiptUrl: `${this.patientSiteUrl}/booking/confirmed?ref=${encodeURIComponent(booking.id)}&t=${encodeURIComponent(booking.receiptToken)}`,
+          joinUrl: visitType === 'video' && !patientId ? `${this.patientSiteUrl}/booking/join?ref=${encodeURIComponent(booking.id)}&t=${encodeURIComponent(booking.receiptToken)}` : undefined,
         });
       }
       return booking;
@@ -146,6 +152,33 @@ export class BookingsService {
 
   // The receipt for a guest booking. The token from the booking response must match. Without it, or with the wrong
   // one, the booking is reported as not found, so nothing can be guessed from an id.
+  // The call for a guest's online visit, opened from the booking email. The receipt token proves the link is theirs.
+  // The room opens 15 minutes before the appointment and closes when it ends.
+  async guestVideoSession(bookingId: string, token: string) {
+    const booking = await this.prisma.withTenant({ role: 'owner' }, (tx) =>
+      tx.booking.findUnique({
+        where: { id: bookingId },
+        select: { startUtc: true, endUtc: true, status: true, visitType: true, videoRoom: true, patientId: true, receiptToken: true },
+      }),
+    );
+    const given = Buffer.from(token ?? '');
+    const expected = Buffer.from(booking?.receiptToken ?? '');
+    if (!booking || given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      throw new NotFoundException('Visit not found');
+    }
+    // A signed-in patient's booking joins from their account, where the doctor's approval applies.
+    if (booking.patientId) throw new BadRequestException('Sign in to your account to join this visit');
+    if (booking.visitType !== 'video' || booking.status !== 'confirmed' || !booking.videoRoom) {
+      throw new BadRequestException('This is not an online visit that can be joined');
+    }
+    const now = Date.now();
+    if (now < booking.startUtc.getTime() - 15 * 60 * 1000) {
+      throw new BadRequestException('The video call opens 15 minutes before the appointment');
+    }
+    if (now > booking.endUtc.getTime()) throw new BadRequestException('This video call has ended');
+    return this.video.session(booking.videoRoom);
+  }
+
   async receipt(bookingId: string, token: string) {
     const booking = await this.prisma.withTenant({ role: 'owner' }, (tx) =>
       tx.booking.findUnique({
@@ -162,6 +195,7 @@ export class BookingsService {
           patientPhone: true,
           reason: true,
           receiptToken: true,
+          patientId: true,
           doctor: { select: { displayName: true } },
           hospital: { select: { name: true, address: true } },
         },
@@ -173,9 +207,16 @@ export class BookingsService {
       throw new NotFoundException('Receipt not found');
     }
 
+    // A guest's online visit carries its join link. The token has just been checked, so the link is theirs.
+    const joinUrl =
+      booking.visitType === 'video' && !booking.patientId
+        ? `${this.patientSiteUrl}/booking/join?ref=${encodeURIComponent(booking.id)}&t=${encodeURIComponent(booking.receiptToken)}`
+        : undefined;
+
     return {
       receiptNumber: `RCP-${booking.id.slice(-8).toUpperCase()}`,
       issuedAt: new Date().toISOString(),
+      joinUrl,
       hospital: { name: booking.hospital.name, address: booking.hospital.address },
       booking: {
         startUtc: booking.startUtc,

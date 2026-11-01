@@ -18,6 +18,8 @@ export type AccountBooking = {
 // The receipt for one of the patient's own bookings. Shows what is needed to verify the appointment.
 export type AccountReceipt = {
   receiptNumber: string;
+  // Set for a guest's online visit: where to join the call.
+  joinUrl?: string;
   issuedAt: string;
   hospital: { name: string; address: string | null };
   booking: {

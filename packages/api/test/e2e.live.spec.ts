@@ -26,6 +26,19 @@ async function call(method: string, path: string, opts: { cookie?: string; body?
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
   const text = await res.text();
+  // The chat reply is streamed. Its last event carries the reply, or the error.
+  if (path === '/chat/message/stream' && res.ok) {
+    const events = text
+      .split('
+
+')
+      .filter((chunk) => chunk.startsWith('data: '))
+      .map((chunk) => JSON.parse(chunk.slice(6)));
+    const last = events[events.length - 1];
+    if (last?.type === 'error') return { status: 500, body: { message: last.message } };
+    const { type: _type, ...reply } = last ?? {};
+    return { status: res.status, body: reply };
+  }
   let body: any = text;
   try {
     body = text ? JSON.parse(text) : null;
@@ -115,7 +128,7 @@ describeLive('Medigrant end to end (live API)', () => {
 
   describe('chat assistant (marketplace mode)', () => {
     it('answers a symptom with a doctor and proposes a slot the patient must confirm', async () => {
-      const res = await call('POST', '/chat/message', {
+      const res = await call('POST', '/chat/message/stream', {
         body: { messages: [{ role: 'user', content: `I have stomach pain. I can come on ${DAY}.` }] },
       });
       expect(res.status).toBe(200);
@@ -150,7 +163,7 @@ describeLive('Medigrant end to end (live API)', () => {
     const ORIGIN = 'http://localhost:4100';
 
     it('answers from the hospital allowed origin with its key', async () => {
-      const res = await call('POST', '/chat/message', {
+      const res = await call('POST', '/chat/message/stream', {
         origin: ORIGIN,
         body: { hospitalKey: 'pk_demo_northgate', messages: [{ role: 'user', content: 'I need a heart check' }] },
       });
@@ -160,9 +173,9 @@ describeLive('Medigrant end to end (live API)', () => {
 
     it('refuses a request without an origin, from another site, and with a Free-plan key', async () => {
       const body = { hospitalKey: 'pk_demo_northgate', messages: [{ role: 'user', content: 'hi' }] };
-      expect((await call('POST', '/chat/message', { body })).status).toBe(403);
-      expect((await call('POST', '/chat/message', { origin: 'https://evil.example', body })).status).toBe(403);
-      const freeKey = await call('POST', '/chat/message', {
+      expect((await call('POST', '/chat/message/stream', { body })).status).toBe(403);
+      expect((await call('POST', '/chat/message/stream', { origin: 'https://evil.example', body })).status).toBe(403);
+      const freeKey = await call('POST', '/chat/message/stream', {
         origin: ORIGIN,
         body: { hospitalKey: 'pk_demo_riverside', messages: [{ role: 'user', content: 'hi' }] },
       });

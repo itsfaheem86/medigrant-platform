@@ -29,12 +29,10 @@
     "@prisma/client": "^7.10.1",
     "agora-token": "2.0.7",
     "bcryptjs": "^3.0.3",
-    "bwip-js": "4.11.4",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
-    "pdf-lib": "1.17.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "stripe": "^23.0.1"

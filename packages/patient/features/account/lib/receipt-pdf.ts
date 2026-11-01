@@ -63,8 +63,18 @@ export async function buildReceiptPdf(receipt: AccountReceipt): Promise<Uint8Arr
   field('Time', `${time}  (${zone})`);
   field('Patient', receipt.booking.patientName);
   field('Doctor', receipt.booking.doctorName);
-  field('Visit', receipt.booking.visitType === 'video' ? 'Video call' : 'In person');
+  field('Visit', receipt.booking.visitType === 'video' ? 'Online video consultation' : 'In person');
   field('Contact', contact);
+  // The join link for an online visit, in small type and wrapped so the whole address fits the page.
+  if (receipt.joinUrl) {
+    page.drawText('JOIN THE ONLINE VISIT', { x: MARGIN, y, size: 9, font: bold, color: ink });
+    y -= 14;
+    for (const part of receipt.joinUrl.match(/.{1,80}/g) ?? []) {
+      page.drawText(part, { x: MARGIN, y, size: 9, font: regular, color: ink });
+      y -= 12;
+    }
+    y -= 14;
+  }
   if (receipt.booking.reason) field('Reason', receipt.booking.reason);
 
   // Barcode of the receipt number, at the bottom of the page.
