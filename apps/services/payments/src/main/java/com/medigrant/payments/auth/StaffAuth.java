@@ -1,0 +1,94 @@
+package com.medigrant.payments.auth;
+
+import jakarta.servlet.http.HttpServletRequest;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Optional;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+
+// Decides who is calling a staff route. The session cookie is read here, then the token is checked and the person is
+// looked up in the access records. A session is refused when:
+//   - the token is not a valid, unexpired session from the API,
+//   - the person's access was removed or their password changed after the token was issued,
+//   - the person's role is not one this route allows,
+//   - the hospital is suspended (the platform owner is not tied to a hospital, so it is not checked).
+@Component
+public class StaffAuth {
+
+    public static final String COOKIE = "access_token";
+    public static final String OWNER = "owner";
+    public static final String HOSPITAL_ADMIN = "hospital_admin";
+
+    private final TokenVerifier tokens;
+    private final AccessStore access;
+
+    public StaffAuth(TokenVerifier tokens, AccessStore access) {
+        this.tokens = tokens;
+        this.access = access;
+    }
+
+    public record Principal(String staffId, String role, String hospitalId) {}
+
+    public Principal require(HttpServletRequest request, String... allowedRoles) {
+        String token = cookie(request);
+        if (token == null) throw unauthorized();
+
+        JsonNode claims;
+        try {
+            claims = tokens.verify(token);
+        } catch (TokenVerifier.InvalidTokenException e) {
+            throw unauthorized();
+        }
+
+        String staffId = claims.path("sub").asText(null);
+        String role = claims.path("role").asText(null);
+        String hospitalId = claims.hasNonNull("hospitalId") ? claims.get("hospitalId").asText() : null;
+        if (staffId == null || role == null) throw unauthorized();
+        if (!Arrays.asList(allowedRoles).contains(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role cannot do this");
+        }
+
+        long issuedAt = claims.path("iat").asLong(0);
+        Optional<Instant> notBefore = access.notBefore(staffId);
+        if (notBefore.isPresent() && issuedAt < notBefore.get().getEpochSecond()) throw unauthorized();
+
+        if (!OWNER.equals(role)) {
+            if (hospitalId == null) throw unauthorized();
+            Optional<String> status = access.hospitalStatus(hospitalId);
+            if (status.isPresent() && !"active".equals(status.get())) throw unauthorized();
+        }
+        return new Principal(staffId, role, hospitalId);
+    }
+
+    // The setup token from sign-up. It is signed the same way as a session, but its purpose claim says what it is for.
+    public SetupClaims requireSetup(String token) {
+        JsonNode claims;
+        try {
+            claims = tokens.verify(token);
+        } catch (TokenVerifier.InvalidTokenException e) {
+            throw unauthorized();
+        }
+        if (!"hospital-setup".equals(claims.path("purpose").asText())) throw unauthorized();
+        String hospitalId = claims.path("hospitalId").asText(null);
+        String adminEmail = claims.path("adminEmail").asText(null);
+        if (hospitalId == null || adminEmail == null) throw unauthorized();
+        return new SetupClaims(hospitalId, adminEmail);
+    }
+
+    public record SetupClaims(String hospitalId, String adminEmail) {}
+
+    private static String cookie(HttpServletRequest request) {
+        if (request.getCookies() == null) return null;
+        for (var cookie : request.getCookies()) {
+            if (COOKIE.equals(cookie.getName())) return cookie.getValue();
+        }
+        return null;
+    }
+
+    private static ResponseStatusException unauthorized() {
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Please sign in again");
+    }
+}

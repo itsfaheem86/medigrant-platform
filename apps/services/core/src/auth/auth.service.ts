@@ -1,3 +1,4 @@
+import { revokeStaffSessions } from '../access/access-outbox';
 import {
   BadRequestException,
   ConflictException,
@@ -8,7 +9,6 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes, randomUUID } from 'crypto';
-import { BillingService } from '../billing/billing.service';
 import { MailerService } from '../mail/mailer.service';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -42,7 +42,6 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
-    private readonly billing: BillingService,
     private readonly mailer: MailerService,
   ) {}
 
@@ -197,10 +196,8 @@ export class AuthService {
     if (subscription.status === 'active') throw new ConflictException('This hospital already has a plan');
 
     if (dto.plan === 'pro') {
-      // Check Stripe before changing anything, so a Pro choice cannot leave a hospital with no payment link.
-      this.billing.ensureConfigured();
-      const checkoutUrl = await this.billing.createProCheckoutUrl({ hospitalId, adminEmail, stripeCustomerId: null });
-      return { hospitalId, plan: 'pro' as const, checkoutUrl };
+      // Pro is paid for in the payments service. The admin app takes the setup token there for the checkout link.
+      return { hospitalId, plan: 'pro' as const };
     }
 
     await this.prisma.withTenant({ role: 'owner' }, async (tx) => {
@@ -257,8 +254,8 @@ export class AuthService {
       throw new BadRequestException('This link is invalid or has expired. Request a new one.');
     }
     const passwordHash = await bcrypt.hash(password, 12);
-    await this.prisma.withTenant({ role: 'owner' }, (tx) =>
-      tx.staff.update({
+    await this.prisma.withTenant({ role: 'owner' }, async (tx) => {
+      await tx.staff.update({
         where: { id: staff.id },
         data: {
           passwordHash,
@@ -266,8 +263,9 @@ export class AuthService {
           passwordResetExpiresAt: null,
           passwordChangedAt: new Date(),
         },
-      }),
-    );
+      });
+      await revokeStaffSessions(tx, staff.id);
+    });
     return { ok: true };
   }
 

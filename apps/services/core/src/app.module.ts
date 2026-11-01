@@ -9,6 +9,7 @@ import { ChatModule } from './chat/chat.module';
 import { validateEnv } from './config/env.validation';
 import { HealthModule } from './health/health.module';
 import { MailModule } from './mail/mail.module';
+import { AccessModule } from './access/access.module';
 import { PatientsModule } from './patients/patients.module';
 import { VisitsModule } from './visits/visits.module';
 import { PlatformModule } from './platform/platform.module';
@@ -21,6 +22,7 @@ import { SlotsModule } from './slots/slots.module';
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     PrismaModule,
     MailModule,
+    AccessModule,
     HealthModule,
     AuthModule,
     SlotsModule,

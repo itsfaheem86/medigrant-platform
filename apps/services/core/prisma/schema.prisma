@@ -82,47 +82,9 @@ model Hospital {
   qaEntries         QaEntry[]
   visitNotes        VisitNote[]
   visitAttachments  VisitAttachment[]
-  payments          Payment[]
 }
 
-// Each Stripe invoice. status is paid, failed, or refunded. Every change is kept in the audit schema (see the
-// payment_history migration), so this table holds only the current status.
-model Payment {
-  id                    String       @id @default(cuid())
-  hospitalId            String
-  hospital              Hospital     @relation(fields: [hospitalId], references: [id])
-  subscriptionId        String
-  subscription          Subscription @relation(fields: [subscriptionId], references: [id])
-  stripeInvoiceId       String       @unique
-  stripePaymentIntentId String?
-  amountCents           Int
-  currency              String
-  status                String
-  paidAt                DateTime?
-  createdAt             DateTime     @default(now())
-  updatedAt             DateTime     @default(now())
-  eventId               String?
-  updatedBy             String       @default("system")
 
-  @@index([hospitalId, createdAt])
-}
-
-// Every Stripe event we received, with its outcome and payload. Stripe retries show up as the same row, with more attempts.
-model WebhookEvent {
-  id            String    @id @default(cuid())
-  stripeEventId String    @unique
-  eventType     String
-  status        String
-  attempts      Int       @default(0)
-  error         String?
-  payload       Json
-  receivedAt    DateTime  @default(now())
-  processedAt   DateTime?
-  resolvedAt    DateTime?
-  resolvedBy    String?
-
-  @@index([status])
-}
 
 model Subscription {
   id                   String             @id @default(cuid())
@@ -131,13 +93,10 @@ model Subscription {
   planId               String
   plan                 Plan               @relation(fields: [planId], references: [id])
   status               SubscriptionStatus
-  stripeCustomerId     String?            @unique
-  stripeSubscriptionId String?            @unique
-  currentPeriodEnd     DateTime?
   eventId              String?
   updatedBy            String             @default("system")
-  cancelAtPeriodEnd    Boolean            @default(false)
-  payments             Payment[]
+  // The payments service's version of this row, from the last billing event applied here. Older events are ignored.
+  syncedVersion        BigInt             @default(0)
 }
 
 // hospitalId is null only for the Medigrant owner.
@@ -345,6 +304,21 @@ model EmailOutbox {
   type          String
   to            String
   data          Json?
+  status        String    @default("pending") // pending | sent
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  sentAt        DateTime?
+
+  @@index([status, nextAttemptAt])
+}
+
+// Access changes waiting to be published to the payments service (see access-relay.service.ts). Written in the same
+// transaction as the change, so a revocation cannot be lost to a queue outage.
+model AccessOutbox {
+  id            String    @id
+  body          Json
   status        String    @default("pending") // pending | sent
   attempts      Int       @default(0)
   nextAttemptAt DateTime  @default(now())

@@ -37,6 +37,12 @@ data "aws_iam_policy_document" "api" {
     resources = [aws_sqs_queue.notifications.arn]
   }
 
+  # Reads billing changes from the payments service, to keep its copy of subscriptions and payments up to date.
+  statement {
+    actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ChangeMessageVisibility"]
+    resources = [aws_sqs_queue.billing.arn]
+  }
+
   # Titan embeddings for the assistant's Q&A retrieval. Foundation model ARNs have no account ID.
   statement {
     actions   = ["bedrock:InvokeModel"]
@@ -107,7 +113,7 @@ data "aws_iam_policy_document" "notifications_assume" {
 
 data "aws_iam_policy_document" "notifications" {
   statement {
-    actions = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ChangeMessageVisibility"]
+    actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ChangeMessageVisibility"]
     resources = [aws_sqs_queue.notifications.arn]
   }
 
@@ -126,4 +132,53 @@ resource "aws_iam_role_policy" "notifications" {
   name   = "${var.cluster_name}-notifications"
   role   = aws_iam_role.notifications.id
   policy = data.aws_iam_policy_document.notifications.json
+}
+
+# Role for the payments service. It holds the Stripe key (in the Kubernetes secret, not here) and publishes to the two
+# queues: email for the notifications worker, and billing changes for the API.
+data "aws_iam_policy_document" "payments_assume" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [module.eks.oidc_provider_arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${module.eks.oidc_provider}:sub"
+      values   = ["system:serviceaccount:${var.payments_namespace}:${var.payments_service_account}"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${module.eks.oidc_provider}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "payments" {
+  statement {
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.notifications.arn, aws_sqs_queue.billing.arn]
+  }
+
+  # Reads access changes from the API.
+  statement {
+    actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ChangeMessageVisibility"]
+    resources = [aws_sqs_queue.access.arn]
+  }
+}
+
+resource "aws_iam_role" "payments" {
+  name               = "${var.cluster_name}-payments"
+  assume_role_policy = data.aws_iam_policy_document.payments_assume.json
+}
+
+resource "aws_iam_role_policy" "payments" {
+  name   = "${var.cluster_name}-payments"
+  role   = aws_iam_role.payments.id
+  policy = data.aws_iam_policy_document.payments.json
 }

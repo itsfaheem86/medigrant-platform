@@ -1,0 +1,87 @@
+package com.medigrant.payments.api;
+
+import com.medigrant.payments.auth.StaffAuth;
+import com.medigrant.payments.billing.BillingOperations;
+import com.medigrant.payments.billing.PaymentQueries;
+import com.medigrant.payments.config.PaymentsProperties;
+import com.medigrant.payments.webhook.StripeWebhookService;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+// The platform owner's billing views and tools. Every route needs the owner role.
+@RestController
+@RequestMapping("/api/payments/platform")
+public class PlatformBillingController {
+
+    private final StaffAuth auth;
+    private final PaymentQueries payments;
+    private final BillingOperations billing;
+    private final StripeWebhookService webhooks;
+    private final PaymentsProperties props;
+
+    public PlatformBillingController(StaffAuth auth, PaymentQueries payments, BillingOperations billing,
+                                     StripeWebhookService webhooks, PaymentsProperties props) {
+        this.auth = auth;
+        this.payments = payments;
+        this.billing = billing;
+        this.webhooks = webhooks;
+        this.props = props;
+    }
+
+    @GetMapping("/payments")
+    public List<PaymentQueries.PaymentView> allPayments(HttpServletRequest request) {
+        auth.require(request, StaffAuth.OWNER);
+        return payments.all(100);
+    }
+
+    // The latest payment for each hospital in the list. Hospitals with none are absent from the response.
+    @GetMapping("/payments/latest")
+    public Map<String, PaymentQueries.PaymentView> latest(HttpServletRequest request,
+                                                          @RequestParam(defaultValue = "") String hospitalIds) {
+        auth.require(request, StaffAuth.OWNER);
+        List<String> ids = Arrays.stream(hospitalIds.split(",")).map(String::trim).filter(s -> !s.isEmpty()).distinct().toList();
+        return payments.latestFor(ids);
+    }
+
+    @GetMapping("/payments/{invoiceId}/receipt")
+    public Map<String, String> receipt(HttpServletRequest request, @PathVariable String invoiceId) {
+        auth.require(request, StaffAuth.OWNER);
+        return Map.of("url", billing.receiptUrl(invoiceId));
+    }
+
+    // Monthly recurring revenue from active Pro subscriptions, in cents.
+    @GetMapping("/revenue")
+    public Map<String, Object> revenue(HttpServletRequest request) {
+        auth.require(request, StaffAuth.OWNER);
+        long active = payments.activeProSubscriptions();
+        return Map.of("currency", "usd", "activeProSubscriptions", active,
+                "monthlyRecurringCents", active * props.proPriceCents());
+    }
+
+    @GetMapping("/webhook-events")
+    public List<Map<String, Object>> webhookEvents(HttpServletRequest request) {
+        auth.require(request, StaffAuth.OWNER);
+        return webhooks.needingAttention();
+    }
+
+    @PostMapping("/webhook-events/{eventId}/retry")
+    public Map<String, Object> retry(HttpServletRequest request, @PathVariable String eventId) {
+        auth.require(request, StaffAuth.OWNER);
+        return webhooks.retry(eventId);
+    }
+
+    @PostMapping("/webhook-events/{eventId}/resolve")
+    public Map<String, Object> resolve(HttpServletRequest request, @PathVariable String eventId) {
+        var who = auth.require(request, StaffAuth.OWNER);
+        webhooks.resolve(eventId, "staff:" + who.staffId());
+        return Map.of("eventId", eventId, "status", "resolved");
+    }
+}

@@ -1,0 +1,88 @@
+# Payments service: Stripe checkout, the Stripe webhook, subscriptions, and payment records. It holds the Stripe key and
+# its own database. Apply after base.yaml (it uses the medigrant namespace and the shared medigrant-config map):
+#   kubectl apply -f deploy/k8s/payments.yaml
+# Replace REGISTRY and TAG, and replace PAYMENTS_ROLE_ARN with the payments_role_arn output of deploy/terraform.
+# Secret values are never stored here. See secret.example.yaml.
+#
+# The Stripe webhook and the admin app's payment reads reach this service through the ingress (see base.yaml). Everything else
+# on the API host still goes to the API.
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: medigrant-payments
+  namespace: medigrant
+  annotations:
+    eks.amazonaws.com/role-arn: PAYMENTS_ROLE_ARN
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments
+  namespace: medigrant
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: payments }
+  template:
+    metadata:
+      labels: { app: payments }
+    spec:
+      serviceAccountName: medigrant-payments
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: payments
+          image: REGISTRY/medigrant-payments:TAG
+          ports:
+            - containerPort: 3003
+          envFrom:
+            - configMapRef: { name: medigrant-config }
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod
+            - name: PORT
+              value: "3003"
+            - name: PRO_PRICE_CENTS
+              value: "2900"
+            - name: PRO_PRICE_CENTS
+              value: "2900"
+            - name: PAYMENTS_DB_URL
+              valueFrom: { secretKeyRef: { name: medigrant-secrets, key: PAYMENTS_DB_URL } }
+            - name: PAYMENTS_DB_USER
+              valueFrom: { secretKeyRef: { name: medigrant-secrets, key: PAYMENTS_DB_USER } }
+            - name: PAYMENTS_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: medigrant-secrets, key: PAYMENTS_DB_PASSWORD } }
+            - name: STRIPE_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: medigrant-secrets, key: STRIPE_SECRET_KEY } }
+            - name: STRIPE_WEBHOOK_SECRET
+              valueFrom: { secretKeyRef: { name: medigrant-secrets, key: STRIPE_WEBHOOK_SECRET } }
+            - name: STRIPE_PRO_PRICE_ID
+              valueFrom: { secretKeyRef: { name: medigrant-secrets, key: STRIPE_PRO_PRICE_ID } }
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: medigrant-secrets, key: JWT_SECRET } }
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 3003 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health, port: 3003 }
+            initialDelaySeconds: 40
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments
+  namespace: medigrant
+spec:
+  selector: { app: payments }
+  ports:
+    - port: 80
+      targetPort: 3003

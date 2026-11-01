@@ -3,6 +3,9 @@ import type { Role } from '@medigrant/shared';
 
 // Session lives in an httpOnly cookie set by the API, so every request sends credentials.
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001/api';
+// Payments (invoices, receipts, card, plan changes) are served by the payments service. In production that is the same
+// host as the API, under /api/payments. In development it runs on its own port, so set VITE_PAYMENTS_URL.
+export const PAYMENTS_URL = import.meta.env.VITE_PAYMENTS_URL ?? `${API_URL}/payments`;
 
 export type { Role };
 // timezone is the zone this person sees times in: their own choice, or the hospital's. hospitalTimezone is the
@@ -205,9 +208,23 @@ export type PlatformHospital = {
 
 export type Revenue = { currency: string; activeProSubscriptions: number; monthlyRecurringCents: number };
 
+const coreBase = fetchBaseQuery({ baseUrl: API_URL, credentials: 'include' });
+const paymentsBase = fetchBaseQuery({ baseUrl: PAYMENTS_URL, credentials: 'include' });
+
+// Paths that start with /payments go to the payments service, with the prefix removed. Everything else goes to the API.
+// Both use the same session cookie.
+const baseQuery: typeof coreBase = (args, api, extra) => {
+  if (typeof args === 'string') {
+    return args.startsWith('/payments/') ? paymentsBase(args.slice('/payments'.length), api, extra) : coreBase(args, api, extra);
+  }
+  return args.url.startsWith('/payments/')
+    ? paymentsBase({ ...args, url: args.url.slice('/payments'.length) }, api, extra)
+    : coreBase(args, api, extra);
+};
+
 export const api = createApi({
   reducerPath: 'api',
-  baseQuery: fetchBaseQuery({ baseUrl: API_URL, credentials: 'include' }),
+  baseQuery,
   tagTypes: ['Me', 'Staff', 'Bookings', 'Qa', 'PlatformQa', 'Billing', 'Platform', 'HospitalProfile', 'Visit'],
   endpoints: (build) => ({
     me: build.query<Me, void>({ query: () => '/auth/me', providesTags: ['Me'] }),
@@ -369,52 +386,107 @@ export const api = createApi({
       invalidatesTags: ['Me'],
     }),
 
-    currentPlan: build.query<CurrentPlan, void>({ query: () => '/admin/billing', providesTags: ['Billing'] }),
-    startCheckout: build.mutation<{ url: string }, void>({
-      query: () => ({ url: '/admin/billing/checkout', method: 'POST' }),
+    // The plan comes from the API. The renewal date and the card status come from the payments service. One screen, two calls.
+    currentPlan: build.query<CurrentPlan, void>({
+      queryFn: async (_arg, _api, _extra, baseQuery) => {
+        const plan = await baseQuery('/admin/billing');
+        if (plan.error) return { error: plan.error };
+        const sub = await baseQuery('/payments/hospital/subscription');
+        if (sub.error) return { error: sub.error };
+        const details = sub.data as { cancelAtPeriodEnd: boolean; currentPeriodEnd: string; canUpdatePaymentMethod: boolean };
+        return {
+          data: {
+            ...(plan.data as CurrentPlan),
+            cancelAtPeriodEnd: details.cancelAtPeriodEnd,
+            currentPeriodEnd: details.currentPeriodEnd || null,
+            canUpdatePaymentMethod: details.canUpdatePaymentMethod,
+          },
+        };
+      },
+      providesTags: ['Billing'],
     }),
-    billingPayments: build.query<PaymentRow[], void>({ query: () => '/admin/billing/payments', providesTags: ['Billing'] }),
+    startCheckout: build.mutation<{ url: string }, void>({
+      query: () => ({ url: '/payments/hospital/checkout', method: 'POST' }),
+    }),
+    startSignupCheckout: build.mutation<{ url: string }, { setupToken: string }>({
+      query: (body) => ({ url: '/payments/signup/checkout', method: 'POST', body }),
+    }),
+    billingPayments: build.query<PaymentRow[], void>({ query: () => '/payments/hospital/payments', providesTags: ['Billing'] }),
     // Stripe's receipt links expire, so these are never cached.
     paymentReceipt: build.query<{ url: string }, string>({
-      query: (id) => `/admin/billing/payments/${id}/receipt`,
+      query: (id) => `/payments/hospital/payments/${id}/receipt`,
       keepUnusedDataFor: 0,
     }),
     requestCancel: build.mutation<{ cancelAtPeriodEnd: boolean }, void>({
-      query: () => ({ url: '/admin/billing/cancel', method: 'POST' }),
+      query: () => ({ url: '/payments/hospital/cancel', method: 'POST' }),
       invalidatesTags: ['Billing'],
     }),
     paymentMethodPortal: build.mutation<{ url: string }, void>({
-      query: () => ({ url: '/admin/billing/payment-method', method: 'POST' }),
+      query: () => ({ url: '/payments/hospital/payment-method', method: 'POST' }),
     }),
     requestResume: build.mutation<{ cancelAtPeriodEnd: boolean }, void>({
-      query: () => ({ url: '/admin/billing/resume', method: 'POST' }),
+      query: () => ({ url: '/payments/hospital/resume', method: 'POST' }),
       invalidatesTags: ['Billing'],
     }),
 
+    // Each hospital's latest payment comes from the payments service, joined here, so the page keeps its shape.
     platformHospitals: build.query<PlatformHospital[], void>({
-      query: () => '/platform/hospitals',
+      queryFn: async (_arg, _api, _extra, baseQuery) => {
+        const hospitals = await baseQuery('/platform/hospitals');
+        if (hospitals.error) return { error: hospitals.error };
+        const list = hospitals.data as PlatformHospital[];
+        const ids = list.map((h) => h.id).join(',');
+        const latest = ids
+          ? await baseQuery(`/payments/platform/payments/latest?hospitalIds=${encodeURIComponent(ids)}`)
+          : { data: {} };
+        if (latest.error) return { error: latest.error };
+        const byHospital = latest.data as Record<string, PaymentRow & { hospitalId: string }>;
+        return {
+          data: list.map((h) => {
+            const p = byHospital[h.id];
+            return { ...h, payments: p ? [{ status: p.status, amountCents: p.amountCents, currency: p.currency, paidAt: p.paidAt }] : [] };
+          }),
+        };
+      },
       providesTags: ['Platform'],
     }),
     setHospitalStatus: build.mutation<{ id: string; status: string }, { id: string; status: 'active' | 'suspended' }>({
       query: ({ id, status }) => ({ url: `/platform/hospitals/${id}/status`, method: 'PATCH', body: { status } }),
       invalidatesTags: ['Platform'],
     }),
-    revenue: build.query<Revenue, void>({ query: () => '/platform/revenue', providesTags: ['Platform'] }),
-    platformPayments: build.query<PlatformPaymentRow[], void>({ query: () => '/platform/payments', providesTags: ['Platform'] }),
+    revenue: build.query<Revenue, void>({ query: () => '/payments/platform/revenue', providesTags: ['Platform'] }),
+    // Each payment's hospital name comes from the platform hospital list, joined here.
+    platformPayments: build.query<PlatformPaymentRow[], void>({
+      queryFn: async (_arg, _api, _extra, baseQuery) => {
+        const payments = await baseQuery('/payments/platform/payments');
+        if (payments.error) return { error: payments.error };
+        const hospitals = await baseQuery('/platform/hospitals');
+        if (hospitals.error) return { error: hospitals.error };
+        const names = new Map((hospitals.data as PlatformHospital[]).map((h) => [h.id, { name: h.name, slug: h.slug }]));
+        const rows = payments.data as (PaymentRow & { hospitalId: string })[];
+        return {
+          data: rows.map((p) => ({
+            ...p,
+            hospital: names.get(p.hospitalId) ?? { name: 'Unknown hospital', slug: '' },
+          })),
+        };
+      },
+      providesTags: ['Platform'],
+    }),
     platformPaymentReceipt: build.query<{ url: string }, string>({
-      query: (id) => `/platform/payments/${id}/receipt`,
+      query: (id) => `/payments/platform/payments/${id}/receipt`,
       keepUnusedDataFor: 0,
     }),
     platformWebhookEvents: build.query<WebhookEventRow[], void>({
-      query: () => '/platform/webhook-events',
+      query: () => '/payments/platform/webhook-events',
       providesTags: ['Platform'],
     }),
     retryWebhookEvent: build.mutation<{ stripeEventId: string; status: string; error: string | null }, string>({
-      query: (id) => ({ url: `/platform/webhook-events/${id}/retry`, method: 'POST' }),
+      query: (id) => ({ url: `/payments/platform/webhook-events/${id}/retry`, method: 'POST' }),
       invalidatesTags: ['Platform'],
     }),
     resolveWebhookEvent: build.mutation<{ stripeEventId: string; status: string }, string>({
-      query: (id) => ({ url: `/platform/webhook-events/${id}/resolve`, method: 'POST' }),
+      query: (id) => ({ url: `/payments/platform/webhook-events/${id}/resolve`, method: 'POST' }),
       invalidatesTags: ['Platform'],
     }),
 
@@ -495,6 +567,7 @@ export const {
   useRemoveNoteAttachmentMutation,
   useCurrentPlanQuery,
   useStartCheckoutMutation,
+  useStartSignupCheckoutMutation,
   useBillingPaymentsQuery,
   useLazyPaymentReceiptQuery,
   useRequestCancelMutation,

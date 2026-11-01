@@ -20,6 +20,8 @@ Record these outputs for the next steps: `uploads_bucket`, `api_role_arn`, `noti
 
 ## 3. Create the databases (once)
 
+The payments service has its own database as well: `medigrant_payments`, with its own role. Its Flyway migrations run when the service starts.
+
 The API uses `medigrant` (roles `medigrant_app` and the RDS master). The worker uses its own `medigrant_notifications`
 database and role. Create the role with a password from Secrets Manager, and never write the password into a file.
 
@@ -54,6 +56,31 @@ The API's migrate job in `base.yaml` runs before the API rolls out.
 - `GET https://<api>/api/health` returns `{"status":"ok"}`.
 - A password reset sends an email, and the `EmailOutbox` row goes to `sent`.
 - The `Notification` table in `medigrant_notifications` shows the same id as `sent`.
+
+## Payments split: order of steps
+
+1. Copy the billing records out of the API database, before any migration drops its payment table. Run the backfill
+   script first (below). In the dev database this has already been done.
+2. Run the migrations for both services. The API migration drops its payment table and the Stripe columns.
+3. Make sure both services have the same JWT_SECRET, and both have ACCESS_QUEUE_URL.
+4. Route /api/payments on the API host to the payments service. base.yaml does this. The admin app reads payments from there.
+5. For local development, set VITE_PAYMENTS_URL=http://localhost:3003/api/payments for the admin app, and CORS_ORIGINS on the
+   payments service (the admin origin).
+
+## Copy existing billing records (once, before the first live Stripe event)
+
+Hospitals that already have a subscription or payment in the API database must also be known to the payments service.
+Otherwise their later Stripe events are ignored. Run this once, after the payments service's migrations have run, and
+before the Stripe webhook is switched to the payments service. It is safe to run again.
+
+    cd apps/services/core
+    API_DATABASE_URL=<api database, owner or superuser>     PAYMENTS_DATABASE_URL=<payments database, medigrant_payments role>     node scripts/backfill-billing.js
+
+## Stripe webhook endpoint
+
+Stripe must now send webhooks to the payments service, through the API host:
+`https://<api-host>/api/billing/webhook`. Update the endpoint in the Stripe dashboard before the first live payment, and
+keep the signing secret in the payments service's secret. The old path on the API returns 404.
 
 ## Open decisions before step 2
 

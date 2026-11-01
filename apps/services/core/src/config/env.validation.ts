@@ -17,10 +17,9 @@ class EnvironmentVariables {
   @IsString()
   CORS_ORIGINS: string = '';
 
-  // Stripe is optional at startup. Billing endpoints return 503 when these are missing.
-  @IsOptional() @IsString() STRIPE_SECRET_KEY?: string;
-  @IsOptional() @IsString() STRIPE_WEBHOOK_SECRET?: string;
-  @IsOptional() @IsString() STRIPE_PRO_PRICE_ID?: string;
+  // Billing changes from the payments service, and the queue that carries access changes to it.
+  @IsOptional() @IsString() ACCESS_QUEUE_URL?: string;
+  @IsOptional() @IsString() BILLING_QUEUE_URL?: string;
 
   // Where Stripe sends the browser after checkout.
   @IsOptional() @IsString() APP_PUBLIC_URL?: string;
@@ -53,6 +52,8 @@ export function validateEnv(config: Record<string, unknown>) {
   if (validated.NODE_ENV === 'production') {
     const problems: string[] = [];
     if (!validated.SQS_QUEUE_URL) problems.push('SQS_QUEUE_URL is required');
+    if (!validated.ACCESS_QUEUE_URL) problems.push('ACCESS_QUEUE_URL is required');
+    if (!validated.BILLING_QUEUE_URL) problems.push('BILLING_QUEUE_URL is required');
     if (validated.SQS_ENDPOINT) problems.push('SQS_ENDPOINT must not be set (it points at local ElasticMQ)');
     if (problems.length > 0) throw new Error(`Refusing to start in production: ${problems.join('; ')}`);
   }

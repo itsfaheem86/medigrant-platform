@@ -69,3 +69,15 @@ variable "notifications_service_account" {
   type        = string
   default     = "medigrant-notifications"
 }
+
+variable "payments_namespace" {
+  description = "Kubernetes namespace of the payments service. Must match deploy/k8s/payments.yaml"
+  type        = string
+  default     = "medigrant"
+}
+
+variable "payments_service_account" {
+  description = "Kubernetes service account the payments service runs as. Must match deploy/k8s/payments.yaml"
+  type        = string
+  default     = "medigrant-payments"
+}

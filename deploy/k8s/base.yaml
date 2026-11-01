@@ -28,6 +28,11 @@ data:
   # notifications_queue_url output of deploy/terraform.
   SQS_REGION: "ap-southeast-2"
   SQS_QUEUE_URL: "QUEUE_URL"
+  NOTIFICATIONS_QUEUE_URL: "QUEUE_URL"
+  # Billing changes from the payments service (subscription copy), read by the API.
+  BILLING_QUEUE_URL: "QUEUE_URL_BILLING"
+  # Access changes (removed staff, suspended hospitals) from the API, read by the payments service.
+  ACCESS_QUEUE_URL: "QUEUE_URL_ACCESS"
   # Where Stripe webhook alerts go. Set to the on-call developer's address for each environment.
   OPS_ALERT_EMAIL: "itsfaheem86@gmail.com"
   API_PUBLIC_URL: "https://api.example.com"
@@ -71,12 +76,6 @@ spec:
               valueFrom: { secretKeyRef: { name: medigrant-secrets, key: DATABASE_APP_URL } }
             - name: JWT_SECRET
               valueFrom: { secretKeyRef: { name: medigrant-secrets, key: JWT_SECRET } }
-            - name: STRIPE_SECRET_KEY
-              valueFrom: { secretKeyRef: { name: medigrant-secrets, key: STRIPE_SECRET_KEY } }
-            - name: STRIPE_WEBHOOK_SECRET
-              valueFrom: { secretKeyRef: { name: medigrant-secrets, key: STRIPE_WEBHOOK_SECRET } }
-            - name: STRIPE_PRO_PRICE_ID
-              valueFrom: { secretKeyRef: { name: medigrant-secrets, key: STRIPE_PRO_PRICE_ID } }
             - name: ANTHROPIC_API_KEY
               valueFrom: { secretKeyRef: { name: medigrant-secrets, key: ANTHROPIC_API_KEY } }
           readinessProbe:
@@ -269,6 +268,13 @@ spec:
     - host: api.example.com
       http:
         paths:
+          # Stripe sends webhooks here. Exact match only, so no other path reaches the payments service.
+          - path: /api/payments
+            pathType: Prefix
+            backend: { service: { name: payments, port: { number: 80 } } }
+          - path: /api/billing/webhook
+            pathType: Exact
+            backend: { service: { name: payments, port: { number: 80 } } }
           - path: /
             pathType: Prefix
             backend: { service: { name: api, port: { number: 80 } } }

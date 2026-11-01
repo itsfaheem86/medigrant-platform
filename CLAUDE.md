@@ -24,7 +24,8 @@ Medigrant is a multi-hospital appointment booking platform. Hospitals self-regis
 
 pnpm workspace. Root `package.json` has scripts only. Install each package's dependencies inside that package (or with `pnpm --filter`), never at the root.
 
-- `apps/services/core`: NestJS 12, REST under `/api`, Prisma 7, class-validator, Stripe, Anthropic SDK.
+- `apps/services/core`: NestJS 12, REST under `/api`, Prisma 7, class-validator, Anthropic SDK. Holds no Stripe key.
+- `apps/services/payments`: Spring Boot 4 (Java 21), REST under `/api`. Owns Stripe: checkout, the webhook, the billing portal, subscriptions and payments. Its own database (`medigrant_payments`). Holds the Stripe key.
 - `apps/services/notifications`: worker, no HTTP. Reads the SQS notification queue, sends email through SES, and records each email in its own database (`medigrant_notifications`, separate from the API's). Failed sends stay on the queue and move to the dead-letter queue after 5 tries.
 - `apps/client/admin`: React + Vite portal. Hospital staff views and the owner's platform view. Redux Toolkit with RTK Query. Routes are gated by role in `src/App.tsx`, and the API enforces the same rules.
 - `apps/client/patient`: Next.js 16 (App Router) marketplace. Server components fetch from the API. Imports `ChatPanel` from `@medigrant/chatbot/panel`.
@@ -67,9 +68,13 @@ Rules that span files:
 
 ### Billing
 
-- Stripe Checkout for Pro. Free signups are active at once. Pro signups stay `pending` until the webhook confirms payment.
-- `POST /api/billing/webhook` checks the Stripe signature over the raw body. The state changes live in `apply-stripe-event.ts`, which has no Nest imports so it can be tested.
-- Endpoints that touch Stripe return 503 when it is not configured.
+- Payments live in the payments service only: Stripe, invoices, the card on file, renewal and cancellation, and the owner's payment and revenue views. Core holds no payment data.
+- Core keeps a plan copy (plan code, status, activation) because its own checks need it: plan limits, sign-in (the plan step), and the chatbot's embed permission. It is updated from the billing queue, and each row carries the payments version (syncedVersion).
+- The admin app calls the payments service directly, under /api/payments, through the same host. Reads and writes both go there. The admin's session cookie is checked by the payments service itself, against the same JWT secret. Core's plan page is still /api/admin/billing.
+- The payments service refuses a session that was issued before the person's access was removed, or whose hospital is not active. Core publishes those changes to the access queue, in the same transaction as the change (AccessOutbox, relayed by AccessRelay).
+- Stripe sends webhooks to POST /api/billing/webhook on the payments service. It checks the Stripe signature over the raw body. The state changes live in BillingEventProcessor.
+- Sign-up for Pro: the admin app takes the setup token from the sign-up step and asks the payments service for the checkout link (POST /api/payments/signup/checkout).
+- Each payments change is written to an outbox in the same transaction, and published to the billing queue (plan copy) or the notifications queue (email) after the commit.
 
 ## Commands
 

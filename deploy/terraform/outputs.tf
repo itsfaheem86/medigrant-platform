@@ -45,3 +45,18 @@ output "notifications_role_arn" {
   description = "Set as the eks.amazonaws.com/role-arn annotation on the medigrant-notifications service account"
   value       = aws_iam_role.notifications.arn
 }
+
+output "billing_queue_url" {
+  description = "Set as BILLING_QUEUE_URL in the API config map and the payments service config map"
+  value       = aws_sqs_queue.billing.url
+}
+
+output "payments_role_arn" {
+  description = "Set as the eks.amazonaws.com/role-arn annotation on the medigrant-payments service account"
+  value       = aws_iam_role.payments.arn
+}
+
+output "access_queue_url" {
+  description = "Set as ACCESS_QUEUE_URL in the config maps of the API and the payments service"
+  value       = aws_sqs_queue.access.url
+}

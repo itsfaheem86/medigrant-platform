@@ -10,7 +10,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/password-input';
 import { getErrorMessage } from '@/lib/errors';
-import { useChoosePlanMutation, useHospitalSlugAvailableQuery, useRegisterHospitalMutation } from '@/services/api';
+import {
+  useChoosePlanMutation,
+  useHospitalSlugAvailableQuery,
+  useRegisterHospitalMutation,
+  useStartSignupCheckoutMutation,
+} from '@/services/api';
 import { ACCOUNT_STEP, PLAN_STEP, STEPS, schema, type FormValues } from '@/features/auth/registration-steps';
 import { Progress } from '@/features/auth/components/registration-progress';
 import { Field } from '@/features/auth/components/form-field';
@@ -112,6 +117,7 @@ function isStatus(err: unknown, status: number) {
 export function RegisterPage() {
   const [register, { isLoading: registering }] = useRegisterHospitalMutation();
   const [choosePlan, { isLoading: choosing }] = useChoosePlanMutation();
+  const [startSignupCheckout] = useStartSignupCheckoutMutation();
   const [done, setDone] = useState(false);
   const location = useLocation();
   const [draft] = useState<Draft | null>(() => resumeDraft(location.state) ?? loadDraft());
@@ -213,8 +219,10 @@ export function RegisterPage() {
     try {
       const result = await choosePlan({ setupToken: setup.setupToken, plan }).unwrap();
       clearDraft();
-      if (result.checkoutUrl) {
-        window.location.assign(result.checkoutUrl);
+      if (result.plan === 'pro') {
+        // Pro is paid for in the payments service. Its checkout link needs the setup token from this step.
+        const { url } = await startSignupCheckout({ setupToken: setup.setupToken }).unwrap();
+        window.location.assign(url);
         return;
       }
       // Free: the API has already signed the admin in. Reload so the app picks up the session and opens the dashboard.

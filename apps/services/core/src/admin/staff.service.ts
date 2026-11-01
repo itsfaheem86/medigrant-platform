@@ -1,3 +1,4 @@
+import { revokeStaffSessions } from '../access/access-outbox';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { assertCanAddDoctor } from '../billing/plan-limits';
@@ -72,6 +73,8 @@ export class StaffService {
       }
 
       await tx.staff.update({ where: { id: staffId }, data: { deactivatedAt: active ? null : new Date() } });
+      // Their sessions in the payments service stop working as well, not only at the next request here.
+      if (!active) await revokeStaffSessions(tx, staffId);
       if (staff.doctor) await tx.doctor.update({ where: { id: staff.doctor.id }, data: { active } });
       return { id: staffId, active };
     });

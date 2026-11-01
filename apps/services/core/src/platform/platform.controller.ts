@@ -36,38 +36,6 @@ export class PlatformController {
     return this.platform.plans();
   }
 
-  @Get('revenue')
-  revenue() {
-    return this.platform.revenue();
-  }
-
-  @Get('payments')
-  payments() {
-    return this.platform.payments();
-  }
-
-  @Get('payments/:id/receipt')
-  paymentReceipt(@Param('id') id: string) {
-    return this.platform.paymentReceiptUrl(id);
-  }
-
-  @Get('webhook-events')
-  webhookEvents() {
-    return this.platform.webhookEventsNeedingAttention();
-  }
-
-  @Post('webhook-events/:id/retry')
-  @HttpCode(200)
-  retryWebhookEvent(@Param('id') id: string) {
-    return this.platform.retryWebhookEvent(id);
-  }
-
-  @Post('webhook-events/:id/resolve')
-  @HttpCode(200)
-  resolveWebhookEvent(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return this.platform.resolveWebhookEvent(id, user.sub);
-  }
-
   @Get('qa')
   qaList() {
     return this.platform.qaList();

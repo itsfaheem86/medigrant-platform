@@ -1,3 +1,4 @@
+import { revokeStaffSessions } from '../access/access-outbox';
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
@@ -40,6 +41,8 @@ export class ProfileService {
         if (!valid) throw new UnauthorizedException('Current password is incorrect');
       }
 
+      // A new password ends sessions issued before it, in the payments service as well.
+      if (passwordHash) await revokeStaffSessions(tx, user.sub);
       return tx.staff.update({
         where: { id: user.sub },
         data: {
