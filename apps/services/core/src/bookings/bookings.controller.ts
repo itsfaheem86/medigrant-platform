@@ -30,6 +30,12 @@ export class BookingsController {
     return this.bookings.receipt(id, token);
   }
 
+  // A fresh payment token for a card booking still waiting to be paid. The token comes from the booking response.
+  @Get(':id/payment-token')
+  paymentToken(@Param('id') id: string, @Query('token') token: string) {
+    return this.bookings.guestPaymentToken(id, token);
+  }
+
   // A signed-in patient's booking is saved to their account. A guest booking has no patient.
   @Post()
   async create(@Body() dto: CreateBookingDto, @Req() req: Request) {

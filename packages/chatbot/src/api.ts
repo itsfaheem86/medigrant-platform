@@ -11,6 +11,8 @@ export type Proposal = {
   localStart: string;
   reason: string | null;
   visitType: 'in_person' | 'video';
+  // The consultation fee, and whether the hospital takes cards online. null when the visit is free.
+  fee?: { amountCents: number; currency: string; cardAvailable: boolean } | null;
 };
 
 export type MessageResponse = { reply: string; proposal: Proposal | null };
@@ -19,7 +21,34 @@ export type ConfirmDetails = {
   patientName: string;
   patientEmail: string;
   patientPhone?: string;
+  // For a visit with a fee: pay now by card, or at the hospital.
+  paymentMethod?: 'card' | 'cash';
 };
+
+export type ConfirmedBooking = {
+  id: string;
+  startUtc: string;
+  endUtc: string;
+  status: string;
+  confirmationUrl: string;
+  // Set for a card booking. The payments service opens Stripe's checkout with it.
+  paymentToken: string | null;
+};
+
+// An amount in cents, in the given ISO currency, for display.
+export function formatMoney(cents: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100);
+  } catch {
+    return `${(cents / 100).toFixed(2)} ${currency.toUpperCase()}`;
+  }
+}
+
+// Opens Stripe's checkout for a card booking. No cookie is sent: the payment token is the proof.
+export async function startCardCheckout(paymentsBase: string, paymentToken: string): Promise<string> {
+  const { url } = await post<{ url: string }>(`${paymentsBase}/bookings/checkout`, { paymentToken });
+  return url;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -100,7 +129,7 @@ export function confirmBooking(
   details: ConfirmDetails,
   hospitalKey?: string,
 ) {
-  return post<{ id: string; startUtc: string; endUtc: string; status: string; confirmationUrl: string }>(`${apiBase}/chat/confirm`, {
+  return post<ConfirmedBooking>(`${apiBase}/chat/confirm`, {
     doctorId: proposal.doctorId,
     startUtc: proposal.startUtc,
     reason: proposal.reason ?? undefined,

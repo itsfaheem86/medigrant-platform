@@ -139,6 +139,8 @@ export class StaffService {
           offersInPerson: true,
           offersVideo: true,
           minNoticeMinutes: true,
+          feeCents: true,
+          hospital: { select: { currency: true } },
           workingHours: {
             orderBy: [{ weekday: 'asc' }, { startMinute: 'asc' }],
             select: { weekday: true, startMinute: true, endMinute: true },
@@ -203,6 +205,10 @@ export class StaffService {
         const inPerson = dto.offersInPerson ?? current.offersInPerson;
         const video = dto.offersVideo ?? current.offersVideo;
         if (!inPerson && !video) throw new BadRequestException('A doctor must offer in-person or video visits, or both');
+        // The hospital sets what a visit costs. A doctor edits their own schedule, not their fee.
+        if (dto.feeCents !== undefined && user.role === 'doctor') {
+          throw new ForbiddenException('Only an admin or manager can change the consultation fee');
+        }
         if (dto.slug !== undefined) {
           const [row] = await tx.$queryRaw<{ taken: boolean }[]>`SELECT doctor_slug_taken(${dto.slug}, ${doctorId}) AS taken`;
           if (row.taken) throw new ConflictException('That profile link is already in use. Try another.');
@@ -218,6 +224,7 @@ export class StaffService {
             durationMinutes: true,
             bufferMinutes: true,
             minNoticeMinutes: true,
+            feeCents: true,
             offersInPerson: true,
             offersVideo: true,
           },

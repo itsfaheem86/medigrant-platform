@@ -13,6 +13,8 @@ export const settingsSchema = z.object({
   slotIntervalMinutes: z.number().int().min(5).max(240),
   bufferMinutes: z.number().int().min(0).max(120),
   minNoticeMinutes: z.number().int().min(0).max(10080),
+  // The consultation fee in the hospital's currency (for example 50 or 49.95). Zero makes bookings free.
+  fee: z.number({ message: 'Enter an amount, or 0 for free' }).min(0, 'The fee cannot be negative').max(10000),
   offersInPerson: z.boolean(),
   offersVideo: z.boolean(),
 }).refine((v) => v.offersInPerson || v.offersVideo, {

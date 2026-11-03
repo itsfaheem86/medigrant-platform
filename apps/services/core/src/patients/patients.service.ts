@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { paymentSummary } from '../bookings/booking-payments.service';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
@@ -192,6 +193,11 @@ export class PatientsService {
           patientEmail: true,
           patientPhone: true,
           reason: true,
+          priceCents: true,
+          currency: true,
+          paymentMethod: true,
+          paymentStatus: true,
+          paidAt: true,
           doctor: { select: { displayName: true } },
           hospital: { select: { name: true, address: true } },
         },
@@ -215,6 +221,17 @@ export class PatientsService {
         reason: booking.reason,
         doctorName: booking.doctor.displayName,
       },
+      payment:
+        booking.priceCents > 0
+          ? {
+              amountCents: booking.priceCents,
+              currency: booking.currency,
+              method: booking.paymentMethod,
+              status: booking.paymentStatus,
+              paidAt: booking.paidAt,
+              summary: paymentSummary(booking),
+            }
+          : null,
     };
   }
 

@@ -39,6 +39,24 @@ enum BookingStatus {
   confirmed
   completed
   cancelled
+  // A card booking whose payment has not arrived yet. The slot is held until holdExpiresAt.
+  pending_payment
+}
+
+enum PaymentMethod {
+  none
+  card
+  cash
+}
+
+enum PaymentStatus {
+  not_required
+  pending
+  paid
+  due
+  expired
+  refund_due
+  refunded
 }
 
 enum BookingSource {
@@ -72,6 +90,11 @@ model Hospital {
   publicKey         String            @unique
   allowedOrigins    String[]
   createdAt         DateTime          @default(now())
+  // ISO currency code, lower case, as Stripe uses it. Doctor fees and booking prices are in this currency.
+  currency            String          @default("usd")
+  // Copy from the payments service: true once the hospital's Stripe account can take card payments.
+  cardPaymentsEnabled Boolean         @default(false)
+  cardPaymentsVersion BigInt          @default(0)
   subscription      Subscription?
   staff             Staff[]
   doctors           Doctor[]
@@ -143,6 +166,8 @@ model Doctor {
   durationMinutes     Int               @default(30)
   bufferMinutes       Int               @default(0)
   minNoticeMinutes    Int               @default(60)
+  // Consultation fee in the hospital's currency, in cents. Zero means the booking is free and needs no payment.
+  feeCents            Int               @default(0)
   specialties         DoctorSpecialty[]
   workingHours        WorkingHours[]
   dateOverrides       DateOverride[]
@@ -234,8 +259,20 @@ model Booking {
   patient      Patient?      @relation(fields: [patientId], references: [id], onDelete: SetNull)
   // The doctor's note after a visit, with any files attached to it.
   visitNote    VisitNote?
+  // The price agreed at booking time, copied from the doctor's fee. Stripe ids and the platform fee live in the
+  // payments service; this is what the booking flow and the receipt need.
+  priceCents    Int           @default(0)
+  currency      String        @default("usd")
+  paymentMethod PaymentMethod @default(none)
+  paymentStatus PaymentStatus @default(not_required)
+  paidAt        DateTime?
+  // A card booking holds its slot until this time. After it, the booking is cancelled and the slot is free again.
+  holdExpiresAt DateTime?
+  // The patient's timezone at booking time, for the confirmation email that a card payment sends later.
+  patientTimezone String?
 
   @@index([hospitalId, startUtc])
+  @@index([holdExpiresAt])
   @@index([patientId])
 }
 

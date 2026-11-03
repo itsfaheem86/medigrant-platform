@@ -21,6 +21,9 @@ const WORK_START = 9 * 60;
 const WORK_END = 17 * 60;
 
 async function resetTables() {
+  // Visit notes and their files hang off bookings, so they go first.
+  await prisma.visitAttachment.deleteMany();
+  await prisma.visitNote.deleteMany();
   await prisma.booking.deleteMany();
   await prisma.dateOverride.deleteMany();
   await prisma.workingHours.deleteMany();
@@ -122,6 +125,8 @@ async function main() {
     displayName: 'Dr. Daniel Lee',
     specialtyIds: [gp.id],
     passwordHash,
+    // A paid visit. Dr. Ahmed stays free, so both kinds of booking can be shown.
+    feeCents: 4000,
   });
 
   // Front desk officer: sees all bookings and Q&A, cannot edit schedules or staff.
@@ -149,6 +154,7 @@ async function main() {
     displayName: 'Dr. Omar Khan',
     specialtyIds: [cardio.id],
     passwordHash,
+    feeCents: 8000,
   });
   await addStaff({
     hospitalId: northgate.id,
@@ -156,6 +162,7 @@ async function main() {
     displayName: 'Dr. Priya Patel',
     specialtyIds: [derm.id],
     passwordHash,
+    feeCents: 6000,
   });
 
   await prisma.qaEntry.create({
@@ -183,6 +190,8 @@ type AddStaffInput = {
   specialtyIds: string[];
   passwordHash: string;
   skipDoctor?: boolean;
+  // Consultation fee in cents. Free when left out.
+  feeCents?: number;
 };
 
 // Creates a staff login. Doctors also get a Doctor row, specialties, and working hours.
@@ -205,6 +214,7 @@ async function addStaff(input: AddStaffInput) {
       staffId: staff.id,
       displayName: input.displayName,
       slug: newDoctorSlug(input.displayName),
+      feeCents: input.feeCents ?? 0,
     },
   });
 

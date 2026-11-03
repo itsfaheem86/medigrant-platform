@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getErrorMessage } from '@/lib/errors';
 import { timezoneLabel } from '@/lib/timezone';
@@ -21,7 +22,11 @@ const schema = z.object({
   name: z.string().trim().min(2, 'Enter the hospital name').max(120),
   address: z.string().trim().max(255, 'Keep the address under 255 characters'),
   timezone: z.string().min(1, 'Pick a timezone'),
+  currency: z.string().min(3),
 });
+
+// The currencies the API accepts for doctor fees. Existing bookings keep the currency they were made in.
+const CURRENCIES = ['usd', 'aud', 'nzd', 'cad', 'gbp', 'eur', 'sgd', 'inr'];
 type FormValues = z.infer<typeof schema>;
 
 // The hospital's public details: logo, name, address and timezone. A timezone change asks for confirmation first.
@@ -29,10 +34,10 @@ export function HospitalProfilePage() {
   const { data: hospital, isLoading } = useHospitalProfileQuery();
   const [updateHospital, state] = useUpdateHospitalMutation();
   const [pending, setPending] = useState<FormValues | null>(null);
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { name: '', address: '', timezone: '' } });
+  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { name: '', address: '', timezone: '', currency: 'usd' } });
 
   useEffect(() => {
-    if (hospital) form.reset({ name: hospital.name, address: hospital.address ?? '', timezone: hospital.timezone });
+    if (hospital) form.reset({ name: hospital.name, address: hospital.address ?? '', timezone: hospital.timezone, currency: hospital.currency });
   }, [hospital, form]);
 
   async function save(values: FormValues) {
@@ -94,6 +99,27 @@ export function HospitalProfilePage() {
                 <Clock className="size-3" /> Now: {timezoneLabel(hospital.timezone)}. Existing bookings keep the time they were made in.
               </p>
               {form.formState.errors.timezone && <p className="text-xs text-destructive">{form.formState.errors.timezone.message}</p>}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="currency">Currency for consultation fees</Label>
+              <Controller
+                control={form.control}
+                name="currency"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="currency" className="w-40">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CURRENCIES.map((c) => (
+                        <SelectItem key={c} value={c}>{c.toUpperCase()}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              <p className="text-xs text-muted-foreground">Existing bookings keep the price and currency they were booked at.</p>
             </div>
           </CardContent>
           <CardFooter className="justify-end">

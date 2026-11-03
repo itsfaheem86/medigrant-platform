@@ -5,7 +5,16 @@ import { StorageService } from '../storage/storage.service';
 import { AuthUser } from '../tenant/tenant';
 import { UpdateHospitalDto } from './dto/hospital.dto';
 
-const PROFILE_SELECT = { id: true, name: true, slug: true, address: true, timezone: true, logoKey: true } as const;
+const PROFILE_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  address: true,
+  timezone: true,
+  logoKey: true,
+  currency: true,
+  cardPaymentsEnabled: true,
+} as const;
 
 // The hospital's own profile: name, address and logo. Only the hospital admin may change it (the controller checks
 // the role). The row is the tenant itself, so the staff context limits every query to the signed-in hospital.
@@ -43,6 +52,7 @@ export class HospitalService {
           name: dto.name,
           ...(dto.address !== undefined ? { address: dto.address.trim() || null } : {}),
           ...(dto.timezone !== undefined ? { timezone: dto.timezone } : {}),
+          ...(dto.currency !== undefined ? { currency: dto.currency } : {}),
         },
         select: PROFILE_SELECT,
       }),

@@ -5,7 +5,7 @@ import { Bot } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { API_URL } from '@/lib/api';
+import { API_URL, PAYMENTS_URL } from '@/lib/api';
 
 // The booking assistant, opened from any page. Marketplace mode: no hospital key, so it searches all hospitals.
 export function AssistantSheet() {
@@ -24,7 +24,7 @@ export function AssistantSheet() {
           <SheetDescription>Describe what you need. The assistant finds a doctor and a time.</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 bg-slate-50">
-          <ChatPanel apiBase={API_URL} />
+          <ChatPanel apiBase={API_URL} paymentsBase={PAYMENTS_URL} />
         </div>
       </SheetContent>
     </Sheet>

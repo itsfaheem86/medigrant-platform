@@ -14,14 +14,16 @@ import { BookingRow, Role, useBookingsQuery, useMeQuery } from '@/services/api';
 import { EditBookingDialog } from '@/features/bookings/components/edit-booking-dialog';
 import { NewBookingDialog } from '@/features/bookings/components/new-booking-dialog';
 import { ReceiptDialog } from '@/features/bookings/components/receipt-dialog';
+import { PaymentCell } from '@/features/bookings/components/payment-cell';
 import { VisitCell } from '@/features/bookings/components/visit-cell';
 import { useState } from 'react';
 
-const STATUSES: BookingRow['status'][] = ['confirmed', 'completed', 'cancelled'];
+const STATUSES: BookingRow['status'][] = ['confirmed', 'pending_payment', 'completed', 'cancelled'];
 const STATUS_VARIANT: Record<BookingRow['status'], 'default' | 'secondary' | 'outline'> = {
   confirmed: 'default',
   completed: 'secondary',
   cancelled: 'outline',
+  pending_payment: 'outline',
 };
 
 export function BookingsPage({ role }: { role: Role }) {
@@ -41,6 +43,8 @@ export function BookingsPage({ role }: { role: Role }) {
   const { data: me } = useMeQuery();
   // Everyone at the clinic books and corrects bookings. A doctor can do it only for their own schedule (the API checks).
   const canBook = role !== 'owner';
+  // Front desk, managers and admins take payments. Doctors see the status only.
+  const canTakePayment = role === 'front_desk' || role === 'manager' || role === 'hospital_admin';
 
   return (
     <div className="space-y-6">
@@ -79,7 +83,7 @@ export function BookingsPage({ role }: { role: Role }) {
               <SelectContent>
                 <SelectItem value="all">All statuses</SelectItem>
                 {STATUSES.map((s) => (
-                  <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>
+                  <SelectItem key={s} value={s} className="capitalize">{s.replace('_', ' ')}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -113,6 +117,7 @@ export function BookingsPage({ role }: { role: Role }) {
                   <TableHead>Contact</TableHead>
                   <TableHead>Visit</TableHead>
                   <TableHead>Source</TableHead>
+                  <TableHead>Payment</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -134,10 +139,13 @@ export function BookingsPage({ role }: { role: Role }) {
                       <Badge variant="outline" className="capitalize">{b.source}</Badge>
                     </TableCell>
                     <TableCell>
+                      <PaymentCell booking={b} canTakePayment={canTakePayment} />
+                    </TableCell>
+                    <TableCell>
                       {canChange ? (
                         <BookingStatusSelect booking={b} triggerClassName="w-40" />
                       ) : (
-                        <Badge variant={STATUS_VARIANT[b.status]} className="capitalize">{b.status}</Badge>
+                        <Badge variant={STATUS_VARIANT[b.status]} className="capitalize">{b.status.replace('_', ' ')}</Badge>
                       )}
                     </TableCell>
                     <TableCell>

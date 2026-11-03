@@ -19,6 +19,12 @@ public class CorsConfig implements WebMvcConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
+        // The patient's checkout and its return check are called from the patient site and from the chat widget on any hospital's own site.
+        // It takes no cookie: the payment token in the body is the proof. Registered first, so it wins over the rule below.
+        registry.addMapping("/api/payments/bookings/**")
+                .allowedOrigins("*")
+                .allowedMethods("POST")
+                .allowCredentials(false);
         if (origins.length == 0) return;
         registry.addMapping("/api/payments/**")
                 .allowedOrigins(origins)

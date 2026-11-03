@@ -82,6 +82,25 @@ Stripe must now send webhooks to the payments service, through the API host:
 `https://<api-host>/api/billing/webhook`. Update the endpoint in the Stripe dashboard before the first live payment, and
 keep the signing secret in the payments service's secret. The old path on the API returns 404.
 
+Events the endpoint must send: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`checkout.session.expired`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`,
+`invoice.payment_failed`, `charge.refunded`, and `account.updated`.
+
+## Patient payments (Stripe Connect)
+
+Patients pay for bookings through each hospital's own Stripe account (Express), as destination charges with the
+platform's fee taken by Stripe.
+
+- Turn on Connect in the Stripe dashboard (test mode first). Account creation fails until it is on.
+- `account.updated` for connected accounts only arrives on an endpoint that listens to connected accounts. Without it,
+  the billing page still picks up a finished onboarding, because it asks Stripe each time it is opened.
+- Platform fee per plan: `FEE_FREE_BPS`, `FEE_FREE_FIXED_CENTS`, `FEE_PRO_BPS`, `FEE_PRO_FIXED_CENTS` on the payments
+  service. The defaults are 5% + 30 cents on Free and 2% + 30 cents on Pro.
+- Fees on cash bookings are invoiced to each hospital monthly by the payments service (Stripe invoice, 14 days to pay).
+  The owner can send them early from the Payments page.
+- The patient site needs `NEXT_PUBLIC_PAYMENTS_URL` only when the payments service is not at `<api-host>/api/payments`.
+  The chat widget takes `data-payments` for the same reason.
+
 ## Open decisions before step 2
 
 - AWS account and region. The org policy allows Sydney for most services. SES is verified in Singapore.

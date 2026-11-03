@@ -84,6 +84,13 @@ export class UpdateDoctorDto {
   @Min(0)
   @Max(10080)
   minNoticeMinutes?: number;
+
+  // Consultation fee in the hospital's currency, in cents. Zero makes bookings free. Set by admins and managers only.
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10_000_00)
+  feeCents?: number;
 }
 
 export class WorkingWindowDto {

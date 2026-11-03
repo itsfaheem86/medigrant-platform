@@ -6,24 +6,21 @@ import { Prisma } from '../generated/prisma/client';
 import { formatInZone, isValidTimeZone } from '../slots/slot-math';
 import { SlotsService } from '../slots/slots.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
-import { MailerService } from '../mail/mailer.service';
 import { ConfigService } from '@nestjs/config';
+import { BookingPaymentsService, HOLD_MINUTES, paymentSummary } from './booking-payments.service';
 
 @Injectable()
 export class BookingsService {
   private readonly patientSiteUrl: string;
-  private readonly apiPublicUrl: string;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly slots: SlotsService,
-    private readonly mailer: MailerService,
+    private readonly payments: BookingPaymentsService,
     private readonly video: VideoService,
     config: ConfigService,
   ) {
     this.patientSiteUrl = (config.get<string>('PATIENT_SITE_URL') ?? 'http://localhost:4000').replace(/\/$/, '');
-    // Where this API is reached from outside, for links in emails. Set API_PUBLIC_URL in each environment.
-    this.apiPublicUrl = (config.get<string>('API_PUBLIC_URL') ?? 'http://localhost:3001/api').replace(/\/$/, '');
   }
 
   // What the confirmation page may show: time, doctor and hospital. No patient details.
@@ -63,7 +60,8 @@ export class BookingsService {
           offersInPerson: true,
           offersVideo: true,
           displayName: true,
-          hospital: { select: { timezone: true, name: true } },
+          feeCents: true,
+          hospital: { select: { timezone: true, name: true, currency: true, cardPaymentsEnabled: true } },
         },
       }),
     );
@@ -72,6 +70,15 @@ export class BookingsService {
     const visitType = dto.visitType ?? 'in_person';
     if (visitType === 'video' && !doctor.offersVideo) throw new BadRequestException('This doctor does not offer video visits');
     if (visitType === 'in_person' && !doctor.offersInPerson) throw new BadRequestException('This doctor does not offer in-person visits');
+
+    // A fee means a payment. Card holds the slot until the payment arrives; cash confirms now and is paid at the desk.
+    const paid = doctor.feeCents > 0;
+    const paymentMethod = paid ? (dto.paymentMethod ?? 'cash') : 'none';
+    if (paymentMethod === 'card' && !doctor.hospital.cardPaymentsEnabled) {
+      throw new BadRequestException('This hospital does not take card payments online yet. Choose to pay at the hospital.');
+    }
+    const holdExpiresAt = paymentMethod === 'card' ? new Date(Date.now() + HOLD_MINUTES * 60_000) : null;
+    const patientTimezone = dto.timezone && isValidTimeZone(dto.timezone) ? dto.timezone : null;
 
     // The requested start must be one of the open slots for that local day.
     // This covers the notice period, working hours, overrides and busy time.
@@ -92,7 +99,13 @@ export class BookingsService {
             endUtc: new Date(slot.endUtc),
             timezone: doctor.hospital.timezone,
             receiptToken: randomBytes(24).toString('hex'),
-            status: 'confirmed',
+            status: paymentMethod === 'card' ? 'pending_payment' : 'confirmed',
+            priceCents: doctor.feeCents,
+            currency: doctor.hospital.currency,
+            paymentMethod,
+            paymentStatus: paymentMethod === 'card' ? 'pending' : paymentMethod === 'cash' ? 'due' : 'not_required',
+            holdExpiresAt,
+            patientTimezone,
             source,
             patientName: dto.patientName,
             patientEmail: dto.patientEmail,
@@ -107,43 +120,55 @@ export class BookingsService {
             videoAcceptedAt: visitType === 'video' && !patientId ? new Date() : null,
           },
           // The token is returned only to whoever made the booking. It opens the receipt later.
-          select: { id: true, startUtc: true, endUtc: true, status: true, receiptToken: true },
+          select: {
+            id: true,
+            startUtc: true,
+            endUtc: true,
+            status: true,
+            receiptToken: true,
+            priceCents: true,
+            currency: true,
+            paymentMethod: true,
+            paymentStatus: true,
+            holdExpiresAt: true,
+          },
         });
 
         // Confirmation email, when the patient gave an address. It is written in this transaction, so it exists only if
-        // the booking is saved. EmailRelay sends it after the commit.
-        if (dto.patientEmail) {
-          // The patient's own time first, since that's who reads this email. The clinic's time follows when it differs.
-          const fmt = (zone: string) =>
-            new Date(created.startUtc).toLocaleString('en-GB', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-              timeZone: zone,
-            });
-          const patientZone = dto.timezone && isValidTimeZone(dto.timezone) ? dto.timezone : doctor.hospital.timezone;
-          const clinicZone = doctor.hospital.timezone;
-          const when =
-            patientZone === clinicZone
-              ? `${fmt(patientZone)} (${patientZone})`
-              : `${fmt(patientZone)} (${patientZone}). Clinic time: ${fmt(clinicZone)} (${clinicZone})`;
-          await this.mailer.queueBookingConfirmation(tx, doctor.hospitalId, {
-            to: dto.patientEmail,
+        // the booking is saved. EmailRelay sends it after the commit. A card booking is not confirmed yet: its email is
+        // written when the payment arrives.
+        if (created.status === 'confirmed') {
+          await this.payments.queueConfirmationEmail(tx, {
+            ...created,
+            hospitalId: doctor.hospitalId,
+            timezone: doctor.hospital.timezone,
+            patientTimezone,
             patientName: dto.patientName,
-            doctorName: doctor.displayName,
-            hospitalName: doctor.hospital.name,
-            when,
-            // The button downloads the PDF straight from the API, in the patient's timezone. No page to load first.
-            receiptUrl: `${this.patientSiteUrl}/booking/confirmed?ref=${encodeURIComponent(created.id)}&t=${encodeURIComponent(created.receiptToken)}`,
-            joinUrl: visitType === 'video' && !patientId ? `${this.patientSiteUrl}/booking/join?ref=${encodeURIComponent(created.id)}&t=${encodeURIComponent(created.receiptToken)}` : undefined,
+            patientEmail: dto.patientEmail ?? null,
+            patientId,
+            visitType,
+            doctor: { displayName: doctor.displayName },
+            hospital: { name: doctor.hospital.name },
           });
         }
         return created;
       });
-      return booking;
+
+      // A card booking needs the token the payments service takes, to open the checkout page.
+      const paymentToken =
+        booking.status === 'pending_payment'
+          ? await this.payments.paymentToken(
+              {
+                ...booking,
+                hospitalId: doctor.hospitalId,
+                patientEmail: dto.patientEmail ?? null,
+                doctorName: doctor.displayName,
+                hospitalName: doctor.hospital.name,
+              },
+              true,
+            )
+          : null;
+      return { ...booking, paymentToken };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('That slot was just booked. Please choose another.');
@@ -198,6 +223,12 @@ export class BookingsService {
           reason: true,
           receiptToken: true,
           patientId: true,
+          priceCents: true,
+          currency: true,
+          paymentMethod: true,
+          paymentStatus: true,
+          paidAt: true,
+          holdExpiresAt: true,
           doctor: { select: { displayName: true } },
           hospital: { select: { name: true, address: true } },
         },
@@ -232,7 +263,55 @@ export class BookingsService {
         reason: booking.reason,
         doctorName: booking.doctor.displayName,
       },
+      // null for a free booking. summary is the line the receipt prints, for example "$50.00, paid by card".
+      payment:
+        booking.priceCents > 0
+          ? {
+              amountCents: booking.priceCents,
+              currency: booking.currency,
+              method: booking.paymentMethod,
+              status: booking.paymentStatus,
+              paidAt: booking.paidAt,
+              holdExpiresAt: booking.status === 'pending_payment' ? booking.holdExpiresAt : null,
+              summary: paymentSummary(booking),
+            }
+          : null,
     };
+  }
+
+  // A new payment token for a card booking still waiting for its payment, for when the patient left the checkout page
+  // and comes back to pay. The receipt token proves the booking is theirs.
+  async guestPaymentToken(bookingId: string, token: string) {
+    const booking = await this.prisma.withTenant({ role: 'owner' }, (tx) =>
+      tx.booking.findUnique({
+        where: { id: bookingId },
+        select: {
+          id: true,
+          hospitalId: true,
+          status: true,
+          priceCents: true,
+          currency: true,
+          patientEmail: true,
+          receiptToken: true,
+          holdExpiresAt: true,
+          doctor: { select: { displayName: true } },
+          hospital: { select: { name: true } },
+        },
+      }),
+    );
+    const given = Buffer.from(token ?? '');
+    const expected = Buffer.from(booking?.receiptToken ?? '');
+    if (!booking || given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      throw new NotFoundException('Booking not found');
+    }
+    if (booking.status !== 'pending_payment' || !booking.holdExpiresAt || booking.holdExpiresAt.getTime() <= Date.now()) {
+      throw new BadRequestException('This booking is not waiting for a card payment');
+    }
+    const paymentToken = await this.payments.paymentToken(
+      { ...booking, doctorName: booking.doctor.displayName, hospitalName: booking.hospital.name },
+      true,
+    );
+    return { paymentToken };
   }
 
   // Moves a confirmed booking to another open slot of the same doctor. The new time is checked the same way a new

@@ -2,6 +2,8 @@ package com.medigrant.payments.api;
 
 import com.medigrant.payments.auth.StaffAuth;
 import com.medigrant.payments.billing.BillingOperations;
+import com.medigrant.payments.bookings.BookingPaymentStore;
+import com.medigrant.payments.bookings.CashFeeInvoiceJob;
 import com.medigrant.payments.billing.PaymentQueries;
 import com.medigrant.payments.config.PaymentsProperties;
 import com.medigrant.payments.webhook.StripeWebhookService;
@@ -26,14 +28,19 @@ public class PlatformBillingController {
     private final BillingOperations billing;
     private final StripeWebhookService webhooks;
     private final PaymentsProperties props;
+    private final BookingPaymentStore bookingPaymentStore;
+    private final CashFeeInvoiceJob feeInvoices;
 
     public PlatformBillingController(StaffAuth auth, PaymentQueries payments, BillingOperations billing,
-                                     StripeWebhookService webhooks, PaymentsProperties props) {
+                                     StripeWebhookService webhooks, PaymentsProperties props,
+                                     BookingPaymentStore bookingPaymentStore, CashFeeInvoiceJob feeInvoices) {
         this.auth = auth;
         this.payments = payments;
         this.billing = billing;
         this.webhooks = webhooks;
         this.props = props;
+        this.bookingPaymentStore = bookingPaymentStore;
+        this.feeInvoices = feeInvoices;
     }
 
     @GetMapping("/payments")
@@ -64,6 +71,25 @@ public class PlatformBillingController {
         long active = payments.activeProSubscriptions();
         return Map.of("currency", "usd", "activeProSubscriptions", active,
                 "monthlyRecurringCents", active * props.proPriceCents());
+    }
+
+    // The platform's fees on bookings, per hospital: taken on card payments, and owed or invoiced on cash ones.
+    @GetMapping("/booking-fees")
+    public List<Map<String, Object>> bookingFees(HttpServletRequest request) {
+        auth.require(request, StaffAuth.OWNER);
+        return bookingPaymentStore.feeTotals();
+    }
+
+    // Sends the fee invoices for cash bookings now, including the month in progress. The monthly run covers the rest.
+    @PostMapping("/booking-fees/invoice")
+    public Map<String, Object> invoiceFees(HttpServletRequest request) {
+        auth.require(request, StaffAuth.OWNER);
+        var result = feeInvoices.run(java.time.Instant.now());
+        if (result == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT, "Invoicing is already running. Try again in a minute.");
+        }
+        return result;
     }
 
     @GetMapping("/webhook-events")

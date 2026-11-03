@@ -66,4 +66,66 @@ public class FakeStripe extends StripeGateway {
     public String paymentMethodPortalUrl(String customerId, String returnUrl) {
         return "https://portal.test/" + customerId;
     }
+
+    // ---- Booking payments ----
+
+    public final Map<String, JsonNode> accounts = new HashMap<>();
+    public final List<BookingCheckout> checkouts = new ArrayList<>();
+    public final List<String> feeInvoices = new ArrayList<>();
+    private final ObjectMapper json = new ObjectMapper();
+
+    public void resetBookings() {
+        accounts.clear();
+        sessions.clear();
+        checkouts.clear();
+        feeInvoices.clear();
+    }
+
+    @Override
+    public String createConnectAccount(String hospitalId, String email) {
+        String id = "acct_" + hospitalId;
+        accounts.putIfAbsent(id, json.readTree("{\"id\":\"" + id + "\",\"charges_enabled\":false,\"details_submitted\":false}"));
+        return id;
+    }
+
+    @Override
+    public String connectOnboardingUrl(String accountId, String refreshUrl, String returnUrl) {
+        return "https://connect.test/" + accountId;
+    }
+
+    public final Map<String, JsonNode> sessions = new HashMap<>();
+
+    @Override
+    public JsonNode retrieveCheckoutSession(String sessionId) {
+        JsonNode node = sessions.get(sessionId);
+        if (node == null) throw new StripeFailure(new IllegalStateException("No such session " + sessionId));
+        return node;
+    }
+
+    @Override
+    public JsonNode retrieveAccount(String accountId) {
+        JsonNode node = accounts.get(accountId);
+        if (node == null) throw new StripeFailure(new IllegalStateException("No such account " + accountId));
+        return node;
+    }
+
+    @Override
+    public CheckoutLink bookingCheckout(BookingCheckout c) {
+        checkouts.add(c);
+        String id = "cs_" + c.bookingId() + "_" + checkouts.size();
+        return new CheckoutLink(id, "https://checkout.test/" + id, c.expiresAt());
+    }
+
+    @Override
+    public String createCustomer(String hospitalId, String email) {
+        return "cus_fee_" + hospitalId;
+    }
+
+    @Override
+    public String invoicePlatformFees(String customerId, String hospitalId, String period, String currency,
+                                      int amountCents, int bookingCount) {
+        String id = "in_fee_" + hospitalId + "_" + period + "_" + currency;
+        feeInvoices.add(id + ":" + customerId + ":" + amountCents + ":" + bookingCount);
+        return id;
+    }
 }

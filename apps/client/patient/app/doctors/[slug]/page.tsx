@@ -1,11 +1,11 @@
-import { CalendarDays, MapPin, Timer } from 'lucide-react';
+import { CalendarDays, MapPin, Timer, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BookingPanel } from '@/components/booking-panel';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
-import { API_URL, DoctorProfile, getJson, initialsOf } from '@/lib/api';
+import { API_URL, DoctorProfile, formatMoney, getJson, initialsOf } from '@/lib/api';
 import { toneFor } from '@/lib/tones';
 import { Info } from '@/features/doctors/components/info-tile';
 
@@ -55,8 +55,13 @@ export default async function DoctorPage({ params }: { params: Promise<{ slug: s
             </CardContent>
           </Card>
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Info icon={Timer} title="Appointment" text={`${doctor.durationMinutes} minutes`} />
+            <Info
+              icon={Wallet}
+              title="Consultation fee"
+              text={doctor.feeCents > 0 ? formatMoney(doctor.feeCents, doctor.hospital.currency) : 'Free'}
+            />
             <Info icon={CalendarDays} title="Slots start" text={`Every ${doctor.slotIntervalMinutes} minutes`} />
             <Info icon={MapPin} title="Location" text={doctor.hospital.address ?? doctor.hospital.name} />
           </div>
@@ -78,6 +83,9 @@ export default async function DoctorPage({ params }: { params: Promise<{ slug: s
           offersVideo={doctor.offersVideo}
           hospitalTimezone={doctor.hospital.timezone}
           availableDates={availability.dates}
+          feeCents={doctor.feeCents}
+          currency={doctor.hospital.currency}
+          cardPaymentsEnabled={doctor.hospital.cardPaymentsEnabled}
         />
       </div>
     </div>

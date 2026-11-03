@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { ApiError, ChatMessage, confirmBooking, ConfirmDetails, Proposal, streamMessage } from './api';
+import { ApiError, ChatMessage, confirmBooking, ConfirmDetails, formatMoney, Proposal, startCardCheckout, streamMessage } from './api';
 
 const GREETING = 'Hi. Tell me what is bothering you, or what kind of doctor you need, and I will help you find a time.';
 const SUGGESTIONS = ['I have stomach pain', 'I need a heart check-up', 'Book a general consultation'];
@@ -40,10 +40,13 @@ function saveState(key: string, state: Saved) {
 // The chat window. `floating` is the widget bubble's card; `inline` fills a container such as the patient sheet.
 export function ChatPanel({
   apiBase,
+  paymentsBase = `${apiBase}/payments`,
   hospitalKey,
   variant = 'inline',
 }: {
   apiBase: string;
+  // The payments service, for card checkout. In production it shares the API's host under /api/payments.
+  paymentsBase?: string;
   hospitalKey?: string;
   variant?: 'floating' | 'inline';
 }) {
@@ -127,8 +130,42 @@ export function ChatPanel({
     if (!proposal) return;
     setError(null);
     setBusy(true);
+    // Browsers block a tab opened after waiting on the network, so the payment tab opens now, on the click, and is
+    // pointed at Stripe once the checkout exists. It is closed again if anything fails.
+    const payTab = proposal.fee && details.paymentMethod === 'card' ? window.open('', '_blank') : null;
+    if (payTab) payTab.opener = null;
     try {
       const booking = await confirmBooking(apiBase, proposal, details, hospitalKey);
+      // A card booking holds the slot while the patient pays. Stripe's page opens in a new tab, so the chat stays here,
+      // and Stripe sends the patient to the confirmation page when the payment is done.
+      if (booking.paymentToken) {
+        const fee = proposal.fee ? formatMoney(proposal.fee.amountCents, proposal.fee.currency) : '';
+        try {
+          const url = await startCardCheckout(paymentsBase, booking.paymentToken);
+          if (payTab) payTab.location.href = url;
+          else window.open(url, '_blank', 'noopener');
+          setDisplay((d) => [
+            ...d,
+            {
+              role: 'booked',
+              content: `Your time with ${proposal.doctorName} at ${formatLocal(booking.startUtc)} is held for 30 minutes. Pay ${fee} on the Stripe page that just opened. We email the confirmation once the payment arrives.`,
+              receiptUrl: booking.confirmationUrl,
+            },
+          ]);
+        } catch {
+          payTab?.close();
+          setDisplay((d) => [
+            ...d,
+            {
+              role: 'booked',
+              content: `Your time with ${proposal.doctorName} is held for 30 minutes. The payment page did not open; use the link to pay ${fee}.`,
+              receiptUrl: booking.confirmationUrl,
+            },
+          ]);
+        }
+        setProposal(null);
+        return;
+      }
       setDisplay((d) => [
         ...d,
         {
@@ -139,6 +176,7 @@ export function ChatPanel({
       ]);
       setProposal(null);
     } catch (err) {
+      payTab?.close();
       // 409 means someone else took the slot. Keep the proposal visible so the patient can ask for another time.
       const message = err instanceof ApiError ? err.message : 'Booking failed. Please try again.';
       setError(message);
@@ -271,10 +309,18 @@ function ConfirmCard({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const fee = proposal.fee ?? null;
+  const [paymentMethod, setPaymentMethod] = useState<'card' | 'cash'>(fee?.cardAvailable ? 'card' : 'cash');
+  const amount = fee ? formatMoney(fee.amountCents, fee.currency) : null;
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    onConfirm({ patientName: name.trim(), patientEmail: email.trim(), patientPhone: phone.trim() || undefined });
+    onConfirm({
+      patientName: name.trim(),
+      patientEmail: email.trim(),
+      patientPhone: phone.trim() || undefined,
+      paymentMethod: fee ? paymentMethod : undefined,
+    });
   }
 
   return (
@@ -284,7 +330,22 @@ function ConfirmCard({
         <p className="mt-1 font-semibold text-slate-900">{proposal.doctorName}</p>
         <p className="text-slate-600">{proposal.hospitalName}</p>
         <p className="mt-1 text-slate-700">{formatLocal(proposal.startUtc)}</p>
+        {amount && <p className="mt-1 font-medium text-slate-900">Fee: {amount}</p>}
       </div>
+      {fee && (
+        <div className="space-y-1 text-slate-700" role="radiogroup" aria-label="How to pay">
+          {fee.cardAvailable && (
+            <label className="flex items-center gap-2">
+              <input type="radio" name="payment" checked={paymentMethod === 'card'} onChange={() => setPaymentMethod('card')} />
+              Pay now by card
+            </label>
+          )}
+          <label className="flex items-center gap-2">
+            <input type="radio" name="payment" checked={paymentMethod === 'cash'} onChange={() => setPaymentMethod('cash')} />
+            Pay at the hospital
+          </label>
+        </div>
+      )}
       <div className="space-y-2">
         <input
           required
@@ -318,7 +379,7 @@ function ConfirmCard({
           disabled={busy}
           className={`flex-1 rounded-lg px-3 py-2 font-medium disabled:opacity-50 ${BRAND_BG} ${BRAND_INK}`}
         >
-          Confirm booking
+          {fee && paymentMethod === 'card' ? `Book and pay ${amount}` : 'Confirm booking'}
         </button>
         <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100">
           Not now

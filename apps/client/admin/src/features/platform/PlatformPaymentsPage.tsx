@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { getErrorMessage } from '@/lib/errors';
 import { openReceipt } from '@/lib/open-receipt';
 import { useLazyPlatformPaymentReceiptQuery, usePlatformPaymentsQuery, useRevenueQuery } from '@/services/api';
+import { BookingFeesCard } from '@/features/platform/components/booking-fees-card';
 import { Stat } from '@/features/platform/components/stat';
 import { money, PAYMENT_VARIANT } from '@/features/platform/format';
 
@@ -19,7 +20,7 @@ export function PlatformPaymentsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Payments" description="Revenue from Pro plans, and the latest invoices across every hospital." />
+      <PageHeader title="Payments" description="Revenue from Pro plans and booking fees, and the latest invoices across every hospital." />
 
       <div className="grid gap-4 md:grid-cols-2">
         <Stat title="Pro subscriptions" value={String(revenue?.activeProSubscriptions ?? '-')} icon={CreditCard} />
@@ -29,6 +30,8 @@ export function PlatformPaymentsPage() {
           icon={Wallet}
         />
       </div>
+
+      <BookingFeesCard />
 
       <Card>
         <CardHeader>

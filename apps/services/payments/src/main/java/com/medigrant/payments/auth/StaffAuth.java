@@ -21,6 +21,8 @@ public class StaffAuth {
     public static final String COOKIE = "access_token";
     public static final String OWNER = "owner";
     public static final String HOSPITAL_ADMIN = "hospital_admin";
+    public static final String MANAGER = "manager";
+    public static final String FRONT_DESK = "front_desk";
 
     private final TokenVerifier tokens;
     private final AccessStore access;
@@ -80,6 +82,40 @@ public class StaffAuth {
     }
 
     public record SetupClaims(String hospitalId, String adminEmail) {}
+
+    // The payment token for one booking, signed by the API. The amount, the hospital and the return links come from it,
+    // never from the request, so whoever carries the token cannot change them.
+    public BookingPaymentClaims requireBookingPayment(String token) {
+        JsonNode claims;
+        try {
+            claims = tokens.verify(token);
+        } catch (TokenVerifier.InvalidTokenException e) {
+            throw new ResponseStatusException(HttpStatus.GONE, "This payment link has expired. Start the booking again.");
+        }
+        if (!"booking-payment".equals(claims.path("purpose").asText())) throw unauthorized();
+        String bookingId = claims.path("bookingId").asText(null);
+        String hospitalId = claims.path("hospitalId").asText(null);
+        long amount = claims.path("amountCents").asLong(0);
+        String currency = claims.path("currency").asText(null);
+        if (bookingId == null || hospitalId == null || currency == null || amount <= 0 || amount > Integer.MAX_VALUE) {
+            throw unauthorized();
+        }
+        return new BookingPaymentClaims(
+                bookingId,
+                hospitalId,
+                (int) amount,
+                currency.toLowerCase(),
+                claims.path("description").asText("Consultation"),
+                claims.hasNonNull("patientEmail") ? claims.get("patientEmail").asText() : null,
+                claims.path("successUrl").asText(null),
+                claims.path("cancelUrl").asText(null),
+                claims.path("hold").asBoolean(false),
+                Instant.ofEpochSecond(claims.path("exp").asLong()));
+    }
+
+    public record BookingPaymentClaims(String bookingId, String hospitalId, int amountCents, String currency,
+                                       String description, String patientEmail, String successUrl, String cancelUrl,
+                                       boolean hold, Instant expiresAt) {}
 
     private static String cookie(HttpServletRequest request) {
         if (request.getCookies() == null) return null;

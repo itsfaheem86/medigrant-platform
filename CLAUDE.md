@@ -77,6 +77,17 @@ Rules that span files:
 - Sign-up for Pro: the admin app takes the setup token from the sign-up step and asks the payments service for the checkout link (POST /api/payments/signup/checkout).
 - Each payments change is written to an outbox in the same transaction, and published to the billing queue (plan copy) or the notifications queue (email) after the commit.
 
+### Patient payments
+
+- A doctor has a consultation fee (`Doctor.feeCents`, in `Hospital.currency`). Zero means free, and nothing below applies.
+- Booking with a fee: the patient chooses card or cash (cash is the default, and the only option for front desk bookings). The price is copied onto the booking (`priceCents`, `currency`, `paymentMethod`, `paymentStatus`).
+- Card: the booking is `pending_payment` and holds its slot for 30 minutes (`holdExpiresAt`). Holds count as busy time and against the active-slot index. `BookingPaymentsService` releases unpaid holds every minute, five minutes after they end. The confirmation email goes out when the payment arrives.
+- Core never calls Stripe. It signs a payment token (JWT, `purpose: 'booking-payment'`) with the amount, hospital and return links. The browser hands it to the payments service: `POST /api/payments/bookings/checkout` (no session, open to any origin) for the patient, `/api/payments/hospital/bookings/cash` and `/card-link` for staff.
+- Card payments are Stripe Connect destination charges to the hospital's Express account, with `application_fee_amount` as the platform's cut. The cut depends on the hospital's plan (`FeeSchedule`, `payments.fees.*`).
+- Stripe returns the patient with `session_id` in the link. The confirmation page sends it to `POST /api/payments/bookings/confirm`, which asks Stripe and records the payment at once, so the page does not wait for the webhook. Both paths run the same idempotent `checkoutCompleted`.
+- Cash is recorded by staff in payments. The platform's fee on cash bookings is invoiced to the hospital monthly by `CashFeeInvoiceJob`.
+- Payments tells core through the billing queue: `booking.paid`, `booking.refunded`, and `hospital.card_payments` (which turns the card option on). A payment that lands after its hold was released puts the booking back if the slot is free, and marks it `refund_due` if not.
+
 ## Commands
 
 Run from the repo root unless noted. Copy `apps/services/core/.env.example` to `apps/services/core/.env` first.

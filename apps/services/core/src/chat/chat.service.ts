@@ -1,6 +1,7 @@
-import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Anthropic from '@anthropic-ai/sdk';
+import { formatMoney } from '../bookings/booking-payments.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { EmbeddingService, toVectorLiteral } from '../embeddings/embedding.service';
 import { Prisma } from '../generated/prisma/client';
@@ -22,12 +23,42 @@ type Proposal = {
   localStart: string;
   reason: string | null;
   visitType: 'in_person' | 'video';
+  // The consultation fee, and whether this hospital takes cards online. null when the doctor charges nothing.
+  fee: { amountCents: number; currency: string; cardAvailable: boolean } | null;
 };
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+// Token counts across the model calls for one patient message. A message can take several calls when tools are used.
+class ChatUsage {
+  private calls = 0;
+  private inputTokens = 0;
+  private outputTokens = 0;
+  private cacheReadTokens = 0;
+  private cacheWriteTokens = 0;
+
+  add(usage: Anthropic.Usage) {
+    this.calls++;
+    this.inputTokens += usage.input_tokens;
+    this.outputTokens += usage.output_tokens;
+    this.cacheReadTokens += usage.cache_read_input_tokens ?? 0;
+    this.cacheWriteTokens += usage.cache_creation_input_tokens ?? 0;
+  }
+
+  totals() {
+    return {
+      calls: this.calls,
+      inputTokens: this.inputTokens,
+      outputTokens: this.outputTokens,
+      cacheReadTokens: this.cacheReadTokens,
+      cacheWriteTokens: this.cacheWriteTokens,
+    };
+  }
+}
+
 @Injectable()
 export class ChatService {
+  private readonly logger = new Logger(ChatService.name);
   private readonly anthropic: Anthropic | null;
   private readonly model: string;
   private readonly patientSiteUrl: string;
@@ -77,9 +108,10 @@ export class ChatService {
     });
 
     let proposal: Proposal | null = null;
+    const usage = new ChatUsage();
     const reply = await runToolLoop({
       messages: dto.messages.map((m) => ({ role: m.role, content: m.content })),
-      create: (messages) => {
+      create: async (messages) => {
         const params: Anthropic.MessageCreateParamsNonStreaming = {
           model: this.model,
           max_tokens: 700,
@@ -87,11 +119,17 @@ export class ChatService {
           tools: CHAT_TOOLS,
           messages,
         };
-        if (!onDelta) return this.anthropic!.messages.create(params);
-        // Text reaches the patient as it is written. The final message is still needed for tool calls.
-        const stream = this.anthropic!.messages.stream(params);
-        stream.on('text', (text) => onDelta(text));
-        return stream.finalMessage();
+        let response: Anthropic.Message;
+        if (!onDelta) {
+          response = await this.anthropic!.messages.create(params);
+        } else {
+          // Text reaches the patient as it is written. The final message is still needed for tool calls.
+          const stream = this.anthropic!.messages.stream(params);
+          stream.on('text', (text) => onDelta(text));
+          response = await stream.finalMessage();
+        }
+        usage.add(response.usage);
+        return response;
       },
       runTool: async (name, input) => {
         const outcome = await this.runTool(name, input, scope, patientTz);
@@ -99,6 +137,20 @@ export class ChatService {
         return outcome.result;
       },
     });
+
+    // One line per patient message, with every model call in it added up. This is what the chat costs: multiply the
+    // token counts by the model's prices. No message text or patient data is logged.
+    this.logger.log(
+      JSON.stringify({
+        event: 'chat_usage',
+        model: this.model,
+        mode: scope.mode,
+        hospitalId: scope.mode === 'embed' ? scope.hospitalId : null,
+        turns: dto.messages.length,
+        proposed: proposal !== null,
+        ...usage.totals(),
+      }),
+    );
 
     return {
       reply: reply || 'Sorry, I could not finish that. Could you try again, or use the booking form?',
@@ -122,6 +174,7 @@ export class ChatService {
         reason: dto.reason,
         visitType: dto.visitType,
         timezone: dto.timezone,
+        paymentMethod: dto.paymentMethod,
       },
       'chat',
     );
@@ -134,6 +187,12 @@ export class ChatService {
       endUtc: booking.endUtc,
       status: booking.status,
       confirmationUrl,
+      // A card booking is held until it is paid. The widget opens the checkout with this token.
+      paymentToken: booking.paymentToken,
+      payment:
+        booking.priceCents > 0
+          ? { amountCents: booking.priceCents, currency: booking.currency, method: booking.paymentMethod, status: booking.paymentStatus }
+          : null,
     };
   }
 
@@ -199,7 +258,8 @@ export class ChatService {
           displayName: true,
           offersInPerson: true,
           offersVideo: true,
-          hospital: { select: { name: true, timezone: true } },
+          feeCents: true,
+          hospital: { select: { name: true, timezone: true, currency: true, cardPaymentsEnabled: true } },
         },
       }),
     );
@@ -236,7 +296,8 @@ export class ChatService {
             displayName: true,
             offersInPerson: true,
             offersVideo: true,
-            hospital: { select: { name: true } },
+            feeCents: true,
+            hospital: { select: { name: true, currency: true } },
             specialties: { select: { specialty: { select: { name: true } } } },
           },
         }),
@@ -249,6 +310,7 @@ export class ChatService {
           specialties: d.specialties.map((s) => s.specialty.name),
           // Only offer these. A doctor who offers one type must not be offered the other.
           visitTypes: [...(d.offersInPerson ? ['in_person'] : []), ...(d.offersVideo ? ['video'] : [])],
+          fee: d.feeCents > 0 ? formatMoney(d.feeCents, d.hospital.currency) : 'free',
         })),
       };
     }
@@ -354,8 +416,16 @@ export class ChatService {
         localStart: slot.localStart,
         reason,
         visitType,
+        fee:
+          doctor.feeCents > 0
+            ? { amountCents: doctor.feeCents, currency: doctor.hospital.currency, cardAvailable: doctor.hospital.cardPaymentsEnabled }
+            : null,
       };
-      return { result: { ok: true, note: 'Shown to the patient. They confirm with the button.' }, proposal };
+      const payNote =
+        doctor.feeCents > 0
+          ? ` The fee is ${formatMoney(doctor.feeCents, doctor.hospital.currency)}; the patient chooses ${doctor.hospital.cardPaymentsEnabled ? 'card now or ' : ''}payment at the hospital on the card.`
+          : '';
+      return { result: { ok: true, note: `Shown to the patient. They confirm with the button.${payNote}` }, proposal };
     }
 
     return { result: { error: `Unknown tool: ${name}` } };

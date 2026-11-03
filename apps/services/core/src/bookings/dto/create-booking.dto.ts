@@ -35,4 +35,10 @@ export class CreateBookingDto {
   @IsOptional()
   @IsIn(['in_person', 'video'])
   visitType?: 'in_person' | 'video';
+
+  // How a booking with a fee is paid. Card holds the slot until the payment arrives; cash is paid at the hospital.
+  // Ignored when the doctor charges nothing. Cash is the default.
+  @IsOptional()
+  @IsIn(['card', 'cash'])
+  paymentMethod?: 'card' | 'cash';
 }

@@ -13,6 +13,8 @@ function boot() {
     return;
   }
   const apiBase = script?.dataset.api ?? `${new URL(script!.src).origin}/api`;
+  // data-payments points at the payments service when it is not on the API's host under /api/payments (development).
+  const paymentsBase = script?.dataset.payments ?? `${apiBase}/payments`;
 
   const host = document.createElement('div');
   host.id = 'medigrant-chat-host';
@@ -26,7 +28,7 @@ function boot() {
 
   const mount = document.createElement('div');
   shadow.appendChild(mount);
-  createRoot(mount).render(<Widget apiBase={apiBase} hospitalKey={hospitalKey} />);
+  createRoot(mount).render(<Widget apiBase={apiBase} paymentsBase={paymentsBase} hospitalKey={hospitalKey} />);
 }
 
 boot();

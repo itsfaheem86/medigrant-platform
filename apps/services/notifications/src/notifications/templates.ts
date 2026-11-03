@@ -88,6 +88,9 @@ export type BookingData = {
   when: string;
   receiptUrl: string;
   joinUrl?: string;
+  // The fee and how it stands, already formatted, for example "$50.00, paid by card" or "$50.00, pay at the hospital".
+  // Absent for a free booking.
+  payment?: string;
 };
 
 export function passwordResetLayout(data: { link: string }): Layout {
@@ -111,6 +114,7 @@ export function bookingConfirmationLayout(data: BookingData): Layout {
       { label: "Doctor", value: data.doctorName },
       { label: "Hospital", value: data.hospitalName },
       { label: "When", value: data.when },
+      ...(data.payment ? [{ label: "Payment", value: data.payment }] : []),
       ...(data.joinUrl ? [{ label: "Join the online visit", value: data.joinUrl }] : []),
     ],
     button: { label: "View your receipt", url: data.receiptUrl },

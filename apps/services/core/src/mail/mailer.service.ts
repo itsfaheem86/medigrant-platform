@@ -10,6 +10,8 @@ export type BookingEmail = {
   when: string;
   receiptUrl: string;
   joinUrl?: string;
+  // The fee and how it stands, for example "$50.00, paid by card". Absent for a free booking.
+  payment?: string;
 };
 
 // Emails are never sent from a request. Each method writes the email into the outbox inside the caller's transaction,

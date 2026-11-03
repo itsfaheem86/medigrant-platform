@@ -1,8 +1,9 @@
 import { DeleteMessageCommand, Message, ReceiveMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { BookingPaymentsService } from '../bookings/booking-payments.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyBillingMessage, MalformedBillingMessage, parseBillingMessage } from './billing-sync';
+import { applyBillingMessage, BillingMessage, MalformedBillingMessage, parseBillingMessage } from './billing-sync';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -18,6 +19,7 @@ export class BillingSyncConsumer implements OnApplicationBootstrap, OnApplicatio
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly bookingPayments: BookingPaymentsService,
     config: ConfigService,
   ) {
     this.queueUrl = config.get<string>('BILLING_QUEUE_URL') || undefined;
@@ -69,7 +71,7 @@ export class BillingSyncConsumer implements OnApplicationBootstrap, OnApplicatio
 
   private async handle(message: Message): Promise<void> {
     try {
-      await applyBillingMessage(this.prisma, parseBillingMessage(message.Body ?? ''));
+      await this.apply(parseBillingMessage(message.Body ?? ''));
     } catch (err) {
       if (err instanceof MalformedBillingMessage) {
         this.logger.error(`Dropped a malformed billing message: ${err.message}`);
@@ -81,6 +83,19 @@ export class BillingSyncConsumer implements OnApplicationBootstrap, OnApplicatio
     }
     if (message.ReceiptHandle) {
       await this.sqs.send(new DeleteMessageCommand({ QueueUrl: this.queueUrl, ReceiptHandle: message.ReceiptHandle }));
+    }
+  }
+
+  private apply(message: BillingMessage): Promise<string> {
+    switch (message.type) {
+      case 'subscription.updated':
+        return applyBillingMessage(this.prisma, message);
+      case 'booking.paid':
+        return this.bookingPayments.applyPaid(message);
+      case 'booking.refunded':
+        return this.bookingPayments.applyRefunded(message);
+      case 'hospital.card_payments':
+        return this.bookingPayments.applyCardPayments(message);
     }
   }
 }

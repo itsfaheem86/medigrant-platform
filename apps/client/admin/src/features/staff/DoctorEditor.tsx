@@ -68,6 +68,7 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
   const [setHours, hoursState] = useSetWorkingHoursMutation();
   const [rows, setRows] = useState<DayRow[]>(rowsFrom([]).rows);
   const [hasExtraWindows, setHasExtraWindows] = useState(false);
+  const canSetFee = me?.role === 'hospital_admin' || me?.role === 'manager';
 
   const form = useForm<SettingsValues>({ resolver: zodResolver(settingsSchema) });
   const slugValue = form.watch('slug') ?? '';
@@ -88,6 +89,7 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
       slotIntervalMinutes: d.slotIntervalMinutes,
       bufferMinutes: d.bufferMinutes,
       minNoticeMinutes: d.minNoticeMinutes,
+      fee: d.feeCents / 100,
       offersInPerson: d.offersInPerson,
       offersVideo: d.offersVideo,
     });
@@ -110,8 +112,11 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
         ? [{ weekday: WEEKDAY_OF_ROW[index], startMinute: toMinutes(row.start), endMinute: toMinutes(row.end) }]
         : [],
     );
+    // The hospital sets fees. A doctor's own save leaves the fee as it is (the API refuses a doctor's change).
+    const { fee, ...settings } = values;
+    const feeCents = Math.round(fee * 100);
     try {
-      await updateDoctor({ id: doctorId, ...values }).unwrap();
+      await updateDoctor({ id: doctorId, ...settings, ...(canSetFee ? { feeCents } : {}) }).unwrap();
       await setHours({ doctorId, windows }).unwrap();
       setHasExtraWindows(false);
       toast.success('Schedule saved');
@@ -134,6 +139,7 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
   }
 
   const saving = updateState.isLoading || hoursState.isLoading;
+  const currency = data.hospital.currency.toUpperCase();
   // Working hours are always in the hospital's timezone, whatever timezone the person has chosen for themselves.
   const timezone = me?.hospitalTimezone ? timezoneLabel(me.hospitalTimezone) : 'the hospital timezone';
 
@@ -195,6 +201,17 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
             <NumberField id="slotIntervalMinutes" label="New slot every (min)" form={form} />
             <NumberField id="bufferMinutes" label="Gap around each appointment (min)" form={form} />
             <NumberField id="minNoticeMinutes" label="Minimum notice (min)" form={form} />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="fee">Consultation fee ({currency})</Label>
+            <Input id="fee" type="number" min={0} step="0.01" disabled={!canSetFee} {...form.register('fee', { valueAsNumber: true })} />
+            <p className="text-xs text-muted-foreground">
+              {canSetFee
+                ? 'Patients pay this when they book: by card online, or at the desk. Set 0 for free visits.'
+                : 'Set by the hospital admin.'}
+            </p>
+            {form.formState.errors.fee && <p className="text-xs text-destructive">{form.formState.errors.fee.message}</p>}
           </div>
         </TabsContent>
 

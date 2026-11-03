@@ -4,6 +4,7 @@ const STATUS_STYLE: Record<BookingRow['status'], string> = {
   confirmed: 'border-teal-600 bg-teal-50 text-teal-950 hover:bg-teal-100',
   completed: 'border-slate-400 bg-slate-100 text-slate-800 hover:bg-slate-200',
   cancelled: 'border-rose-400 bg-rose-50 text-rose-900 line-through opacity-70 hover:bg-rose-100',
+  pending_payment: 'border-amber-500 border-dashed bg-amber-50 text-amber-950 hover:bg-amber-100',
 };
 
 // One booking on the calendar. Click it to see the details and change the status.

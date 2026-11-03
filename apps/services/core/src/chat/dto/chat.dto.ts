@@ -79,4 +79,9 @@ export class ChatConfirmDto {
   @IsOptional()
   @IsIn(['in_person', 'video'])
   visitType?: 'in_person' | 'video';
+
+  // For a doctor with a fee: pay now by card, or at the hospital. Cash is the default.
+  @IsOptional()
+  @IsIn(['card', 'cash'])
+  paymentMethod?: 'card' | 'cash';
 }

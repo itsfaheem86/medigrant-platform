@@ -22,6 +22,7 @@ import {
   useStartCheckoutMutation,
 } from '@/services/api';
 import { Feature } from '@/features/billing/components/plan-feature';
+import { PatientPaymentsTab } from '@/features/billing/components/patient-payments-tab';
 
 const money = (cents: number, currency: string) =>
   new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(cents / 100);
@@ -30,7 +31,7 @@ const PAYMENT_VARIANT = { paid: 'default', failed: 'destructive', refunded: 'sec
 
 // Two tabs: the plan (usage, upgrade, cancellation) and the payment history. Stripe Checkout takes over for payment.
 export function BillingPage() {
-  const [tab, setTab] = useUrlTab('tab', ['plan', 'payments'] as const, 'plan');
+  const [tab, setTab] = useUrlTab('tab', ['plan', 'payments', 'patients'] as const, 'plan');
 
   const { data, isLoading } = useCurrentPlanQuery();
   const { data: payments = [] } = useBillingPaymentsQuery();
@@ -91,10 +92,11 @@ export function BillingPage() {
     <div className="space-y-6">
       <PageHeader title="Billing" description="Your plan, what it includes, and how much of it you are using." />
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as 'plan' | 'payments')}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as 'plan' | 'payments' | 'patients')}>
         <TabsList>
           <TabsTrigger value="plan">Plan</TabsTrigger>
           <TabsTrigger value="payments">Payments</TabsTrigger>
+          <TabsTrigger value="patients">Patient payments</TabsTrigger>
         </TabsList>
 
         <TabsContent value="plan" className="space-y-6">
@@ -287,6 +289,10 @@ export function BillingPage() {
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+
+        <TabsContent value="patients">
+          <PatientPaymentsTab />
         </TabsContent>
       </Tabs>
     </div>

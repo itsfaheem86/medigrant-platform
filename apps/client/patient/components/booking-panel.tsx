@@ -17,7 +17,9 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { BookingError } from '@/features/booking/api';
+import { BookingError, startCardCheckout } from '@/features/booking/api';
+import { PaymentOption } from '@/features/booking/components/payment-option';
+import { formatMoney } from '@/lib/api';
 import { useBookingDraft } from '@/features/booking/hooks/use-booking-draft';
 import { useCreateBooking } from '@/features/booking/hooks/use-create-booking';
 import { useDaySlots } from '@/features/booking/hooks/use-day-slots';
@@ -29,6 +31,7 @@ const schema = z.object({
   patientPhone: z.string().trim().max(30).optional(),
   reason: z.string().trim().max(500).optional(),
   visitType: z.enum(['in_person', 'video']),
+  paymentMethod: z.enum(['card', 'cash']),
 });
 type FormValues = z.infer<typeof schema>;
 
@@ -47,6 +50,9 @@ export function BookingPanel({
   offersVideo,
   hospitalTimezone,
   availableDates,
+  feeCents,
+  currency,
+  cardPaymentsEnabled,
 }: {
   doctorId: string;
   doctorSlug: string;
@@ -55,6 +61,9 @@ export function BookingPanel({
   offersVideo: boolean;
   hospitalTimezone: string;
   availableDates: string[];
+  feeCents: number;
+  currency: string;
+  cardPaymentsEnabled: boolean;
 }) {
   const router = useRouter();
   const viewerTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -62,7 +71,9 @@ export function BookingPanel({
   const [date, setDate] = useState(() => availableDates[0] ?? localDateString(new Date()));
   const [dayOpen, setDayOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [redirecting, setRedirecting] = useState(false);
   const draft = useBookingDraft();
+  const fee = feeCents > 0 ? formatMoney(feeCents, currency) : null;
 
   // date is a YYYY-MM-DD string; build a local Date from its parts so it never shifts by timezone.
   const [y, m, d] = date.split('-').map(Number);
@@ -78,7 +89,14 @@ export function BookingPanel({
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { patientName: '', patientEmail: '', patientPhone: '', reason: '', visitType: offersInPerson ? 'in_person' : 'video' },
+    defaultValues: {
+      patientName: '',
+      patientEmail: '',
+      patientPhone: '',
+      reason: '',
+      visitType: offersInPerson ? 'in_person' : 'video',
+      paymentMethod: cardPaymentsEnabled ? 'card' : 'cash',
+    },
   });
 
   // Signed-in patients: fill in their details, but never overwrite anything already typed.
@@ -107,14 +125,27 @@ export function BookingPanel({
         reason: values.reason || undefined,
         visitType: values.visitType,
         timezone: viewerTimezone,
+        paymentMethod: fee ? values.paymentMethod : undefined,
       },
       {
-        onSuccess: (created) => {
+        onSuccess: async (created) => {
           draft.clear();
           form.reset();
           // The confirmation page reads the booking by its id. No patient details go in the URL. The receipt token
           // lets the guest download a receipt later, so it is kept with the id.
-          router.push(`/booking/confirmed?ref=${encodeURIComponent(created.id)}&t=${encodeURIComponent(created.receiptToken)}`);
+          const confirmation = `/booking/confirmed?ref=${encodeURIComponent(created.id)}&t=${encodeURIComponent(created.receiptToken)}`;
+          // A card booking holds the slot while the patient pays on Stripe's page. If that page cannot open, the
+          // confirmation page offers to pay again.
+          if (created.paymentToken) {
+            setRedirecting(true);
+            try {
+              window.location.assign(await startCardCheckout(created.paymentToken));
+              return;
+            } catch {
+              setRedirecting(false);
+            }
+          }
+          router.push(confirmation);
         },
         onError: (err) => {
           // Stay on the form and show the message here. A taken slot also clears the selection.
@@ -252,6 +283,18 @@ export function BookingPanel({
             <Textarea id="reason" rows={2} {...form.register('reason')} />
           </div>
 
+          {fee && (
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Payment: {fee}</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {cardPaymentsEnabled && (
+                  <PaymentOption value="card" label="Pay now by card" hint="Secure checkout by Stripe" register={form.register('paymentMethod')} />
+                )}
+                <PaymentOption value="cash" label="Pay at the hospital" hint="Cash or card at the front desk" register={form.register('paymentMethod')} />
+              </div>
+            </fieldset>
+          )}
+
           <p className="text-xs text-muted-foreground">
             <span className="text-destructive">*</span> Required field
           </p>
@@ -270,8 +313,14 @@ export function BookingPanel({
             </Alert>
           )}
 
-          <Button type="submit" className="w-full" disabled={booking.isPending || !draft.startUtc}>
-            {booking.isPending ? 'Booking...' : 'Book appointment'}
+          <Button type="submit" className="w-full" disabled={booking.isPending || redirecting || !draft.startUtc}>
+            {redirecting
+              ? 'Opening secure payment...'
+              : booking.isPending
+                ? 'Booking...'
+                : fee && form.watch('paymentMethod') === 'card'
+                  ? `Book and pay ${fee}`
+                  : 'Book appointment'}
           </Button>
         </form>
       </CardContent>

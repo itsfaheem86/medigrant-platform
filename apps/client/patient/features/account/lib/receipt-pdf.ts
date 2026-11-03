@@ -65,6 +65,17 @@ export async function buildReceiptPdf(receipt: AccountReceipt): Promise<Uint8Arr
   field('Doctor', receipt.booking.doctorName);
   field('Visit', receipt.booking.visitType === 'video' ? 'Online video consultation' : 'In person');
   field('Contact', contact);
+  if (receipt.payment) {
+    const p = receipt.payment;
+    const amount = `${(p.amountCents / 100).toFixed(2)} ${p.currency.toUpperCase()}`;
+    const how =
+      p.status === 'paid' ? `paid ${p.method === 'card' ? 'by card' : 'in cash'}`
+      : p.status === 'due' ? 'to pay at the hospital'
+      : p.status === 'pending' ? 'waiting for card payment'
+      : p.status === 'refunded' ? 'refunded'
+      : 'not paid';
+    field('Payment', `${amount}, ${how}`);
+  }
   // The join link for an online visit, in small type and wrapped so the whole address fits the page.
   if (receipt.joinUrl) {
     page.drawText('JOIN THE ONLINE VISIT', { x: MARGIN, y, size: 9, font: bold, color: ink });

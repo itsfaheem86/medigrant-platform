@@ -3,8 +3,8 @@ import { BookingConfirmationData, BookingConfirmationView } from '@/components/b
 import { API_URL } from '@/lib/api';
 
 // Reads the confirmation by booking id. The API returns only time, doctor and hospital, never patient details.
-export default async function BookingConfirmedPage({ searchParams }: { searchParams: Promise<{ ref?: string; t?: string }> }) {
-  const { ref, t } = await searchParams;
+export default async function BookingConfirmedPage({ searchParams }: { searchParams: Promise<{ ref?: string; t?: string; paid?: string; session_id?: string }> }) {
+  const { ref, t, paid, session_id } = await searchParams;
   if (!ref) notFound();
 
   const res = await fetch(`${API_URL}/patient/bookings/${encodeURIComponent(ref)}/confirmation`, { cache: 'no-store' });
@@ -12,5 +12,5 @@ export default async function BookingConfirmedPage({ searchParams }: { searchPar
   if (!res.ok) throw new Error(`Could not load your booking (${res.status})`);
   const booking = (await res.json()) as BookingConfirmationData;
 
-  return <BookingConfirmationView booking={booking} receiptToken={t} />;
+  return <BookingConfirmationView booking={booking} receiptToken={t} returnedFromPayment={paid} sessionId={session_id} />;
 }

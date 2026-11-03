@@ -1,9 +1,10 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../tenant/tenant';
 import { Prisma } from '../generated/prisma/client';
 import { BookingQueryDto } from './dto/booking.dto';
 import { BookingDetailsDto, StaffBookingDto } from './dto/staff-booking.dto';
+import { BookingPaymentsService, paymentSummary } from '../bookings/booking-payments.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { SlotsService } from '../slots/slots.service';
 import { StorageService } from '../storage/storage.service';
@@ -23,6 +24,12 @@ const BOOKING_SELECT = {
   videoRoom: true,
   videoRequestedAt: true,
   videoAcceptedAt: true,
+  priceCents: true,
+  currency: true,
+  paymentMethod: true,
+  paymentStatus: true,
+  paidAt: true,
+  holdExpiresAt: true,
   doctor: { select: { id: true, displayName: true } },
 } satisfies Prisma.BookingSelect;
 
@@ -31,6 +38,7 @@ export class BookingsAdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly bookings: BookingsService,
+    private readonly payments: BookingPaymentsService,
     private readonly slots: SlotsService,
     private readonly storage: StorageService,
   ) {}
@@ -92,7 +100,7 @@ export class BookingsAdminService {
     return this.prisma.withTenant(this.ctx(user), async (tx) => {
       const booking = await tx.booking.findFirst({
         where: { id: bookingId, hospitalId: user.hospitalId! },
-        select: { id: true, doctorId: true },
+        select: { id: true, doctorId: true, status: true },
       });
       if (!booking) throw new NotFoundException('Booking not found');
 
@@ -100,8 +108,16 @@ export class BookingsAdminService {
         const ownDoctor = await this.ownDoctorId(tx, user);
         if (booking.doctorId !== ownDoctor) throw new ForbiddenException('Doctors can only change their own bookings');
       }
+      // A card booking waiting for its payment is confirmed by the payment, not by hand. It can still be cancelled.
+      if (booking.status === 'pending_payment' && status !== 'cancelled') {
+        throw new BadRequestException('This booking is waiting for its card payment. It can only be cancelled.');
+      }
 
-      return tx.booking.update({ where: { id: bookingId }, data: { status }, select: BOOKING_SELECT });
+      return tx.booking.update({
+        where: { id: bookingId },
+        data: { status, ...(booking.status === 'pending_payment' ? { paymentStatus: 'expired' as const } : {}) },
+        select: BOOKING_SELECT,
+      });
     });
   }
 
@@ -113,7 +129,7 @@ export class BookingsAdminService {
       return tx.doctor.findMany({
         where: { hospitalId: user.hospitalId!, active: true, ...(ownId ? { id: ownId } : {}) },
         orderBy: { displayName: 'asc' },
-        select: { id: true, displayName: true, offersInPerson: true, offersVideo: true, durationMinutes: true },
+        select: { id: true, displayName: true, offersInPerson: true, offersVideo: true, durationMinutes: true, feeCents: true },
       });
     });
   }
@@ -198,6 +214,11 @@ export class BookingsAdminService {
           patientEmail: true,
           patientPhone: true,
           reason: true,
+          priceCents: true,
+          currency: true,
+          paymentMethod: true,
+          paymentStatus: true,
+          paidAt: true,
           doctor: { select: { displayName: true } },
           hospital: { select: { name: true, address: true, logoKey: true } },
         },
@@ -226,6 +247,49 @@ export class BookingsAdminService {
         reason: row.reason,
         doctorName: row.doctor.displayName,
       },
+      payment:
+        row.priceCents > 0
+          ? {
+              amountCents: row.priceCents,
+              currency: row.currency,
+              method: row.paymentMethod,
+              status: row.paymentStatus,
+              paidAt: row.paidAt,
+              summary: paymentSummary(row),
+            }
+          : null,
     };
+  }
+
+  // The token the payments service takes to record a cash payment or to open a card link, for a booking whose fee is
+  // still to be paid. Front desk, managers and admins only; doctors do not take payments.
+  async paymentToken(user: AuthUser, bookingId: string) {
+    const booking = await this.prisma.withTenant(this.ctx(user), (tx) =>
+      tx.booking.findFirst({
+        where: { id: bookingId, hospitalId: user.hospitalId! },
+        select: {
+          id: true,
+          hospitalId: true,
+          status: true,
+          priceCents: true,
+          currency: true,
+          paymentStatus: true,
+          patientEmail: true,
+          receiptToken: true,
+          holdExpiresAt: true,
+          doctor: { select: { displayName: true } },
+          hospital: { select: { name: true } },
+        },
+      }),
+    );
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.paymentStatus !== 'due' || booking.status === 'cancelled') {
+      throw new BadRequestException('This booking has no payment due');
+    }
+    const paymentToken = await this.payments.paymentToken(
+      { ...booking, doctorName: booking.doctor.displayName, hospitalName: booking.hospital.name },
+      false,
+    );
+    return { paymentToken };
   }
 }

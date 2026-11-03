@@ -18,23 +18,57 @@ export type SubscriptionMessage = {
   updatedBy: string;
 };
 
+// A booking was paid, by card through Stripe or in cash at the desk. The payments service holds the money's details.
+export type BookingPaidMessage = {
+  id: string;
+  type: 'booking.paid';
+  bookingId: string;
+  hospitalId: string;
+  method: 'card' | 'cash';
+  paidAt: string;
+};
+
+export type BookingRefundedMessage = { id: string; type: 'booking.refunded'; bookingId: string; hospitalId: string };
+
+// The hospital's Stripe account can take card payments, or no longer can.
+export type CardPaymentsMessage = { id: string; type: 'hospital.card_payments'; hospitalId: string; version: number; enabled: boolean };
+
+export type BillingMessage = SubscriptionMessage | BookingPaidMessage | BookingRefundedMessage | CardPaymentsMessage;
+
 export class MalformedBillingMessage extends Error {}
 
 // Checks the shape of a message before anything is written. A message that fails here can never succeed, so it is dropped.
-export function parseBillingMessage(raw: string): SubscriptionMessage {
+export function parseBillingMessage(raw: string): BillingMessage {
   let value: unknown;
   try {
     value = JSON.parse(raw);
   } catch {
     throw new MalformedBillingMessage('Not JSON');
   }
-  const m = value as Partial<SubscriptionMessage> & Record<string, unknown>;
-  if (typeof m.hospitalId !== 'string' || typeof m.version !== 'number' || !Number.isInteger(m.version) || m.version < 1) {
-    throw new MalformedBillingMessage('Missing hospitalId or version');
+  const m = (value ?? {}) as Record<string, unknown>;
+  if (typeof m.hospitalId !== 'string') throw new MalformedBillingMessage('Missing hospitalId');
+  const positiveVersion = typeof m.version === 'number' && Number.isInteger(m.version) && m.version >= 1;
+
+  switch (m.type) {
+    case 'subscription.updated':
+      if (!positiveVersion) throw new MalformedBillingMessage('Missing version');
+      if (m.plan !== 'free' && m.plan !== 'pro') throw new MalformedBillingMessage('Unknown plan');
+      return m as SubscriptionMessage;
+    case 'booking.paid':
+      if (typeof m.bookingId !== 'string') throw new MalformedBillingMessage('Missing bookingId');
+      if (m.method !== 'card' && m.method !== 'cash') throw new MalformedBillingMessage('Unknown payment method');
+      if (typeof m.paidAt !== 'string' || Number.isNaN(Date.parse(m.paidAt))) throw new MalformedBillingMessage('Missing paidAt');
+      return m as BookingPaidMessage;
+    case 'booking.refunded':
+      if (typeof m.bookingId !== 'string') throw new MalformedBillingMessage('Missing bookingId');
+      return m as BookingRefundedMessage;
+    case 'hospital.card_payments':
+      if (!positiveVersion) throw new MalformedBillingMessage('Missing version');
+      if (typeof m.enabled !== 'boolean') throw new MalformedBillingMessage('Missing enabled');
+      return m as CardPaymentsMessage;
+    default:
+      throw new MalformedBillingMessage(`Unknown message type ${String(m.type)}`);
   }
-  if (m.type !== 'subscription.updated') throw new MalformedBillingMessage(`Unknown message type ${String(m.type)}`);
-  if (m.plan !== 'free' && m.plan !== 'pro') throw new MalformedBillingMessage('Unknown plan');
-  return m as SubscriptionMessage;
 }
 
 // Applies one message. Returns 'applied', or 'skipped' when the stored copy is already at this version or newer.

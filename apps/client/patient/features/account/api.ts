@@ -34,6 +34,16 @@ export type AccountReceipt = {
     reason: string | null;
     doctorName: string;
   };
+  // null for a free booking.
+  payment?: {
+    amountCents: number;
+    currency: string;
+    method: 'none' | 'card' | 'cash';
+    status: 'not_required' | 'pending' | 'paid' | 'due' | 'expired' | 'refund_due' | 'refunded';
+    paidAt: string | null;
+    holdExpiresAt?: string | null;
+    summary: string;
+  } | null;
 };
 
 // A doctor's note after a visit, and its files. url is null until the file storage is configured.

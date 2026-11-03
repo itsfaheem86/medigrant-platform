@@ -265,4 +265,130 @@ test.describe.serial('cross-service', () => {
       await notif.end();
     }
   });
+
+  // ---- Paid bookings. Dr. Lee at Riverside is seeded with a $40 fee. ----
+
+  async function firstOpenSlot(slug: string): Promise<string> {
+    const availability = (await (await fetch(`${URLS.api}/patient/doctors/${slug}/availability`)).json()) as { dates: string[] };
+    for (const day of availability.dates) {
+      const res = await fetch(`${URLS.api}/patient/doctors/${slug}/slots?from=${day}&to=${day}&timezone=UTC`);
+      const { slots } = (await res.json()) as { slots: { startUtc: string }[] };
+      if (slots.length > 0) return slots[slots.length - 1].startUtc;
+    }
+    throw new Error(`No open slot for ${slug}`);
+  }
+
+  async function leeSlug(): Promise<string> {
+    const core = pgClient(CORE_DB);
+    await core.connect();
+    try {
+      return (await core.query(`SELECT slug FROM "Doctor" WHERE "displayName" = 'Dr. Daniel Lee'`)).rows[0].slug;
+    } finally {
+      await core.end();
+    }
+  }
+
+  async function book(slug: string, paymentMethod: 'card' | 'cash') {
+    const doctor = (await (await fetch(`${URLS.api}/patient/doctors/${slug}`)).json()) as { id: string };
+    return fetch(`${URLS.api}/patient/bookings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        doctorId: doctor.id,
+        startUtc: await firstOpenSlot(slug),
+        patientName: 'Paying Patient',
+        patientEmail: 'paying.patient@example.test',
+        paymentMethod,
+      }),
+    });
+  }
+
+  async function sendBillingMessage(message: Record<string, unknown>) {
+    const payments = pgClient(withDatabase(CORE_DB, PAYMENTS_DB));
+    await payments.connect();
+    try {
+      const id = randomUUID();
+      await payments.query(`INSERT INTO outbox (id, destination, body) VALUES ($1, 'billing', $2::jsonb)`, [id, JSON.stringify({ id, ...message })]);
+    } finally {
+      await payments.end();
+    }
+  }
+
+  async function receipt(id: string, token: string) {
+    return (await (await fetch(`${URLS.api}/patient/bookings/${id}/receipt?token=${token}`)).json()) as {
+      booking: { status: string };
+      payment: { status: string; method: string; amountCents: number } | null;
+    };
+  }
+
+  test('a card booking is refused while the hospital takes no cards online', async () => {
+    const res = await book(await leeSlug(), 'card');
+    expect(res.status).toBe(400);
+  });
+
+  test('a cash booking is paid at the desk, and the payment reaches the booking and its receipt', async () => {
+    const res = await book(await leeSlug(), 'cash');
+    expect(res.status).toBe(201);
+    const created = (await res.json()) as { id: string; receiptToken: string; paymentStatus: string; priceCents: number; paymentToken: string | null };
+    expect(created.paymentStatus).toBe('due');
+    expect(created.priceCents).toBe(4000);
+    expect(created.paymentToken).toBeNull();
+
+    const desk = await login('frontdesk@riverside.test', 'Demo-Pass-123');
+    const tokenRes = await fetch(`${URLS.api}/admin/bookings/${created.id}/payment-token`, { method: 'POST', headers: { Cookie: desk.cookie } });
+    expect(tokenRes.status).toBe(201);
+    const { paymentToken } = (await tokenRes.json()) as { paymentToken: string };
+
+    const cash = () =>
+      fetch(`${URLS.payments}/api/payments/hospital/bookings/cash`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: desk.cookie },
+        body: JSON.stringify({ paymentToken }),
+      });
+    const paid = await cash();
+    expect(paid.status).toBe(200);
+    expect(((await paid.json()) as { platformFeeCents: number }).platformFeeCents).toBeGreaterThan(0);
+    expect((await cash()).status).toBe(409);
+
+    const after = await poll(() => receipt(created.id, created.receiptToken), (r) => r.payment?.status === 'paid');
+    expect(after.payment).toMatchObject({ status: 'paid', method: 'cash', amountCents: 4000 });
+  });
+
+  test('a held card booking is confirmed when the payments service reports it paid', async () => {
+    const core = pgClient(CORE_DB);
+    await core.connect();
+    const cardsOn = async () => (await core.query(`SELECT "cardPaymentsEnabled" AS on FROM "Hospital" WHERE id = $1`, [riversideId])).rows[0].on;
+    try {
+      // Payments says Riverside can take cards. The API's copy follows.
+      await sendBillingMessage({ type: 'hospital.card_payments', hospitalId: riversideId, version: 100, enabled: true });
+      expect(await poll(cardsOn, (on) => on === true)).toBe(true);
+
+      const res = await book(await leeSlug(), 'card');
+      expect(res.status).toBe(201);
+      const created = (await res.json()) as { id: string; status: string; receiptToken: string; paymentToken: string | null };
+      expect(created.status).toBe('pending_payment');
+      expect(created.paymentToken).toBeTruthy();
+
+      // This run has no Stripe account for the hospital, so the checkout itself is refused cleanly.
+      const checkout = await fetch(`${URLS.payments}/api/payments/bookings/checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentToken: created.paymentToken }),
+      });
+      expect(checkout.status).toBe(409);
+
+      // Stripe's webhook would make payments send this. The booking is confirmed and its email is written.
+      await sendBillingMessage({ type: 'booking.paid', bookingId: created.id, hospitalId: riversideId, method: 'card', paidAt: new Date().toISOString() });
+      const after = await poll(() => receipt(created.id, created.receiptToken), (r) => r.payment?.status === 'paid');
+      expect(after.booking.status).toBe('confirmed');
+      expect(after.payment).toMatchObject({ status: 'paid', method: 'card' });
+      const emails = await core.query(`SELECT count(*)::int AS n FROM "EmailOutbox" WHERE type = 'booking_confirmation' AND "to" = 'paying.patient@example.test'`);
+      expect(emails.rows[0].n).toBeGreaterThanOrEqual(2);
+    } finally {
+      // Back to no cards, so the UI tests see the seeded hospital.
+      await sendBillingMessage({ type: 'hospital.card_payments', hospitalId: riversideId, version: 101, enabled: false });
+      await poll(cardsOn, (on) => on === false);
+      await core.end();
+    }
+  });
 });

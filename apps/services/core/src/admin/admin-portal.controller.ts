@@ -79,6 +79,13 @@ export class AdminPortalController {
     return this.bookings.receipt(user, id);
   }
 
+  // For taking the fee: the payments service records cash with it, or opens a card link the patient pays.
+  @Post('bookings/:id/payment-token')
+  @Roles('hospital_admin', 'manager', 'front_desk')
+  paymentToken(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.bookings.paymentToken(user, id);
+  }
+
   @Get('qa')
   @Roles('hospital_admin', 'manager', 'front_desk')
   listQa(@CurrentUser() user: AuthUser) {

@@ -156,11 +156,143 @@ public class StripeGateway {
         }
     }
 
+    // ---- Booking payments (Stripe Connect) ----
+
+    public record CheckoutLink(String sessionId, String url, java.time.Instant expiresAt) {}
+
+    public record BookingCheckout(String bookingId, String hospitalId, String connectedAccountId, int amountCents,
+                                  String currency, int platformFeeCents, String description, String patientEmail,
+                                  String successUrl, String cancelUrl, java.time.Instant expiresAt) {}
+
+    // A hospital's own Stripe account, Express type: Stripe hosts the onboarding and the hospital's dashboard. Created in
+    // the platform's country. The idempotency key stops a double click from creating two accounts.
+    public String createConnectAccount(String hospitalId, String email) {
+        var client = connectClient();
+        var builder = com.stripe.param.AccountCreateParams.builder()
+                .setType(com.stripe.param.AccountCreateParams.Type.EXPRESS)
+                .putMetadata("hospitalId", hospitalId)
+                .setCapabilities(com.stripe.param.AccountCreateParams.Capabilities.builder()
+                        .setCardPayments(com.stripe.param.AccountCreateParams.Capabilities.CardPayments.builder()
+                                .setRequested(true).build())
+                        .setTransfers(com.stripe.param.AccountCreateParams.Capabilities.Transfers.builder()
+                                .setRequested(true).build())
+                        .build());
+        if (email != null) builder.setEmail(email);
+        var options = com.stripe.net.RequestOptions.builder().setIdempotencyKey("connect-account-" + hospitalId).build();
+        return call(() -> client.v1().accounts().create(builder.build(), options)).getId();
+    }
+
+    // Stripe's onboarding page for the account. It expires within minutes, so it is created on each click.
+    public String connectOnboardingUrl(String accountId, String refreshUrl, String returnUrl) {
+        var client = connectClient();
+        var link = call(() -> client.v1().accountLinks().create(com.stripe.param.AccountLinkCreateParams.builder()
+                .setAccount(accountId)
+                .setRefreshUrl(refreshUrl)
+                .setReturnUrl(returnUrl)
+                .setType(com.stripe.param.AccountLinkCreateParams.Type.ACCOUNT_ONBOARDING)
+                .build()));
+        return link.getUrl();
+    }
+
+    public JsonNode retrieveCheckoutSession(String sessionId) {
+        var client = connectClient();
+        return toJson(call(() -> client.v1().checkout().sessions().retrieve(sessionId)));
+    }
+
+    public JsonNode retrieveAccount(String accountId) {
+        var client = connectClient();
+        return toJson(call(() -> client.v1().accounts().retrieve(accountId)));
+    }
+
+    // Checkout for one booking. A destination charge: the patient pays on the platform, the money goes to the hospital's
+    // account, and Stripe keeps the platform's fee on the way.
+    public CheckoutLink bookingCheckout(BookingCheckout c) {
+        var client = connectClient();
+        var builder = com.stripe.param.checkout.SessionCreateParams.builder()
+                .setMode(Mode.PAYMENT)
+                .addLineItem(LineItem.builder()
+                        .setQuantity(1L)
+                        .setPriceData(LineItem.PriceData.builder()
+                                .setCurrency(c.currency())
+                                .setUnitAmount((long) c.amountCents())
+                                .setProductData(LineItem.PriceData.ProductData.builder().setName(c.description()).build())
+                                .build())
+                        .build())
+                .setPaymentIntentData(com.stripe.param.checkout.SessionCreateParams.PaymentIntentData.builder()
+                        .setApplicationFeeAmount((long) c.platformFeeCents())
+                        .setTransferData(com.stripe.param.checkout.SessionCreateParams.PaymentIntentData.TransferData.builder()
+                                .setDestination(c.connectedAccountId()).build())
+                        .putMetadata("kind", "booking")
+                        .putMetadata("bookingId", c.bookingId())
+                        .putMetadata("hospitalId", c.hospitalId())
+                        .build())
+                .setClientReferenceId(c.bookingId())
+                .putMetadata("kind", "booking")
+                .putMetadata("bookingId", c.bookingId())
+                .putMetadata("hospitalId", c.hospitalId())
+                .setExpiresAt(c.expiresAt().getEpochSecond())
+                // Stripe fills in the session id, so the page the patient lands on can confirm the payment at once
+                // instead of waiting for the webhook.
+                .setSuccessUrl(c.successUrl() + (c.successUrl().contains("?") ? "&" : "?") + "session_id={CHECKOUT_SESSION_ID}")
+                .setCancelUrl(c.cancelUrl());
+        if (c.patientEmail() != null) builder.setCustomerEmail(c.patientEmail());
+        var session = call(() -> client.v1().checkout().sessions().create(builder.build()));
+        if (session.getUrl() == null) throw unavailable("Stripe did not return a checkout link");
+        return new CheckoutLink(session.getId(), session.getUrl(), java.time.Instant.ofEpochSecond(session.getExpiresAt()));
+    }
+
+    // A customer to bill platform fees to, for a hospital that has none yet (a Free hospital never paid Stripe).
+    public String createCustomer(String hospitalId, String email) {
+        var client = connectClient();
+        var builder = com.stripe.param.CustomerCreateParams.builder().putMetadata("hospitalId", hospitalId);
+        if (email != null) builder.setEmail(email);
+        var options = com.stripe.net.RequestOptions.builder().setIdempotencyKey("fee-customer-" + hospitalId).build();
+        return call(() -> client.v1().customers().create(builder.build(), options)).getId();
+    }
+
+    // Bills the platform's fees on a month of cash bookings: one invoice with one line, sent to the hospital to pay within
+    // 14 days. The idempotency keys make a retry after a crash return the same invoice instead of a second one.
+    public String invoicePlatformFees(String customerId, String hospitalId, String period, String currency,
+                                      int amountCents, int bookingCount) {
+        var client = connectClient();
+        String key = "fee-invoice-" + hospitalId + "-" + period + "-" + currency;
+        var invoice = call(() -> client.v1().invoices().create(com.stripe.param.InvoiceCreateParams.builder()
+                .setCustomer(customerId)
+                .setCurrency(currency)
+                .setCollectionMethod(com.stripe.param.InvoiceCreateParams.CollectionMethod.SEND_INVOICE)
+                .setDaysUntilDue(14L)
+                .setDescription("Medigrant platform fees on cash bookings, " + period)
+                .putMetadata("kind", "platform_fees")
+                .putMetadata("hospitalId", hospitalId)
+                .putMetadata("period", period)
+                .build(), com.stripe.net.RequestOptions.builder().setIdempotencyKey(key).build()));
+        call(() -> client.v1().invoiceItems().create(com.stripe.param.InvoiceItemCreateParams.builder()
+                .setCustomer(customerId)
+                .setInvoice(invoice.getId())
+                .setCurrency(currency)
+                .setAmount((long) amountCents)
+                .setDescription("Platform fees on " + bookingCount + " cash booking" + (bookingCount == 1 ? "" : "s")
+                        + ", " + period)
+                .build(), com.stripe.net.RequestOptions.builder().setIdempotencyKey(key + "-item").build()));
+        var current = call(() -> client.v1().invoices().retrieve(invoice.getId()));
+        if ("draft".equals(current.getStatus())) {
+            call(() -> client.v1().invoices().finalizeInvoice(invoice.getId()));
+            call(() -> client.v1().invoices().sendInvoice(invoice.getId()));
+        }
+        return invoice.getId();
+    }
+
     // The client, once the key and the Pro price are set.
     private StripeClient client() {
         if (blank(props.stripe().secretKey()) || blank(props.stripe().proPriceId())) {
             throw unavailable("Payments are not configured yet");
         }
+        return new StripeClient(props.stripe().secretKey());
+    }
+
+    // Booking payments need only the key. The Pro price is for subscriptions.
+    private StripeClient connectClient() {
+        if (blank(props.stripe().secretKey())) throw unavailable("Card payments are not configured yet");
         return new StripeClient(props.stripe().secretKey());
     }
 

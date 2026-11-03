@@ -99,7 +99,7 @@ export default async function globalSetup(): Promise<void> {
   start('admin', 'pnpm --filter @medigrant/admin exec vite --host 0.0.0.0 --port 5173 --strictPort', REPO, { VITE_PAYMENTS_URL: `${URLS.payments}/api/payments` });
   await waitForHttp(URLS.admin);
 
-  start('patient', 'pnpm --filter @medigrant/patient exec next dev --port 4000 -H 0.0.0.0', REPO, { NEXT_PUBLIC_API_URL: URLS.api });
+  start('patient', 'pnpm --filter @medigrant/patient exec next dev --port 4000 -H 0.0.0.0', REPO, { NEXT_PUBLIC_API_URL: URLS.api, NEXT_PUBLIC_PAYMENTS_URL: `${URLS.payments}/api/payments` });
   await waitForHttp(URLS.patient, 300_000);
 
   // 6. Records the tests depend on. Riverside is a Pro hospital in both the API and the payments service, with paid invoices.

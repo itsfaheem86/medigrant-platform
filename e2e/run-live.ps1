@@ -17,7 +17,8 @@ $log = Join-Path $runDir 'live.log'
 
 Write-Host "Starting the end-to-end suite. Live output is also saved to $log" -ForegroundColor Cyan
 
-npx playwright test --reporter=list 2>&1 | Tee-Object -FilePath $log
+# Extra arguments go to Playwright, for example:  .\run-live.ps1 --headed
+npx playwright test --reporter=list @args 2>&1 | Tee-Object -FilePath $log
 
 $code = $LASTEXITCODE
 if ($code -eq 0) {

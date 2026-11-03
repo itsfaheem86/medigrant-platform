@@ -1,6 +1,7 @@
 package com.medigrant.payments.billing;
 
 import tools.jackson.databind.JsonNode;
+import com.medigrant.payments.bookings.BookingPaymentService;
 import com.medigrant.payments.outbox.Outbox;
 import com.medigrant.payments.stripe.StripeGateway;
 import com.medigrant.payments.stripe.StripeJson;
@@ -24,12 +25,15 @@ public class BillingEventProcessor {
     private final PaymentStore payments;
     private final Outbox outbox;
     private final StripeGateway stripe;
+    private final BookingPaymentService bookingPayments;
 
-    public BillingEventProcessor(SubscriptionStore subscriptions, PaymentStore payments, Outbox outbox, StripeGateway stripe) {
+    public BillingEventProcessor(SubscriptionStore subscriptions, PaymentStore payments, Outbox outbox, StripeGateway stripe,
+                                 BookingPaymentService bookingPayments) {
         this.subscriptions = subscriptions;
         this.payments = payments;
         this.outbox = outbox;
         this.stripe = stripe;
+        this.bookingPayments = bookingPayments;
     }
 
     public String apply(JsonNode event) {
@@ -37,11 +41,20 @@ public class BillingEventProcessor {
         String type = event.path("type").asText();
         JsonNode object = event.path("data").path("object");
 
+        // Booking checkouts carry kind=booking. Everything else here is about the hospital's subscription.
+        boolean booking = "booking".equals(object.path("metadata").path("kind").asText());
         return switch (type) {
-            case "checkout.session.completed" -> checkoutCompleted(object, eventId);
+            case "checkout.session.completed" ->
+                    booking ? bookingPayments.checkoutCompleted(object, eventId) : checkoutCompleted(object, eventId);
+            case "checkout.session.async_payment_succeeded" ->
+                    booking ? bookingPayments.checkoutCompleted(object, eventId) : "ignored";
+            case "checkout.session.expired" -> booking ? bookingPayments.checkoutExpired(object) : "ignored";
             case "customer.subscription.updated", "customer.subscription.deleted" -> subscriptionChanged(type, object, eventId);
             case "invoice.paid", "invoice.payment_failed" -> invoiceSettled(type, object, eventId);
-            case "charge.refunded" -> chargeRefunded(object, eventId);
+            case "charge.refunded" -> StripeJson.invoiceOfCharge(object) == null
+                    ? bookingPayments.chargeRefunded(object, eventId)
+                    : chargeRefunded(object, eventId);
+            case "account.updated" -> bookingPayments.accountUpdated(object);
             default -> "ignored";
         };
     }

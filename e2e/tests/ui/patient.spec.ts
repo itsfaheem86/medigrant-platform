@@ -17,4 +17,15 @@ test.describe('patient site', () => {
     await expect(page.locator('body')).not.toContainText('Application error');
     await expect(page.getByText('Riverside Medical Center').first()).toBeVisible();
   });
+
+  test('a doctor with a fee shows it, and offers to pay at the hospital when cards are off', async ({ page }) => {
+    const doctors = (await (await fetch('http://localhost:3001/api/patient/doctors')).json()) as { slug: string; displayName: string }[];
+    const lee = doctors.find((d) => d.displayName === 'Dr. Daniel Lee');
+    expect(lee).toBeTruthy();
+    await page.goto(`${PATIENT}/doctors/${lee!.slug}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('Consultation fee')).toBeVisible();
+    await expect(page.getByText('$40.00').first()).toBeVisible();
+    await expect(page.getByText('Pay at the hospital')).toBeVisible();
+    await expect(page.getByText('Pay now by card')).toHaveCount(0);
+  });
 });

@@ -49,6 +49,12 @@ export function ReceiptDocument({ receipt }: { receipt: Receipt }) {
             <dt className="text-xs font-semibold uppercase tracking-wider">Visit</dt>
             <dd className="font-medium">{receipt.booking.visitType === 'video' ? 'Video call' : 'In person'}</dd>
           </div>
+          {receipt.payment && (
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wider">Payment</dt>
+              <dd className="font-medium">{receipt.payment.summary}</dd>
+            </div>
+          )}
         </dl>
       </div>
 

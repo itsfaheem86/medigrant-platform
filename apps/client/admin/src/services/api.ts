@@ -36,6 +36,8 @@ export type BookableDoctor = {
   offersInPerson: boolean;
   offersVideo: boolean;
   durationMinutes: number;
+  // Consultation fee in the hospital's currency, in cents. Zero is free.
+  feeCents: number;
 };
 export type SlotsResponse = { hospitalTimezone: string; slots: { startUtc: string; endUtc: string }[] };
 export type StaffBookingBody = {
@@ -69,7 +71,20 @@ export type Receipt = {
     reason: string | null;
     doctorName: string;
   };
+  // null for a free booking.
+  payment: {
+    amountCents: number;
+    currency: string;
+    method: BookingPaymentMethod;
+    status: BookingPaymentStatus;
+    paidAt: string | null;
+    summary: string;
+  } | null;
 };
+
+// How a booking with a fee is paid, and how that stands. Card bookings wait in pending until Stripe confirms.
+export type BookingPaymentMethod = 'none' | 'card' | 'cash';
+export type BookingPaymentStatus = 'not_required' | 'pending' | 'paid' | 'due' | 'expired' | 'refund_due' | 'refunded';
 
 // The hospital's own profile. The timezone is set at sign-up and cannot be changed here.
 export type HospitalProfile = {
@@ -79,10 +94,15 @@ export type HospitalProfile = {
   address: string | null;
   timezone: string;
   logoUrl: string | null;
+  // Doctor fees and booking prices are in this currency.
+  currency: string;
+  // True once the hospital's Stripe account can take card payments.
+  cardPaymentsEnabled: boolean;
 };
 
 export type DoctorDetail = DoctorSettings & {
   photoUrl: string | null;
+  hospital: { currency: string };
   workingHours: WorkingWindow[];
   dateOverrides: { id: string; date: string; unavailable: boolean; startMinute: number | null; endMinute: number | null }[];
   specialties: { specialty: { id: string; name: string } }[];
@@ -107,6 +127,8 @@ export type DoctorSettings = {
   minNoticeMinutes: number;
   offersInPerson: boolean;
   offersVideo: boolean;
+  // Consultation fee in cents, in the hospital's currency. Only admins and managers can change it.
+  feeCents: number;
 };
 
 export type WorkingWindow = { weekday: number; startMinute: number; endMinute: number };
@@ -117,7 +139,8 @@ export type BookingRow = {
   endUtc: string;
   // The timezone the hospital had when the booking was made. Times for this booking are read in this zone.
   timezone: string;
-  status: 'confirmed' | 'completed' | 'cancelled';
+  // pending_payment: a card booking holding its slot until the payment arrives.
+  status: 'confirmed' | 'completed' | 'cancelled' | 'pending_payment';
   source: 'manual' | 'chat';
   patientName: string;
   patientEmail: string | null;
@@ -127,6 +150,12 @@ export type BookingRow = {
   videoRoom: string | null;
   videoRequestedAt: string | null;
   videoAcceptedAt: string | null;
+  priceCents: number;
+  currency: string;
+  paymentMethod: BookingPaymentMethod;
+  paymentStatus: BookingPaymentStatus;
+  paidAt: string | null;
+  holdExpiresAt: string | null;
   doctor: { id: string; displayName: string };
 };
 
@@ -206,6 +235,40 @@ export type PlatformHospital = {
   payments: { status: PaymentStatus; amountCents: number; currency: string; paidAt: string | null }[];
 };
 
+// The hospital's own Stripe account for patient card payments, and the platform's fee on its plan.
+export type ConnectStatus = {
+  connected: boolean;
+  chargesEnabled: boolean;
+  detailsSubmitted: boolean;
+  plan: 'free' | 'pro';
+  feeBps: number;
+  feeFixedCents: number;
+};
+
+export type BookingPaymentRow = {
+  bookingId: string;
+  method: 'card' | 'cash';
+  status: 'pending' | 'paid' | 'refunded' | 'expired';
+  amountCents: number;
+  currency: string;
+  platformFeeCents: number;
+  paidAt: string | null;
+  feeInvoiceId: string | null;
+  createdAt: string;
+};
+
+// The platform's booking fees for one hospital, with its name joined in.
+export type BookingFeeRow = {
+  hospitalId: string;
+  hospital: { name: string; slug: string };
+  currency: string;
+  paidBookings: number;
+  volumeCents: number;
+  cardFeesCents: number;
+  cashFeesInvoicedCents: number;
+  cashFeesOwedCents: number;
+};
+
 export type Revenue = { currency: string; activeProSubscriptions: number; monthlyRecurringCents: number };
 
 const coreBase = fetchBaseQuery({ baseUrl: API_URL, credentials: 'include' });
@@ -225,7 +288,7 @@ const baseQuery: typeof coreBase = (args, api, extra) => {
 export const api = createApi({
   reducerPath: 'api',
   baseQuery,
-  tagTypes: ['Me', 'Staff', 'Bookings', 'Qa', 'PlatformQa', 'Billing', 'Platform', 'HospitalProfile', 'Visit'],
+  tagTypes: ['Me', 'Staff', 'Bookings', 'Qa', 'PlatformQa', 'Billing', 'Platform', 'HospitalProfile', 'Visit', 'BookingPayments'],
   endpoints: (build) => ({
     me: build.query<Me, void>({ query: () => '/auth/me', providesTags: ['Me'] }),
     login: build.mutation<{ id: string; role: Role }, { email: string; password: string }>({
@@ -318,7 +381,7 @@ export const api = createApi({
       invalidatesTags: ['Staff'],
     }),
     hospitalProfile: build.query<HospitalProfile, void>({ query: () => '/admin/hospital', providesTags: ['HospitalProfile'] }),
-    updateHospital: build.mutation<HospitalProfile, { name: string; address: string; timezone: string }>({
+    updateHospital: build.mutation<HospitalProfile, { name: string; address: string; timezone: string; currency?: string }>({
       query: (body) => ({ url: '/admin/hospital', method: 'PATCH', body }),
       invalidatesTags: ['HospitalProfile'],
     }),
@@ -350,6 +413,35 @@ export const api = createApi({
       invalidatesTags: ['Bookings'],
     }),
     bookingReceipt: build.query<Receipt, string>({ query: (id) => `/admin/bookings/${id}/receipt` }),
+    // Taking a booking's fee. The API signs a payment token for the booking; the payments service records the cash or
+    // opens the card link with it. The booking list catches up when the payments service's copy reaches the API.
+    takeCashPayment: build.mutation<{ status: string; platformFeeCents: number }, string>({
+      queryFn: async (id, _api, _extra, baseQuery) => {
+        const token = await baseQuery({ url: `/admin/bookings/${id}/payment-token`, method: 'POST' });
+        if (token.error) return { error: token.error };
+        const paid = await baseQuery({
+          url: '/payments/hospital/bookings/cash',
+          method: 'POST',
+          body: { paymentToken: (token.data as { paymentToken: string }).paymentToken },
+        });
+        if (paid.error) return { error: paid.error };
+        return { data: paid.data as { status: string; platformFeeCents: number } };
+      },
+      invalidatesTags: ['BookingPayments'],
+    }),
+    cardPaymentLink: build.mutation<{ url: string }, string>({
+      queryFn: async (id, _api, _extra, baseQuery) => {
+        const token = await baseQuery({ url: `/admin/bookings/${id}/payment-token`, method: 'POST' });
+        if (token.error) return { error: token.error };
+        const link = await baseQuery({
+          url: '/payments/hospital/bookings/card-link',
+          method: 'POST',
+          body: { paymentToken: (token.data as { paymentToken: string }).paymentToken },
+        });
+        if (link.error) return { error: link.error };
+        return { data: link.data as { url: string } };
+      },
+    }),
     bookingNote: build.query<VisitNote, string>({ query: (id) => `/admin/bookings/${id}/note`, providesTags: ['Visit'] }),
     saveBookingNote: build.mutation<VisitNote, { id: string; text: string }>({
       query: ({ id, text }) => ({ url: `/admin/bookings/${id}/note`, method: 'PUT', body: { text } }),
@@ -410,6 +502,14 @@ export const api = createApi({
     }),
     startSignupCheckout: build.mutation<{ url: string }, { setupToken: string }>({
       query: (body) => ({ url: '/payments/signup/checkout', method: 'POST', body }),
+    }),
+    connectStatus: build.query<ConnectStatus, void>({ query: () => '/payments/hospital/connect', providesTags: ['Billing'] }),
+    startConnectOnboarding: build.mutation<{ url: string }, void>({
+      query: () => ({ url: '/payments/hospital/connect/onboard', method: 'POST' }),
+    }),
+    hospitalBookingPayments: build.query<BookingPaymentRow[], void>({
+      query: () => '/payments/hospital/booking-payments',
+      providesTags: ['BookingPayments'],
     }),
     billingPayments: build.query<PaymentRow[], void>({ query: () => '/payments/hospital/payments', providesTags: ['Billing'] }),
     // Stripe's receipt links expire, so these are never cached.
@@ -472,6 +572,27 @@ export const api = createApi({
         };
       },
       providesTags: ['Platform'],
+    }),
+    // Booking fee totals per hospital from the payments service, with names from the hospital list.
+    platformBookingFees: build.query<BookingFeeRow[], void>({
+      queryFn: async (_arg, _api, _extra, baseQuery) => {
+        const fees = await baseQuery('/payments/platform/booking-fees');
+        if (fees.error) return { error: fees.error };
+        const hospitals = await baseQuery('/platform/hospitals');
+        if (hospitals.error) return { error: hospitals.error };
+        const names = new Map((hospitals.data as PlatformHospital[]).map((h) => [h.id, { name: h.name, slug: h.slug }]));
+        return {
+          data: (fees.data as Omit<BookingFeeRow, 'hospital'>[]).map((f) => ({
+            ...f,
+            hospital: names.get(f.hospitalId) ?? { name: 'Unknown hospital', slug: '' },
+          })),
+        };
+      },
+      providesTags: ['Platform'],
+    }),
+    invoiceCashFees: build.mutation<{ invoices: number; failed: number }, void>({
+      query: () => ({ url: '/payments/platform/booking-fees/invoice', method: 'POST' }),
+      invalidatesTags: ['Platform'],
     }),
     platformPaymentReceipt: build.query<{ url: string }, string>({
       query: (id) => `/payments/platform/payments/${id}/receipt`,
@@ -559,6 +680,13 @@ export const {
   useUpdateBookingDetailsMutation,
   useMoveBookingMutation,
   useBookingReceiptQuery,
+  useTakeCashPaymentMutation,
+  useCardPaymentLinkMutation,
+  useConnectStatusQuery,
+  useStartConnectOnboardingMutation,
+  useHospitalBookingPaymentsQuery,
+  usePlatformBookingFeesQuery,
+  useInvoiceCashFeesMutation,
   useBookingNoteQuery,
   useSaveBookingNoteMutation,
   useVideoSessionMutation,
