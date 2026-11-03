@@ -165,7 +165,7 @@ public class StripeGateway {
                                   String successUrl, String cancelUrl, java.time.Instant expiresAt) {}
 
     // A hospital's own Stripe account, Express type: Stripe hosts the onboarding and the hospital's dashboard. Created in
-    // the platform's country. The idempotency key stops a double click from creating two accounts.
+    // the platform's country.
     public String createConnectAccount(String hospitalId, String email) {
         var client = connectClient();
         var builder = com.stripe.param.AccountCreateParams.builder()
@@ -178,7 +178,11 @@ public class StripeGateway {
                                 .setRequested(true).build())
                         .build());
         if (email != null) builder.setEmail(email);
-        var options = com.stripe.net.RequestOptions.builder().setIdempotencyKey("connect-account-" + hospitalId).build();
+        // The key stops a double click from creating two accounts. It changes every minute, because Stripe replays a
+        // saved answer for 24 hours, and an early failure (Connect not yet enabled) must not block later attempts.
+        long minute = java.time.Instant.now().getEpochSecond() / 60;
+        var options = com.stripe.net.RequestOptions.builder()
+                .setIdempotencyKey("connect-account-" + hospitalId + "-" + minute).build();
         return call(() -> client.v1().accounts().create(builder.build(), options)).getId();
     }
 

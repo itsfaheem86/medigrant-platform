@@ -5,7 +5,10 @@ import type { Role } from '@medigrant/shared';
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001/api';
 // Payments (invoices, receipts, card, plan changes) are served by the payments service. In production that is the same
 // host as the API, under /api/payments. In development it runs on its own port, so set VITE_PAYMENTS_URL.
-export const PAYMENTS_URL = import.meta.env.VITE_PAYMENTS_URL ?? `${API_URL}/payments`;
+// With no setting and the local API, the local payments service on port 3003 is used.
+export const PAYMENTS_URL =
+  import.meta.env.VITE_PAYMENTS_URL ??
+  (API_URL === 'http://localhost:3001/api' ? 'http://localhost:3003/api/payments' : `${API_URL}/payments`);
 
 export type { Role };
 // timezone is the zone this person sees times in: their own choice, or the hospital's. hospitalTimezone is the
