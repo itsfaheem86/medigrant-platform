@@ -7,7 +7,5 @@
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
-  },
-  // The production hostname. Cloudflare creates the DNS record in the itsfaheem.com zone.
-  "routes": [{ "pattern": "medigrant-patient.itsfaheem.com", "custom_domain": true }]
+  }
 }
