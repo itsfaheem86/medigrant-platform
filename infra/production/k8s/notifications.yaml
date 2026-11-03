@@ -1,7 +1,7 @@
 # Notifications worker: reads the email queue and sends through SES. It serves no HTTP, so it has no Service or
 # Ingress. Apply after base.yaml (it uses the medigrant namespace and the shared medigrant-config map):
-#   kubectl apply -f deploy/k8s/notifications.yaml
-# Replace REGISTRY and TAG, and replace NOTIFICATIONS_ROLE_ARN with the notifications_role_arn output of deploy/terraform.
+#   kubectl apply -f infra/production/k8s/notifications.yaml
+# Replace REGISTRY and TAG, and replace NOTIFICATIONS_ROLE_ARN with the notifications_role_arn output of infra/production/terraform.
 # Secret values are never stored here. See secret.example.yaml.
 
 apiVersion: v1
@@ -52,7 +52,7 @@ spec:
 ---
 # One-off job. Run before each release, after the image is pushed:
 #   kubectl -n medigrant delete job medigrant-notifications-migrate --ignore-not-found
-#   kubectl apply -f deploy/k8s/notifications.yaml
+#   kubectl apply -f infra/production/k8s/notifications.yaml
 #   kubectl -n medigrant wait --for=condition=complete job/medigrant-notifications-migrate --timeout=5m
 # The database and its role are created once, by hand, before the first run (see the deploy runbook).
 apiVersion: batch/v1

@@ -1,4 +1,4 @@
-# Build from the repo root:  docker build -f deploy/docker/payments.Dockerfile --target payments -t medigrant-payments .
+# Build from the repo root:  docker build -f infra/production/docker/payments.Dockerfile --target payments -t medigrant-payments .
 
 # Build stage: the Maven wrapper downloads Maven and the dependencies, then packages one runnable jar.
 FROM eclipse-temurin:21-jdk-alpine AS build

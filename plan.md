@@ -244,7 +244,7 @@ Stack stays as designed (NestJS, Prisma, Postgres, React, Next.js). Hosting is A
 - **Compute**: Amazon EKS (Kubernetes). One Deployment each for `api`, `admin`, and `patient`. `chatbot` is a static bundle, not a service.
 - **Ingress**: AWS Load Balancer Controller creates an ALB per ingress. Cloudflare sits in front for DNS, TLS, WAF, and caching.
 - **Scaling**: HorizontalPodAutoscaler on the API and patient pods (CPU and request rate). Cluster Autoscaler or Karpenter for nodes.
-- **Database**: Amazon RDS for PostgreSQL in private subnets, Multi-AZ for production. Migrations run as a Kubernetes Job using the master user. The `medigrant_app` role is created by the same Job, equivalent to `docker/postgres/init/01-app-role.sql`.
+- **Database**: Amazon RDS for PostgreSQL in private subnets, Multi-AZ for production. Migrations run as a Kubernetes Job using the master user. The `medigrant_app` role is created by the same Job, equivalent to `infra/local/postgres/init/01-app-role.sql`.
 - **Images**: Amazon ECR, built by CI on push. Images are scanned on push.
 - **Secrets**: AWS Secrets Manager, synced into pods with the Secrets Store CSI driver. Nothing in images or in the repo.
 - **Identity for pods**: EKS Pod Identity or IRSA, least privilege per service.

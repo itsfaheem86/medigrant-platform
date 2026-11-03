@@ -6,8 +6,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "db:up": "docker compose up -d db",
-    "db:down": "docker compose down",
+    "db:up": "docker compose -f infra/local/docker-compose.yml up -d db",
+    "db:down": "docker compose -f infra/local/docker-compose.yml down",
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
     "test": "pnpm -r test"

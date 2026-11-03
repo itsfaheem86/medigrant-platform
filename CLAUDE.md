@@ -31,7 +31,8 @@ pnpm workspace. Root `package.json` has scripts only. Install each package's dep
 - `apps/client/patient`: Next.js 16 (App Router) marketplace. Server components fetch from the API. Imports `ChatPanel` from `@medigrant/chatbot/panel`.
 - `packages/chatbot`: React widget. Builds to one IIFE script (`dist/medigrant-chat.js`). Renders in a shadow DOM, with Tailwind compiled into it. `src/main.tsx` is the entry, and `src/Widget.tsx` is the component. Do not create a lowercase `widget.tsx`: Windows treats it as the same file.
 - `packages/shared`: not created yet. Planned for types generated from the OpenAPI spec.
-- `deploy/`: Dockerfiles (`docker/`), Kubernetes manifests (`k8s/`), and Terraform (`terraform/`).
+- `infra/production/`: Dockerfiles (`docker/`), Kubernetes manifests (`k8s/`), and Terraform (`terraform/`).
+- `infra/local/`: local development only. `docker-compose.yml` (Postgres and ElasticMQ), the Postgres init scripts, and the ElasticMQ queues. The compose project name is pinned to `intreview` so the data volume survives the move.
 
 Rules that span files:
 
@@ -95,7 +96,7 @@ Health check: `GET /api/health` runs `SELECT 1` as the app role.
 End-to-end checks (run after `prisma:seed` and with the API running):
 
 - Start the stand-in model: `node apps/services/core/test/support/fake-anthropic.cjs` (port 4555). It is a script, not Claude.
-- Notification queue (local): `docker compose up -d elasticmq` (SQS API on port 9324). Start the worker with `pnpm --filter @medigrant/notifications dev`. Its database needs `prisma migrate deploy` run from `apps/services/notifications` first. It logs emails unless `EMAIL_TRANSPORT=ses` is set.
+- Notification queue (local): `docker compose -f infra/local/docker-compose.yml up -d elasticmq` (SQS API on port 9324). Start the worker with `pnpm --filter @medigrant/notifications dev`. Its database needs `prisma migrate deploy` run from `apps/services/notifications` first. It logs emails unless `EMAIL_TRANSPORT=ses` is set.
 - Start the API with `ANTHROPIC_BASE_URL=http://localhost:4555 ANTHROPIC_API_KEY=anything`.
 - Run: `E2E_API_URL=http://localhost:3001/api pnpm --filter @medigrant/api test -- e2e`
 - Browser pass (manual): patient site on port 4000, admin portal on 5173, sample clinic page `packages/chatbot/demo/index.html` served on port 4100 (`python -m http.server 4100` from `packages/chatbot`, after `pnpm --filter @medigrant/chatbot build`).
@@ -104,11 +105,11 @@ Two database URLs exist. `DATABASE_URL` is the superuser, for migrations and see
 
 Container images (build from the repo root, `.dockerignore` excludes `node_modules`):
 
-- API: `docker build -f deploy/docker/api.Dockerfile --target api -t medigrant-api .` (`--target migrate` for the migration job)
-- Admin and patient: `docker build -f deploy/docker/web.Dockerfile --target admin --build-arg VITE_API_URL=... .` and `--target patient --build-arg NEXT_PUBLIC_API_URL=...`. Next.js and Vite inline these values at build time, so they cannot be changed at runtime.
+- API: `docker build -f infra/production/docker/api.Dockerfile --target api -t medigrant-api .` (`--target migrate` for the migration job)
+- Admin and patient: `docker build -f infra/production/docker/web.Dockerfile --target admin --build-arg VITE_API_URL=... .` and `--target patient --build-arg NEXT_PUBLIC_API_URL=...`. Next.js and Vite inline these values at build time, so they cannot be changed at runtime.
 - pnpm 11 needs `--legacy` on `pnpm deploy`. The Dockerfiles already pass it.
 
-Deploy: `deploy/k8s/base.yaml` (replace `REGISTRY` and `TAG`), then the migrate job, then the apps. Terraform is in `deploy/terraform`. It has not been validated because Terraform is not installed on the build machine.
+Deploy: `infra/production/k8s/base.yaml` (replace `REGISTRY` and `TAG`), then the migrate job, then the apps. Terraform is in `infra/production/terraform`. It has not been validated because Terraform is not installed on the build machine.
 
 ## RLS rules
 

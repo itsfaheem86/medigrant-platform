@@ -19,7 +19,7 @@ Status after the password-reset and patient-account work. Nothing here is pushed
 - [ ] Stripe: Checkout and webhook against a Stripe test account. Pro sign-up returns 503 until it is configured.
 - [ ] Claude: chat against a real `ANTHROPIC_API_KEY` (only the stand-in model has been used).
 - [ ] Terraform: `terraform validate` once Terraform is installed.
-- [ ] Kubernetes: apply `deploy/k8s/base.yaml` to a cluster and check the migrate job runs.
+- [ ] Kubernetes: apply `infra/production/k8s/base.yaml` to a cluster and check the migrate job runs.
 
 ## Features not built
 

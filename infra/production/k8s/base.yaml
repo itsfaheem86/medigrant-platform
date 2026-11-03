@@ -1,7 +1,7 @@
 # Medigrant on EKS. Apply after the secret exists:
-#   kubectl apply -f deploy/k8s/base.yaml
+#   kubectl apply -f infra/production/k8s/base.yaml
 # Replace REGISTRY and TAG with your ECR repository and image tag before applying.
-# Replace ROLE_ARN and UPLOADS_BUCKET with the api_role_arn and uploads_bucket outputs of deploy/terraform.
+# Replace ROLE_ARN and UPLOADS_BUCKET with the api_role_arn and uploads_bucket outputs of infra/production/terraform.
 # Secret values are never stored here. See secret.example.yaml.
 
 apiVersion: v1
@@ -25,7 +25,7 @@ data:
   SES_REGION: "ap-southeast-1"
   SES_FROM_EMAIL: "Medigrant <no-reply@itsfaheem.com>"
   # The notification queue. The API publishes here; the notifications worker reads it. Set from the
-  # notifications_queue_url output of deploy/terraform.
+  # notifications_queue_url output of infra/production/terraform.
   SQS_REGION: "ap-southeast-2"
   SQS_QUEUE_URL: "QUEUE_URL"
   NOTIFICATIONS_QUEUE_URL: "QUEUE_URL"
@@ -37,7 +37,7 @@ data:
   OPS_ALERT_EMAIL: "itsfaheem86@gmail.com"
   API_PUBLIC_URL: "https://api.example.com"
 ---
-# The API pods assume this role for S3 and SES. No access keys are needed. See deploy/terraform/iam.tf.
+# The API pods assume this role for S3 and SES. No access keys are needed. See infra/production/terraform/iam.tf.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -221,7 +221,7 @@ spec:
 ---
 # One-off job. Run before each release, after the image is pushed:
 #   kubectl -n medigrant delete job medigrant-migrate --ignore-not-found
-#   kubectl apply -f deploy/k8s/migrate-job.yaml
+#   kubectl apply -f infra/production/k8s/migrate-job.yaml
 #   kubectl -n medigrant wait --for=condition=complete job/medigrant-migrate --timeout=5m
 apiVersion: batch/v1
 kind: Job

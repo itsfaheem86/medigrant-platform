@@ -1,6 +1,6 @@
 # Builds the admin portal and the patient site.
-# Admin:   docker build -f deploy/docker/web.Dockerfile --target admin --build-arg VITE_API_URL=https://api.example.com/api -t medigrant-admin .
-# Patient: docker build -f deploy/docker/web.Dockerfile --target patient --build-arg NEXT_PUBLIC_API_URL=https://api.example.com/api -t medigrant-patient .
+# Admin:   docker build -f infra/production/docker/web.Dockerfile --target admin --build-arg VITE_API_URL=https://api.example.com/api -t medigrant-admin .
+# Patient: docker build -f infra/production/docker/web.Dockerfile --target patient --build-arg NEXT_PUBLIC_API_URL=https://api.example.com/api -t medigrant-patient .
 
 FROM node:22-alpine AS base
 RUN corepack enable
@@ -17,7 +17,7 @@ ENV VITE_API_URL=$VITE_API_URL
 RUN pnpm --filter @medigrant/admin build
 
 FROM nginx:1.27-alpine AS admin
-COPY deploy/docker/nginx-spa.conf /etc/nginx/conf.d/default.conf
+COPY infra/production/docker/nginx-spa.conf /etc/nginx/conf.d/default.conf
 COPY --from=admin-build /repo/apps/client/admin/dist /usr/share/nginx/html
 EXPOSE 8080
 

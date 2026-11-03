@@ -1,7 +1,7 @@
 # Payments service: Stripe checkout, the Stripe webhook, subscriptions, and payment records. It holds the Stripe key and
 # its own database. Apply after base.yaml (it uses the medigrant namespace and the shared medigrant-config map):
-#   kubectl apply -f deploy/k8s/payments.yaml
-# Replace REGISTRY and TAG, and replace PAYMENTS_ROLE_ARN with the payments_role_arn output of deploy/terraform.
+#   kubectl apply -f infra/production/k8s/payments.yaml
+# Replace REGISTRY and TAG, and replace PAYMENTS_ROLE_ARN with the payments_role_arn output of infra/production/terraform.
 # Secret values are never stored here. See secret.example.yaml.
 #
 # The Stripe webhook and the admin app's payment reads reach this service through the ingress (see base.yaml). Everything else
