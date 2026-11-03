@@ -97,8 +97,20 @@ resource "aws_db_subnet_group" "db" {
   subnet_ids = module.vpc.private_subnets
 }
 
-resource "aws_db_instance" "postgres" {
-  identifier     = "${var.cluster_name}-postgres"
+# One RDS instance per service, so each service has its own server as well as its own database and role.
+# Core keeps the original instance's settings. Each instance keeps its master password in Secrets Manager.
+locals {
+  databases = {
+    core          = { name = var.db_name, user = var.db_username }
+    payments      = { name = "medigrant_payments", user = "medigrant_payments" }
+    notifications = { name = "medigrant_notifications", user = "medigrant_notifications" }
+  }
+}
+
+resource "aws_db_instance" "service" {
+  for_each = local.databases
+
+  identifier     = "${var.cluster_name}-${each.key}-db"
   engine         = "postgres"
   engine_version = "16"
   instance_class = "db.t4g.micro"
@@ -107,8 +119,8 @@ resource "aws_db_instance" "postgres" {
   storage_type      = "gp3"
   storage_encrypted = true
 
-  db_name  = var.db_name
-  username = var.db_username
+  db_name  = each.value.name
+  username = each.value.user
   # RDS keeps the master password in Secrets Manager, so it never lands in Terraform state.
   manage_master_user_password = true
 
@@ -122,7 +134,7 @@ resource "aws_db_instance" "postgres" {
 }
 
 resource "aws_ecr_repository" "images" {
-  for_each = toset(["medigrant-api", "medigrant-migrate", "medigrant-admin", "medigrant-patient"])
+  for_each = toset(["medigrant-api", "medigrant-migrate"])
 
   name                 = each.key
   image_tag_mutability = "IMMUTABLE"

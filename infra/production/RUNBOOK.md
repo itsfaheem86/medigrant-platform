@@ -16,7 +16,7 @@ Review the plan. Terraform state is local and git-ignored. Do not apply until th
     terraform apply tfplan
 
 Record these outputs for the next steps: `uploads_bucket`, `api_role_arn`, `notifications_role_arn`,
-`notifications_queue_url`, `ecr_repositories`, `db_endpoint`, `app_secret_name`.
+`notifications_queue_url`, `ecr_repositories`, `db_endpoints` (one RDS endpoint per service: core, payments, notifications), `app_secret_name`.
 
 ## 3. Create the databases (once)
 

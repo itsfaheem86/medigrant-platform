@@ -1,0 +1,274 @@
+<title>Medigrant Architecture</title>
+<style>
+/* One diagram: the internet on the left, Cloudflare for the frontends, the AWS VPC in the middle, and the message queues below it. */
+:root {
+  --bg: #f5f6f4; --fg: #14201f; --muted: #5b6b69; --line: #cdd6d3;
+  --panel: #ffffff; --aws: #b45309; --cf: #c2410c; --net: #0f766e; --data: #1d4ed8; --ext: #6b21a8;
+  --zone: #eef2f0;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1716; --fg: #e6eeec; --muted: #9bb0ac; --line: #2c3f3c;
+    --panel: #15211f; --aws: #fbbf24; --cf: #fb923c; --net: #5eead4; --data: #93c5fd; --ext: #d8b4fe;
+    --zone: #101b19; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1716; --fg: #e6eeec; --muted: #9bb0ac; --line: #2c3f3c;
+  --panel: #15211f; --aws: #fbbf24; --cf: #fb923c; --net: #5eead4; --data: #93c5fd; --ext: #d8b4fe;
+  --zone: #101b19; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding-inline: 16px; padding-block: 24px; }
+h1 { font-size: 24px; margin: 0 0 4px; text-wrap: balance; }
+h2 { font-size: 16px; margin: 28px 0 10px; }
+p.lede { color: var(--muted); margin: 0 0 16px; max-width: 70ch; }
+.diagram { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+svg { display: block; width: 100%; min-width: 1000px; height: auto; }
+svg text { fill: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.zone { fill: var(--zone); stroke: var(--line); stroke-width: 1; }
+.zone-label { font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.box { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; }
+.box-cf { stroke: var(--cf); }
+.box-aws { stroke: var(--aws); }
+.box-net { stroke: var(--net); }
+.box-data { stroke: var(--data); }
+.box-ext { stroke: var(--ext); }
+.dash { stroke-dasharray: 4 3; }
+.title { font-size: 13px; font-weight: 600; }
+.sub { font-size: 11px; fill: var(--muted); }
+.flow { fill: none; stroke: var(--fg); stroke-width: 1.4; }
+.msg { fill: none; stroke: var(--data); stroke-width: 1.8; }
+.egress { fill: none; stroke: var(--net); stroke-width: 1.4; stroke-dasharray: 5 4; }
+.dlq { fill: none; stroke: var(--cf); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.label { font-size: 11px; fill: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+td:first-child { white-space: nowrap; }
+.table-wrap { overflow-x: auto; }
+.key { display: flex; gap: 18px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+.key span::before { content: ""; display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--fg); vertical-align: middle; margin-right: 6px; }
+.key .egress-key::before { border-top-style: dashed; border-color: var(--net); }
+.key .dlq-key::before { border-top-style: dashed; border-color: var(--cf); }
+</style>
+
+<h1>Medigrant architecture</h1>
+<p class="lede">The whole system on one page: how requests reach it, which subnet each part runs in, and how messages and email move between services through SQS.</p>
+
+<div class="diagram">
+<svg viewBox="0 0 1440 1130" role="img" aria-labelledby="t d">
+  <title id="t">Medigrant system architecture with messaging</title>
+  <desc id="d">Users reach Cloudflare, which serves the admin portal, the chat widget and the patient site. API calls go to an application load balancer in the public subnets of an AWS VPC. The core API, payments and the notifications worker run in the private subnets with an RDS PostgreSQL database. Outbox rows are relayed to three SQS queues below the VPC, each with a dead-letter queue. The notifications worker sends email through SES.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--fg)"/></marker>
+    <marker id="arrowNet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--net)"/></marker>
+    <marker id="arrowCf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--cf)"/></marker>
+    <marker id="arrowData" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--data)"/></marker>
+  </defs>
+
+  <!-- Zones -->
+  <rect class="zone" x="20" y="60" width="160" height="330" rx="8"/>
+  <text class="zone-label" x="32" y="80">Users</text>
+  <rect class="zone" x="200" y="60" width="240" height="330" rx="8"/>
+  <text class="zone-label" x="212" y="80">Cloudflare (edge)</text>
+  <rect class="zone" x="460" y="40" width="740" height="1040" rx="8" style="stroke:var(--aws)"/>
+  <text class="zone-label" x="474" y="60" style="fill:var(--aws)">AWS region ap-southeast-2 (Sydney)</text>
+  <rect class="zone" x="490" y="80" width="690" height="680" rx="8"/>
+  <text class="zone-label" x="504" y="100">VPC 10.20.0.0/16</text>
+  <rect class="zone" x="1220" y="60" width="200" height="330" rx="8"/>
+  <text class="zone-label" x="1232" y="80">External services</text>
+
+  <!-- Users -->
+  <rect class="box" x="36" y="110" width="128" height="90" rx="6"/>
+  <text class="title" x="46" y="140">Patients</text>
+  <text class="sub" x="46" y="158">Patient site, chat</text>
+  <text class="sub" x="46" y="174">Hospital websites</text>
+  <rect class="box" x="36" y="250" width="128" height="90" rx="6"/>
+  <text class="title" x="46" y="280">Hospital staff</text>
+  <text class="sub" x="46" y="298">Admin portal</text>
+  <text class="sub" x="46" y="314">Platform owner</text>
+
+  <!-- Cloudflare -->
+  <rect class="box box-cf" x="216" y="110" width="208" height="62" rx="6"/>
+  <text class="title" x="228" y="134">DNS: itsfaheem.com</text>
+  <text class="sub" x="228" y="152">medigrant-*.itsfaheem.com</text>
+  <rect class="box box-cf" x="216" y="186" width="208" height="54" rx="6"/>
+  <text class="title" x="228" y="208">medigrant-admin</text>
+  <text class="sub" x="228" y="226">Pages: React build</text>
+  <rect class="box box-cf" x="216" y="252" width="208" height="54" rx="6"/>
+  <text class="title" x="228" y="274">medigrant-patient</text>
+  <text class="sub" x="228" y="292">Worker: Next.js (OpenNext)</text>
+  <rect class="box box-cf" x="216" y="318" width="208" height="54" rx="6"/>
+  <text class="title" x="228" y="340">medigrant-chat</text>
+  <text class="sub" x="228" y="358">Pages: widget script</text>
+
+  <!-- Public subnets -->
+  <rect class="box dash" x="510" y="110" width="310" height="120" rx="6"/>
+  <text class="sub" x="522" y="128">Public subnet A · 10.20.101.0/24</text>
+  <rect class="box dash" x="850" y="110" width="310" height="120" rx="6"/>
+  <text class="sub" x="862" y="128">Public subnet B · 10.20.102.0/24</text>
+  <rect class="box box-net" x="526" y="140" width="278" height="78" rx="6"/>
+  <text class="title" x="538" y="162">Application Load Balancer</text>
+  <text class="sub" x="538" y="180">/api → core API</text>
+  <text class="sub" x="538" y="196">/api/payments, /api/billing/webhook</text>
+  <rect class="box box-net" x="866" y="140" width="278" height="78" rx="6"/>
+  <text class="title" x="878" y="162">NAT gateway</text>
+  <text class="sub" x="878" y="180">Outbound internet for private subnets</text>
+  <text class="sub" x="878" y="196">Single NAT in this design</text>
+
+  <!-- Private subnets -->
+  <rect class="box dash" x="510" y="250" width="310" height="500" rx="6"/>
+  <text class="sub" x="522" y="268">Private subnet A · 10.20.1.0/24</text>
+  <rect class="box dash" x="850" y="250" width="310" height="500" rx="6"/>
+  <text class="sub" x="862" y="268">Private subnet B · 10.20.2.0/24</text>
+
+  <!-- Pods -->
+  <rect class="box" x="526" y="282" width="278" height="118" rx="6"/>
+  <text class="title" x="538" y="304">core API (NestJS)</text>
+  <text class="sub" x="538" y="322">EKS pod · EmailOutbox, AccessOutbox</text>
+  <text class="sub" x="538" y="338">EmailRelay, AccessRelay (publish)</text>
+  <text class="sub" x="538" y="354">BillingSyncConsumer (reads billing)</text>
+  <text class="sub" x="538" y="370">patients, staff, chat, bookings</text>
+  <rect class="box" x="526" y="414" width="278" height="118" rx="6"/>
+  <text class="title" x="538" y="436">payments (Spring Boot)</text>
+  <text class="sub" x="538" y="454">EKS pod · Stripe webhook, invoices</text>
+  <text class="sub" x="538" y="470">outbox table, OutboxRelay (publish)</text>
+  <text class="sub" x="538" y="486">AccessConsumer (reads access)</text>
+  <text class="sub" x="538" y="502">cash fee invoicing, expiry job</text>
+  <rect class="box" x="526" y="546" width="278" height="86" rx="6"/>
+  <text class="title" x="538" y="568">notifications worker</text>
+  <text class="sub" x="538" y="586">EKS pod · reads notifications queue</text>
+  <text class="sub" x="538" y="602">sends email through SES</text>
+
+  <rect class="box" x="866" y="282" width="278" height="90" rx="6"/>
+  <text class="title" x="878" y="304">EKS worker nodes</text>
+  <text class="sub" x="878" y="322">2 × t3.medium, managed node group</text>
+  <text class="sub" x="878" y="338">All three service pods run here</text>
+  <rect class="box box-data" x="866" y="392" width="278" height="60" rx="6"/>
+  <text class="title" x="878" y="411">RDS core · database medigrant</text>
+  <text class="sub" x="878" y="428">db.t4g.micro · single-AZ · own instance</text>
+  <rect class="box box-data" x="866" y="460" width="278" height="60" rx="6"/>
+  <text class="title" x="878" y="479">RDS payments · medigrant_payments</text>
+  <text class="sub" x="878" y="496">db.t4g.micro · single-AZ · own instance</text>
+  <rect class="box box-data" x="866" y="528" width="278" height="60" rx="6"/>
+  <text class="title" x="878" y="547">RDS notifications · medigrant_notifications</text>
+  <text class="sub" x="878" y="564">db.t4g.micro · single-AZ · own instance</text>
+
+  <rect class="box" x="866" y="600" width="278" height="134" rx="6"/>
+  <text class="title" x="878" y="622">Pod egress</text>
+  <text class="sub" x="878" y="640">Stripe, Anthropic and SES are reached</text>
+  <text class="sub" x="878" y="656">only through the NAT gateway.</text>
+  <text class="sub" x="878" y="678">Subnet route tables:</text>
+  <text class="sub" x="878" y="694">private → NAT (0.0.0.0/0)</text>
+  <text class="sub" x="878" y="710">public → internet gateway</text>
+
+  <!-- Messaging band (SQS, regional, outside the VPC) -->
+  <text class="zone-label" x="474" y="760" style="fill:var(--data)">Messaging · Amazon SQS (regional)</text>
+  <text class="label" x="500" y="925">core outbox → email and access queues · payments outbox → billing and alerts</text>
+  <rect class="box box-data" x="500" y="780" width="200" height="66" rx="6"/>
+  <text class="title" x="512" y="802">notifications queue</text>
+  <text class="sub" x="512" y="820">medigrant-notifications</text>
+  <text class="sub" x="512" y="836">worker → SES → email log</text>
+  <rect class="box box-data" x="720" y="780" width="200" height="66" rx="6"/>
+  <text class="title" x="732" y="802">billing queue</text>
+  <text class="sub" x="732" y="820">medigrant-billing</text>
+  <text class="sub" x="732" y="836">core: plan and payment copies</text>
+  <rect class="box box-data" x="940" y="780" width="200" height="66" rx="6"/>
+  <text class="title" x="952" y="802">access queue</text>
+  <text class="sub" x="952" y="820">medigrant-access</text>
+  <text class="sub" x="952" y="836">payments: refuses old sessions</text>
+
+  <rect class="box dash" x="500" y="856" width="200" height="40" rx="6" style="stroke:var(--cf)"/>
+  <text class="sub" x="512" y="880">dead-letter queue, 5 receives</text>
+  <rect class="box dash" x="720" y="856" width="200" height="40" rx="6" style="stroke:var(--cf)"/>
+  <text class="sub" x="732" y="880">dead-letter queue, 5 receives</text>
+  <rect class="box dash" x="940" y="856" width="200" height="40" rx="6" style="stroke:var(--cf)"/>
+  <text class="sub" x="952" y="880">dead-letter queue, 5 receives</text>
+
+  <!-- Messaging: outbox relays into the queues -->
+  <path class="msg" d="M804 300 H819 a3 3 0 0 1 6 0 H830 V770 H600 V780" marker-end="url(#arrowData)"/>
+  <path class="msg" d="M830 770 H877 a3 3 0 0 1 6 0 H1040 V780" marker-end="url(#arrowData)"/>
+  <path class="msg" d="M804 480 H827 a3 3 0 0 1 6 0 H842 V762 H880 V780" marker-end="url(#arrowData)"/>
+  <!-- Queue → consumer (labelled inside the queue boxes) -->
+  <path class="dlq" d="M600 846 V856" marker-end="url(#arrowCf)"/>
+  <path class="dlq" d="M820 846 V856" marker-end="url(#arrowCf)"/>
+  <path class="dlq" d="M1040 846 V856" marker-end="url(#arrowCf)"/>
+
+  <!-- Egress to external services -->
+  <rect class="box box-ext" x="1236" y="110" width="170" height="70" rx="6"/>
+  <text class="title" x="1248" y="134">Stripe</text>
+  <text class="sub" x="1248" y="152">checkout, webhooks → ALB</text>
+  <rect class="box box-ext" x="1236" y="200" width="170" height="70" rx="6"/>
+  <text class="title" x="1248" y="224">Anthropic API</text>
+  <text class="sub" x="1248" y="242">Claude, chat assistant</text>
+  <rect class="box box-ext" x="1236" y="290" width="170" height="70" rx="6"/>
+  <text class="title" x="1248" y="314">Amazon SES</text>
+  <text class="sub" x="1248" y="332">email, from Singapore</text>
+  <path class="egress" d="M1144 180 H1200 V145 H1236" marker-end="url(#arrowNet)"/>
+  <path class="egress" d="M1144 190 H1200 V235 H1236" marker-end="url(#arrowNet)"/>
+  <path class="egress" d="M1144 200 H1200 V325 H1236" marker-end="url(#arrowNet)"/>
+
+  <!-- Users to edge and edge to load balancer -->
+  <path class="flow" d="M164 165 H216" marker-end="url(#arrow)"/>
+  <path class="flow" d="M164 295 H216" marker-end="url(#arrow)"/>
+  <path class="flow" d="M424 213 H500 V190 H526" marker-end="url(#arrow)"/>
+  <text class="label" x="428" y="200">API calls</text>
+  <path class="flow" d="M424 279 H470 V180 H526" marker-end="url(#arrow)"/>
+  <!-- Load balancer to services -->
+  <path class="flow" d="M665 218 V282" marker-end="url(#arrow)"/>
+  <path class="flow" d="M804 180 H822 V445 H804" marker-end="url(#arrow)"/>
+  <!-- Pods to database -->
+  <path class="flow" d="M804 370 H819 a3 3 0 0 1 6 0 H827 a3 3 0 0 1 6 0 H862 V422 H866" marker-end="url(#arrow)"/>
+  <path class="flow" d="M804 505 H827 a3 3 0 0 1 6 0 H839 a3 3 0 0 1 6 0 H866" marker-end="url(#arrow)"/>
+  <path class="flow" d="M804 575 H827 a3 3 0 0 1 6 0 H839 a3 3 0 0 1 6 0 H866" marker-end="url(#arrow)"/>
+  <!-- Notifications worker to SES through NAT -->
+
+  <!-- Key -->
+  <text class="label" x="20" y="1098">Black arrows: requests and database access. Blue arrows: messages between services. A small hop marks where two lines cross without connecting. Dashed green: outbound through the NAT gateway. Dashed orange: failed messages moved to a dead-letter queue.</text>
+  <text class="label" x="20" y="1116">Queues: 60 s visibility timeout, 4-day retention. Dead-letter queues keep failures for 14 days. Relays claim outbox rows with FOR UPDATE SKIP LOCKED and a 60 s lease, and back off after failures.</text>
+</svg>
+</div>
+
+<div class="key">
+  <span>Requests and messages</span>
+  <span class="egress-key">Outbound through the NAT gateway</span>
+  <span class="dlq-key">Failed messages to a dead-letter queue</span>
+</div>
+
+<h2>Email and messages</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Flow</th><th>Path</th></tr></thead>
+  <tbody>
+    <tr><td>Email</td><td>EmailOutbox → EmailRelay → notifications queue → notifications worker → SES, with a row in medigrant_notifications</td></tr>
+    <tr><td>Access</td><td>AccessOutbox → AccessRelay → access queue → AccessConsumer in payments</td></tr>
+    <tr><td>Billing copy</td><td>payments outbox → OutboxRelay → billing queue → BillingSyncConsumer in core</td></tr>
+    <tr><td>Webhook alerts</td><td>payments outbox → OutboxRelay → notifications queue → worker → SES</td></tr>
+    <tr><td>Failures</td><td>A message received 5 times moves to its dead-letter queue</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>Requests and where things run</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Subnet</th><th>CIDR</th><th>Holds</th><th>Route to internet</th></tr></thead>
+  <tbody>
+    <tr><td>Public A and B</td><td>10.20.101.0/24, 10.20.102.0/24</td><td>Application Load Balancer, NAT gateway</td><td>Internet gateway</td></tr>
+    <tr><td>Private A and B</td><td>10.20.1.0/24, 10.20.2.0/24</td><td>EKS nodes, the three service pods, RDS PostgreSQL</td><td>NAT gateway, outbound only</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Path</th><th>From → to</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td>Admin portal</td><td>Browser → Cloudflare Pages → ALB → core API</td><td>Session cookie checked by core and by payments</td></tr>
+    <tr><td>Patient site</td><td>Browser → Cloudflare Worker → ALB → core API</td><td>Server-rendered pages call the API from the Worker</td></tr>
+    <tr><td>Chat widget</td><td>Hospital site → widget script → ALB → core API</td><td>Claude is called only from core, through the NAT gateway</td></tr>
+    <tr><td>Card payment</td><td>Patient → Stripe Checkout → ALB → payments</td><td>Stripe webhook at /api/billing/webhook is signature-checked</td></tr>
+  </tbody>
+</table>
+</div>

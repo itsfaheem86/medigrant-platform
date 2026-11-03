@@ -7,14 +7,14 @@ output "kubeconfig_command" {
   value       = "aws eks update-kubeconfig --region ${var.region} --name ${module.eks.cluster_name}"
 }
 
-output "db_endpoint" {
+output "db_endpoints" {
   description = "RDS endpoint for DATABASE_URL and DATABASE_APP_URL"
-  value       = aws_db_instance.postgres.address
+  value       = { for k, db in aws_db_instance.service : k => db.address }
 }
 
-output "db_master_secret_arn" {
+output "db_master_secret_arns" {
   description = "Secrets Manager secret holding the RDS master password"
-  value       = aws_db_instance.postgres.master_user_secret[0].secret_arn
+  value       = { for k, db in aws_db_instance.service : k => db.master_user_secret[0].secret_arn }
 }
 
 output "ecr_repositories" {

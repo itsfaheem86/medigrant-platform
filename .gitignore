@@ -20,3 +20,6 @@ infra/production/terraform/tfplan
 # Cloudflare build output (OpenNext and Wrangler)
 .open-next/
 .wrangler/
+
+# Terraform plan files can contain sensitive values
+infra/production/terraform/tfplan*

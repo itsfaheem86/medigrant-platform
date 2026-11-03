@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Source of truth
 
-`plan.md` is the design document. Read it before making architectural decisions. It covers scope, roles, the data model, the slot logic, the chatbot flow, and the folder structure. If this file and `plan.md` disagree, `plan.md` wins and this file should be fixed.
+`docs/plan.md` is the design document. Read it before making architectural decisions. It covers scope, roles, the data model, the slot logic, the chatbot flow, and the folder structure. If this file and `docs/plan.md` disagree, `docs/plan.md` wins and this file should be fixed.
 
 ## What this project is
 
