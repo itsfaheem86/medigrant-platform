@@ -1,0 +1,59 @@
+# Patient site -> Cloudflare Workers (OpenNext). The site is built on Linux: the build needs symlinks.
+#   push to dev, when patient or chat files change -> preview Worker medigrant-patient-dev (workers.dev)
+#   tag patient-v*                                 -> production Worker medigrant-patient on medigrant-patient.itsfaheem.com
+name: deploy-patient
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'apps/client/patient/**'
+      - 'packages/chatbot/**'
+      - 'packages/shared/**'
+      - '.github/workflows/deploy-patient.yml'
+    tags: ['patient-v*']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-patient-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Baked into the build. The patient site calls the API and the payments service on these hosts.
+      NEXT_PUBLIC_API_URL: https://medigrant-api.itsfaheem.com/api
+      NEXT_PUBLIC_PAYMENTS_URL: https://medigrant-api.itsfaheem.com/api/payments
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter @medigrant/patient...
+
+      - name: Build for Workers
+        working-directory: apps/client/patient
+        run: pnpm exec opennextjs-cloudflare build
+
+      - name: Deploy preview (dev)
+        if: startsWith(github.ref, 'refs/heads/')
+        working-directory: apps/client/patient
+        run: pnpm exec wrangler deploy --name medigrant-patient-dev --no-routes
+
+      - name: Deploy production (tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        working-directory: apps/client/patient
+        run: pnpm exec opennextjs-cloudflare deploy

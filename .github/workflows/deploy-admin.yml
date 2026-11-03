@@ -1,0 +1,61 @@
+# Admin portal -> Cloudflare Pages (project medigrant-admin).
+#   push to dev, when admin files change   -> preview deployment on branch dev
+#   tag admin-v*                           -> production (branch main)
+name: deploy-admin
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'apps/client/admin/**'
+      - 'packages/shared/**'
+      - '.github/workflows/deploy-admin.yml'
+    tags: ['admin-v*']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-admin-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Baked into the build. The admin portal calls the API on this host.
+      VITE_API_URL: https://medigrant-api.itsfaheem.com/api
+      VITE_PAYMENTS_URL: https://medigrant-api.itsfaheem.com/api/payments
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter @medigrant/admin...
+
+      - name: Build
+        working-directory: apps/client/admin
+        run: pnpm build
+
+      - name: Work out the branch
+        id: target
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "branch=main" >> "$GITHUB_OUTPUT"
+          else
+            echo "branch=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy to Cloudflare Pages
+        working-directory: apps/client/admin
+        run: npx wrangler pages deploy dist --project-name medigrant-admin --branch "${{ steps.target.outputs.branch }}"

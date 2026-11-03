@@ -16,3 +16,7 @@ infra/production/terraform/.terraform/
 *.tfstate
 *.tfstate.*
 infra/production/terraform/tfplan
+
+# Cloudflare build output (OpenNext and Wrangler)
+.open-next/
+.wrangler/
