@@ -3,23 +3,11 @@
 
 data "aws_iam_policy_document" "api_assume" {
   statement {
-    actions = ["sts:AssumeRoleWithWebIdentity"]
+    actions = ["sts:AssumeRole", "sts:TagSession"]
 
     principals {
-      type        = "Federated"
-      identifiers = [module.eks.oidc_provider_arn]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${module.eks.oidc_provider}:sub"
-      values   = ["system:serviceaccount:${var.api_namespace}:${var.api_service_account}"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${module.eks.oidc_provider}:aud"
-      values   = ["sts.amazonaws.com"]
+      type        = "Service"
+      identifiers = ["pods.eks.amazonaws.com"]
     }
   }
 }
@@ -90,23 +78,11 @@ resource "aws_iam_role_policy" "api" {
 # S3 access; its own database is reached with the connection string in the Kubernetes secret.
 data "aws_iam_policy_document" "notifications_assume" {
   statement {
-    actions = ["sts:AssumeRoleWithWebIdentity"]
+    actions = ["sts:AssumeRole", "sts:TagSession"]
 
     principals {
-      type        = "Federated"
-      identifiers = [module.eks.oidc_provider_arn]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${module.eks.oidc_provider}:sub"
-      values   = ["system:serviceaccount:${var.notifications_namespace}:${var.notifications_service_account}"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${module.eks.oidc_provider}:aud"
-      values   = ["sts.amazonaws.com"]
+      type        = "Service"
+      identifiers = ["pods.eks.amazonaws.com"]
     }
   }
 }
@@ -138,23 +114,11 @@ resource "aws_iam_role_policy" "notifications" {
 # queues: email for the notifications worker, and billing changes for the API.
 data "aws_iam_policy_document" "payments_assume" {
   statement {
-    actions = ["sts:AssumeRoleWithWebIdentity"]
+    actions = ["sts:AssumeRole", "sts:TagSession"]
 
     principals {
-      type        = "Federated"
-      identifiers = [module.eks.oidc_provider_arn]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${module.eks.oidc_provider}:sub"
-      values   = ["system:serviceaccount:${var.payments_namespace}:${var.payments_service_account}"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${module.eks.oidc_provider}:aud"
-      values   = ["sts.amazonaws.com"]
+      type        = "Service"
+      identifiers = ["pods.eks.amazonaws.com"]
     }
   }
 }
@@ -181,4 +145,56 @@ resource "aws_iam_role_policy" "payments" {
   name   = "${var.cluster_name}-payments"
   role   = aws_iam_role.payments.id
   policy = data.aws_iam_policy_document.payments.json
+}
+
+# Pod Identity: binds each service's Kubernetes service account to its role, so its pods get these permissions.
+resource "aws_eks_pod_identity_association" "api" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = var.api_namespace
+  service_account = var.api_service_account
+  role_arn        = aws_iam_role.api.arn
+}
+
+resource "aws_eks_pod_identity_association" "notifications" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = var.notifications_namespace
+  service_account = var.notifications_service_account
+  role_arn        = aws_iam_role.notifications.arn
+}
+
+resource "aws_eks_pod_identity_association" "payments" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = var.payments_namespace
+  service_account = var.payments_service_account
+  role_arn        = aws_iam_role.payments.arn
+}
+
+# AWS Load Balancer Controller: creates the ALB for the ingress. Its permissions are AWS's published policy.
+data "aws_iam_policy_document" "lb_controller_assume" {
+  statement {
+    actions = ["sts:AssumeRole", "sts:TagSession"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["pods.eks.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "lb_controller" {
+  name               = "${var.cluster_name}-lb-controller"
+  assume_role_policy = data.aws_iam_policy_document.lb_controller_assume.json
+}
+
+resource "aws_iam_role_policy" "lb_controller" {
+  name   = "lb-controller"
+  role   = aws_iam_role.lb_controller.id
+  policy = file("${path.module}/lb-controller-policy.json")
+}
+
+resource "aws_eks_pod_identity_association" "lb_controller" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = "kube-system"
+  service_account = "aws-load-balancer-controller"
+  role_arn        = aws_iam_role.lb_controller.arn
 }

@@ -68,6 +68,16 @@ module "eks" {
   cluster_endpoint_public_access           = true
   enable_cluster_creator_admin_permissions = true
 
+  # No OIDC provider: the service roles use EKS Pod Identity instead, which the organization policy allows.
+  enable_irsa = false
+
+  cluster_addons = {
+    coredns                = { most_recent = true }
+    kube-proxy             = { most_recent = true }
+    vpc-cni                = { most_recent = true }
+    eks-pod-identity-agent = { most_recent = true }
+  }
+
   eks_managed_node_groups = {
     default = {
       instance_types = ["t3.medium"]
@@ -129,12 +139,13 @@ resource "aws_db_instance" "service" {
   publicly_accessible    = false
   multi_az               = false
 
-  backup_retention_period = 7
+  # The account is on the free tier, which allows at most 1 day of automated backups.
+  backup_retention_period = 1
   skip_final_snapshot     = true
 }
 
 resource "aws_ecr_repository" "images" {
-  for_each = toset(["medigrant-api", "medigrant-migrate"])
+  for_each = toset(["medigrant-api", "medigrant-migrate", "medigrant-notifications", "medigrant-notifications-migrate", "medigrant-payments"])
 
   name                 = each.key
   image_tag_mutability = "IMMUTABLE"

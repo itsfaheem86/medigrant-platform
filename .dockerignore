@@ -9,3 +9,11 @@
 !**/.env.example
 infra/local/
 **/target
+
+# Terraform working files and state: large, and the state holds sensitive values
+**/.terraform
+**/*.tfstate
+**/*.tfstate.*
+**/tfplan*
+**/.open-next
+**/.wrangler
