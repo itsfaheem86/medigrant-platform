@@ -1,0 +1,23 @@
+apiVersion: batch/v1
+kind: Job
+metadata: { name: ref-data, namespace: medigrant }
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: ref
+        image: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/medigrant-migrate:v1
+        command: ["sh","-c","pnpm exec prisma db execute --stdin < /sql/ref-data.sql && echo REF_DONE"]
+        env:
+        - name: DATABASE_URL
+          valueFrom: { secretKeyRef: { name: medigrant-secrets, key: DATABASE_URL } }
+        volumeMounts:
+        - { name: sql, mountPath: /sql }
+        - { name: rds-ca, mountPath: /etc/ssl/rds, readOnly: true }
+      volumes:
+      - name: sql
+        configMap: { name: ref-sql }
+      - name: rds-ca
+        configMap: { name: rds-ca }
