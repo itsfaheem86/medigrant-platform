@@ -249,9 +249,7 @@ spec:
         - name: PORT
           value: '3003'
         - name: PRO_PRICE_CENTS
-          value: '2900'
-        - name: PRO_PRICE_CENTS
-          value: '2900'
+          value: '3400'
         - name: PAYMENTS_DB_URL
           valueFrom:
             secretKeyRef:
