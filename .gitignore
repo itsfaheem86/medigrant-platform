@@ -23,3 +23,6 @@ infra/production/terraform/tfplan
 
 # Terraform plan files can contain sensitive values
 infra/production/terraform/tfplan*
+
+# Local credentials (demo owner password). Never commit.
+owner-credentials.txt
