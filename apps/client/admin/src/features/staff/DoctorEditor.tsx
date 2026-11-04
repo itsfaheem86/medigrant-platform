@@ -119,7 +119,9 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
         : [],
     );
     // The hospital sets fees. A doctor's own save leaves the fee as it is (the API refuses a doctor's change).
-    const { fee, ...settings } = values;
+    // Start times follow the appointment length. The form no longer has a separate interval.
+    const { fee, ...rest } = values;
+    const settings = { ...rest, slotIntervalMinutes: values.durationMinutes };
     const feeCents = Math.round(fee * 100);
     try {
       await updateDoctor({ id: doctorId, ...settings, ...(canSetFee ? { feeCents } : {}) }).unwrap();
@@ -230,7 +232,6 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <NumberField id="durationMinutes" label="Appointment length (min)" form={form} />
-            <NumberField id="slotIntervalMinutes" label="New slot every (min)" form={form} />
             <NumberField id="bufferMinutes" label="Gap around each appointment (min)" form={form} />
             <NumberField id="minNoticeMinutes" label="Minimum notice (min)" form={form} />
           </div>
