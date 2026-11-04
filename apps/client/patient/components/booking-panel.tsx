@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, CalendarCheck, ChevronDown, Clock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -20,6 +20,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { BookingError, startCardCheckout } from '@/features/booking/api';
 import { PaymentOption } from '@/features/booking/components/payment-option';
 import { formatMoney } from '@/lib/api';
+import { newIdempotencyKey } from '@/features/booking/api';
 import { useBookingDraft } from '@/features/booking/hooks/use-booking-draft';
 import { useCreateBooking } from '@/features/booking/hooks/use-create-booking';
 import { useDaySlots } from '@/features/booking/hooks/use-day-slots';
@@ -86,6 +87,8 @@ export function BookingPanel({
     enabled: available.has(date),
   });
   const booking = useCreateBooking(doctorSlug);
+  // The same key for every send of this form, so a retry is recognised. A new key once a booking has been made.
+  const bookingKey = useRef(newIdempotencyKey());
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -117,6 +120,7 @@ export function BookingPanel({
     setError(null);
     booking.mutate(
       {
+        idempotencyKey: bookingKey.current,
         doctorId,
         startUtc: draft.startUtc,
         patientName: values.patientName,
@@ -131,6 +135,7 @@ export function BookingPanel({
         onSuccess: async (created) => {
           draft.clear();
           form.reset();
+          bookingKey.current = newIdempotencyKey();
           // The confirmation page reads the booking by its id. No patient details go in the URL. The receipt token
           // lets the guest download a receipt later, so it is kept with the id.
           const confirmation = `/booking/confirmed?ref=${encodeURIComponent(created.id)}&t=${encodeURIComponent(created.receiptToken)}`;
@@ -150,6 +155,9 @@ export function BookingPanel({
         onError: (err) => {
           // Stay on the form and show the message here. A taken slot also clears the selection.
           setError(err.message);
+          // A server answer (such as a taken slot) ends this attempt, so the next one gets a new key. A dropped connection
+          // keeps the key, so retrying it cannot book twice.
+          if (err instanceof BookingError) bookingKey.current = newIdempotencyKey();
           if (err instanceof BookingError && err.status === 409) draft.clear();
         },
       },

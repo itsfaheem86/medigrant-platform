@@ -92,12 +92,18 @@ export async function fetchGuestReceipt(bookingId: string, token: string): Promi
   return body as AccountReceipt;
 }
 
-export async function postBooking(payload: BookingPayload): Promise<CreatedBooking> {
+// One key per booking form. The server answers a repeat with the same key with the booking the first request made,
+// so a double tap or a retry after a dropped connection cannot book twice.
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID();
+}
+
+export async function postBooking(payload: BookingPayload, idempotencyKey: string): Promise<CreatedBooking> {
   const res = await fetch(`${API_URL}/patient/bookings`, {
     method: 'POST',
     // Sends the patient's session cookie, so a signed-in patient's booking is saved to their account.
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
     body: JSON.stringify(payload),
   });
   const body = await res.json().catch(() => ({}));

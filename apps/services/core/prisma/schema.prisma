@@ -242,6 +242,9 @@ model Booking {
   // A random secret given to the person who booked. The guest receipt needs it, so the receipt cannot be read by
   // booking id alone. Unique, set in the migration.
   receiptToken String
+  // Set when the patient's form sent an Idempotency-Key header. A repeat with the same key returns this booking instead of
+  // making another. Unique per hospital where set: a partial index in the migration, since Prisma cannot declare it.
+  idempotencyKey String?
   status       BookingStatus @default(confirmed)
   source       BookingSource
   patientName  String
