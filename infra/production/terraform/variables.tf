@@ -13,7 +13,12 @@ variable "ses_domain" {
 variable "cors_origins" {
   description = "Browser origins allowed to upload to the bucket: the admin portal and the patient site"
   type        = list(string)
-  default     = ["http://localhost:5173", "http://localhost:4000"]
+  default = [
+    "https://medigrant-admin.itsfaheem.com",
+    "https://medigrant-patient.itsfaheem.com",
+    "http://localhost:5173",
+    "http://localhost:4000",
+  ]
 }
 
 variable "api_namespace" {
