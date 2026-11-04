@@ -19,15 +19,8 @@ import { ProfilePage } from '@/features/profile/ProfilePage';
 import { QaPage } from '@/features/qa/QaPage';
 import { SchedulePage } from '@/features/staff/SchedulePage';
 import { StaffPage } from '@/features/staff/StaffPage';
-import { Me, Role, useMeQuery } from '@/services/api';
-
-const HOME: Record<Role, string> = {
-  hospital_admin: '/dashboard',
-  manager: '/dashboard',
-  front_desk: '/dashboard',
-  doctor: '/calendar',
-  owner: '/platform',
-};
+import { Me, useMeQuery } from '@/services/api';
+import { homeFor } from '@/lib/home';
 
 // The route's booking id, passed to the visit page.
 function VisitRoute() {
@@ -60,7 +53,7 @@ export default function App() {
   }
 
   const user: Me = me.data;
-  const home = HOME[user.role];
+  const home = homeFor(user.role);
 
   return (
     <>

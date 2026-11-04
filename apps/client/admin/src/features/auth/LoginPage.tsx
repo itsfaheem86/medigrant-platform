@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/password-input';
 import { Label } from '@/components/ui/label';
 import { getErrorMessage } from '@/lib/errors';
+import { homeFor } from '@/lib/home';
 import { useLoginMutation } from '@/services/api';
 
 const schema = z.object({
@@ -46,11 +47,11 @@ export function LoginPage() {
           <form
             className="space-y-5"
             onSubmit={form.handleSubmit(async (values) => {
-              // The API sets the session cookie. A successful login refreshes /auth/me in App. Then go to "/" so the
-              // role's own home page loads, not whatever path the browser was on (for example /platform).
+              // The API sets the session cookie and returns the role. Go straight to that role's home page. Going to "/"
+              // would use the signed-in user cached from before, which can still be the previous account's role.
               await login(values)
                 .unwrap()
-                .then(() => navigate('/', { replace: true }))
+                .then((session) => navigate(homeFor(session.role), { replace: true }))
                 .catch((err: { data?: { code?: string } }) => {
                   // The hospital exists but has no plan yet. Continue at the plan step of registration.
                   if (err.data?.code === 'PLAN_REQUIRED') navigate('/register', { state: err.data });
