@@ -75,7 +75,9 @@ export class BookingsService {
     const paid = doctor.feeCents > 0;
     const paymentMethod = paid ? (dto.paymentMethod ?? 'cash') : 'none';
     if (paymentMethod === 'card' && !doctor.hospital.cardPaymentsEnabled) {
-      throw new BadRequestException('This hospital does not take card payments online yet. Choose to pay at the hospital.');
+      throw new BadRequestException(
+        'Card payments are not turned on for this hospital yet. A hospital admin can connect Stripe under Billing, Patient payments. Choose to pay at the hospital until then.',
+      );
     }
     const holdExpiresAt = paymentMethod === 'card' ? new Date(Date.now() + HOLD_MINUTES * 60_000) : null;
     const patientTimezone = dto.timezone && isValidTimeZone(dto.timezone) ? dto.timezone : null;

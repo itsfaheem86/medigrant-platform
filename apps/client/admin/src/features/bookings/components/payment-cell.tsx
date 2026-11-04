@@ -33,7 +33,15 @@ const STATUS_VARIANT: Record<BookingRow['paymentStatus'], 'default' | 'secondary
 // The fee and how it stands for one booking. Staff who take payments can record cash or send the patient a card link.
 // The payments service records the payment and its copy reaches the API a moment later, so the row shows "Paid" at once
 // and the list refreshes shortly after.
-export function PaymentCell({ booking, canTakePayment }: { booking: BookingRow; canTakePayment: boolean }) {
+export function PaymentCell({
+  booking,
+  canTakePayment,
+  cardAvailable,
+}: {
+  booking: BookingRow;
+  canTakePayment: boolean;
+  cardAvailable: boolean;
+}) {
   const dispatch = useDispatch();
   const [takeCash, cash] = useTakeCashPaymentMutation();
   const [cardLink, link] = useCardPaymentLinkMutation();
@@ -83,9 +91,11 @@ export function PaymentCell({ booking, canTakePayment }: { booking: BookingRow; 
           <Button size="sm" variant="outline" onClick={() => setConfirmCash(true)}>
             <Banknote /> Cash
           </Button>
-          <Button size="sm" variant="outline" onClick={onCardLink} disabled={link.isLoading}>
-            <Link2 /> {link.isLoading ? 'Opening...' : 'Card link'}
-          </Button>
+          {cardAvailable && (
+            <Button size="sm" variant="outline" onClick={onCardLink} disabled={link.isLoading}>
+              <Link2 /> {link.isLoading ? 'Opening...' : 'Card link'}
+            </Button>
+          )}
         </div>
       )}
 

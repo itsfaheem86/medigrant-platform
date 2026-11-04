@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { getErrorMessage } from '@/lib/errors';
-import { BookingRow, Role, useBookingsQuery, useMeQuery } from '@/services/api';
+import { BookingRow, Role, useBookingsQuery, useConnectStatusQuery, useMeQuery } from '@/services/api';
 import { EditBookingDialog } from '@/features/bookings/components/edit-booking-dialog';
 import { NewBookingDialog } from '@/features/bookings/components/new-booking-dialog';
 import { ReceiptDialog } from '@/features/bookings/components/receipt-dialog';
@@ -45,6 +45,9 @@ export function BookingsPage({ role }: { role: Role }) {
   const canBook = role !== 'owner';
   // Front desk, managers and admins take payments. Doctors see the status only.
   const canTakePayment = role === 'front_desk' || role === 'manager' || role === 'hospital_admin';
+  // Card links only work once the hospital's Stripe account can take payments (set up under Billing, Patient payments).
+  const { data: connect } = useConnectStatusQuery(undefined, { skip: !canTakePayment });
+  const cardAvailable = connect?.chargesEnabled === true;
 
   return (
     <div className="space-y-6">
@@ -139,7 +142,7 @@ export function BookingsPage({ role }: { role: Role }) {
                       <Badge variant="outline" className="capitalize">{b.source}</Badge>
                     </TableCell>
                     <TableCell>
-                      <PaymentCell booking={b} canTakePayment={canTakePayment} />
+                      <PaymentCell booking={b} canTakePayment={canTakePayment} cardAvailable={cardAvailable} />
                     </TableCell>
                     <TableCell>
                       {canChange ? (

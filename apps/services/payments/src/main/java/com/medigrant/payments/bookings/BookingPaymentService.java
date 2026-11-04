@@ -80,7 +80,7 @@ public class BookingPaymentService {
         var account = accounts.findByHospital(claims.hospitalId())
                 .filter(ConnectAccountStore.ConnectAccount::chargesEnabled)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
-                        "This hospital does not take card payments online yet. Please pay at the hospital."));
+                        "Card payments are not turned on for this hospital yet. A hospital admin can connect Stripe under Billing, Patient payments. Until then, pay at the hospital."));
         String plan = planOf(claims.hospitalId());
         int fee = fees.feeFor(plan, claims.amountCents());
         Instant expiresAt = Instant.now().plus(claims.hold() ? CHECKOUT_LIFETIME : LINK_LIFETIME);
