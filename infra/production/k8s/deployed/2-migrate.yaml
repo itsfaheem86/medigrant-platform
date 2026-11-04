@@ -1,17 +1,23 @@
+# Step 2 of the deploy (applied by buildspec.yml). Runs the core and notifications database migrations as one-off jobs.
+# Each job waits for the image's migrations to finish, then exits. buildspec.yml waits for both to complete before step 3.
+# The jobs need the "rds-ca" config map, which holds the RDS certificate authority bundle for TLS. It is not in this folder.
+
+# Core migration job (medigrant_app role plus the Prisma migrations).
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: medigrant-migrate
   namespace: medigrant
 spec:
-  backoffLimit: 1
-  ttlSecondsAfterFinished: 600
+  backoffLimit: 1             # Retry once on failure, then give up.
+  ttlSecondsAfterFinished: 600 # Finished jobs are deleted after 10 minutes.
   template:
     spec:
       restartPolicy: Never
       containers:
       - name: migrate
         image: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/medigrant-migrate:v2
+        # DATABASE_URL is the migration user. APP_DB_PASSWORD sets the medigrant_app password.
         env:
         - name: DATABASE_URL
           valueFrom:
@@ -23,6 +29,8 @@ spec:
             secretKeyRef:
               name: medigrant-secrets
               key: APP_DB_PASSWORD
+        # The script below: run the pending migrations, then give medigrant_app its login and password.
+        # (The script text sits inside a YAML string, so its comments are not added here.)
         command:
         - sh
         - -c
@@ -34,6 +42,7 @@ spec:
           | pnpm exec prisma db execute --stdin
 
           '
+        # Mounts the RDS CA bundle, so the database connection can check the server certificate.
         volumeMounts:
         - name: rds-ca
           mountPath: /etc/ssl/rds
@@ -43,6 +52,7 @@ spec:
         configMap:
           name: rds-ca
 ---
+# Notifications migration job, for the separate notifications database.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -57,6 +67,7 @@ spec:
       containers:
       - name: migrate
         image: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/medigrant-notifications-migrate:v1
+        # Uses the notifications database URL. It has no access to the core database.
         env:
         - name: DATABASE_URL
           valueFrom:

@@ -6,7 +6,11 @@
 #
 # The Stripe webhook and the admin app's payment reads reach this service through the ingress (see base.yaml). Everything else
 # on the API host still goes to the API.
+#
+# Note: the env list below sets PRO_PRICE_CENTS twice (both "2900"). Kubernetes keeps the last one. The deployed copy
+# (k8s/deployed/3-services.yaml) sets it once, to "3400", which matches the price in the database. Remove one entry here.
 
+# The service account. Its role-arn annotation ties it to the payments IAM role.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -15,6 +19,7 @@ metadata:
   annotations:
     eks.amazonaws.com/role-arn: PAYMENTS_ROLE_ARN
 ---
+# The payments service itself: Spring Boot (Java) on port 3003, two replicas.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -37,31 +42,38 @@ spec:
           image: REGISTRY/medigrant-payments:TAG
           ports:
             - containerPort: 3003
+          # Loads the shared settings first. The env list below adds the secrets and the payments-only settings.
           envFrom:
             - configMapRef: { name: medigrant-config }
           env:
+            # "prod" makes the service refuse to start unless Stripe, the internal key and both queues are configured.
             - name: SPRING_PROFILES_ACTIVE
               value: prod
             - name: PORT
               value: "3003"
+            # Pro plan price, in cents. 2900 here is $29.00. The deployed copy uses 3400 ($34.00), which is the current price.
             - name: PRO_PRICE_CENTS
               value: "2900"
             - name: PRO_PRICE_CENTS
               value: "2900"
+            # Its own database (medigrant_payments) and role.
             - name: PAYMENTS_DB_URL
               valueFrom: { secretKeyRef: { name: medigrant-secrets, key: PAYMENTS_DB_URL } }
             - name: PAYMENTS_DB_USER
               valueFrom: { secretKeyRef: { name: medigrant-secrets, key: PAYMENTS_DB_USER } }
             - name: PAYMENTS_DB_PASSWORD
               valueFrom: { secretKeyRef: { name: medigrant-secrets, key: PAYMENTS_DB_PASSWORD } }
+            # Stripe keys. The webhook secret checks the signature on incoming webhooks.
             - name: STRIPE_SECRET_KEY
               valueFrom: { secretKeyRef: { name: medigrant-secrets, key: STRIPE_SECRET_KEY } }
             - name: STRIPE_WEBHOOK_SECRET
               valueFrom: { secretKeyRef: { name: medigrant-secrets, key: STRIPE_WEBHOOK_SECRET } }
             - name: STRIPE_PRO_PRICE_ID
               valueFrom: { secretKeyRef: { name: medigrant-secrets, key: STRIPE_PRO_PRICE_ID } }
+            # Same signing key the API uses, so a token from the API is valid here.
             - name: JWT_SECRET
               valueFrom: { secretKeyRef: { name: medigrant-secrets, key: JWT_SECRET } }
+          # Spring Boot health endpoint. Liveness waits 40 seconds, because the JVM takes longer to start.
           readinessProbe:
             httpGet: { path: /actuator/health, port: 3003 }
             periodSeconds: 10
@@ -69,6 +81,7 @@ spec:
             httpGet: { path: /actuator/health, port: 3003 }
             initialDelaySeconds: 40
             periodSeconds: 20
+          # Java needs more memory than the Node services.
           resources:
             requests: { cpu: 250m, memory: 512Mi }
             limits: { memory: 1Gi }
@@ -76,6 +89,7 @@ spec:
             allowPrivilegeEscalation: false
             capabilities: { drop: ["ALL"] }
 ---
+# Internal address for the payments pods. The ingress sends the webhook and /api/payments here.
 apiVersion: v1
 kind: Service
 metadata:

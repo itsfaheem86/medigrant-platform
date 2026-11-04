@@ -1,8 +1,15 @@
+-- Reference data loaded by ref-job.yaml. Safe to run again, because every insert is ON CONFLICT DO NOTHING.
+
+-- The two plans that the sign-up flow uses.
+--   Free: up to 2 doctors, no chatbot embed.
+--   Pro:  no doctor limit, chatbot embed on, priceCents 3400 ($34.00).
+-- The price here is copied into the DB. Changing the Pro price in Stripe does not change this row.
 INSERT INTO "Plan" (id, code, name, "maxDoctors", "chatbotEmbed", "priceCents")
 VALUES ('plan_free', 'free', 'Free', 2, false, 0), ('plan_pro', 'pro', 'Pro', NULL, true, 3400)
 ON CONFLICT (code) DO NOTHING;
 
 -- The specialty catalog. Doctors pick from these, and the patient site and the chat assistant only offer specialties listed here.
+-- The slug is the URL-safe key. Conflicts are checked on slug.
 INSERT INTO "Specialty" (id, name, slug)
 VALUES ('spec_general_practice', 'General Practice', 'general-practice'),
        ('spec_gastroenterology', 'Gastroenterology', 'gastroenterology'),

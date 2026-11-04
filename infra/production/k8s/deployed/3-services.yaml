@@ -1,3 +1,9 @@
+# Step 3 of the deploy (applied by buildspec.yml). The API, payments and notifications services, plus the ingress.
+# This is the copy that was applied to the cluster, with real values. The buildspec rewrites the image tags before applying.
+# It contains: the API (deployment, service, autoscaler, ingress), the notifications worker, and the payments service.
+
+# ---- API ----
+# The API. NestJS on port 3001, two replicas. It runs as user 1000 (the node user in the base image).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -25,6 +31,7 @@ spec:
         image: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/medigrant-api:v1
         ports:
         - containerPort: 3001
+        # Shared settings from the config map, then the secrets the API needs.
         envFrom:
         - configMapRef:
             name: medigrant-config
@@ -44,6 +51,7 @@ spec:
             secretKeyRef:
               name: medigrant-secrets
               key: ANTHROPIC_API_KEY
+        # Readiness: traffic reaches the pod only when /api/health answers. Liveness: restart the pod if it stops answering.
         readinessProbe:
           httpGet:
             path: /api/health
@@ -55,6 +63,7 @@ spec:
             port: 3001
           initialDelaySeconds: 20
           periodSeconds: 20
+        # Requests are what the scheduler reserves. The memory limit is the cap.
         resources:
           requests:
             cpu: 250m
@@ -66,6 +75,7 @@ spec:
           capabilities:
             drop:
             - ALL
+        # RDS CA bundle, for TLS to the database.
         volumeMounts:
         - name: rds-ca
           mountPath: /etc/ssl/rds
@@ -75,6 +85,7 @@ spec:
         configMap:
           name: rds-ca
 ---
+# Internal address for the API pods. The ingress sends the /api traffic here.
 apiVersion: v1
 kind: Service
 metadata:
@@ -87,6 +98,7 @@ spec:
   - port: 80
     targetPort: 3001
 ---
+# Adds API pods when average CPU goes above 70%, between 2 and 10.
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -107,6 +119,9 @@ spec:
         type: Utilization
         averageUtilization: 70
 ---
+# The ingress for the API host, which is the only public entry point for the API. The ALB has an HTTPS listener
+# with an ACM certificate. Health checks go to /api/health.
+# Routing order: payments paths first, then everything else under /api goes to the API.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -125,6 +140,7 @@ spec:
   - host: medigrant-api.itsfaheem.com
     http:
       paths:
+      # Payments: the admin app's payment reads, and the Stripe webhook (exact path).
       - path: /api/payments
         pathType: Prefix
         backend:
@@ -139,6 +155,7 @@ spec:
             name: payments
             port:
               number: 80
+      # Everything else under /api goes to the API.
       - path: /api
         pathType: Prefix
         backend:
@@ -147,6 +164,8 @@ spec:
             port:
               number: 80
 ---
+# ---- Notifications worker ----
+# Sends email from the queue through SES. It has no HTTP port, so it has no Service. Two replicas.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -178,8 +197,10 @@ spec:
         env:
         - name: NODE_ENV
           value: production
+        # "ses" sends real email.
         - name: EMAIL_TRANSPORT
           value: ses
+        # Note: static AWS keys for SES. The iam.tf role is meant to replace these. See the note in k8s/notifications.yaml.
         - name: SES_ACCESS_KEY_ID
           valueFrom:
             secretKeyRef:
@@ -190,6 +211,7 @@ spec:
             secretKeyRef:
               name: medigrant-secrets
               key: SES_SECRET_ACCESS_KEY
+        # Its own database (medigrant_notifications).
         - name: DATABASE_URL
           valueFrom:
             secretKeyRef:
@@ -215,6 +237,8 @@ spec:
         configMap:
           name: rds-ca
 ---
+# ---- Payments service ----
+# Spring Boot on port 3003, two replicas. It holds the Stripe keys and its own database.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -244,10 +268,12 @@ spec:
         - configMapRef:
             name: medigrant-config
         env:
+        # "prod" makes the service refuse to start unless Stripe, the internal key and both queues are configured.
         - name: SPRING_PROFILES_ACTIVE
           value: prod
         - name: PORT
           value: '3003'
+        # Pro plan price in cents, 3400 = $34.00. This matches ref-data.sql and the current price.
         - name: PRO_PRICE_CENTS
           value: '3400'
         - name: PAYMENTS_DB_URL
@@ -285,6 +311,7 @@ spec:
             secretKeyRef:
               name: medigrant-secrets
               key: JWT_SECRET
+        # Spring Boot health endpoint. Liveness waits 40 seconds, because the JVM takes longer to start.
         readinessProbe:
           httpGet:
             path: /actuator/health
@@ -296,6 +323,7 @@ spec:
             port: 3003
           initialDelaySeconds: 40
           periodSeconds: 20
+        # Java needs more memory than the Node services.
         resources:
           requests:
             cpu: 250m
@@ -316,6 +344,7 @@ spec:
         configMap:
           name: rds-ca
 ---
+# Internal address for the payments pods. The ingress sends the webhook and /api/payments here.
 apiVersion: v1
 kind: Service
 metadata:

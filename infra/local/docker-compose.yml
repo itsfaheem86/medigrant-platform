@@ -1,5 +1,8 @@
 # Local development only. Run from the repo root with `pnpm db:up`.
 # The project name is fixed so the existing data volume (intreview_pgdata) is kept after the file moved here.
+#
+# Two containers: Postgres (the database, with the init scripts run once on the first start) and ElasticMQ (a local SQS).
+# Nothing here is used in production. Production uses RDS and SQS (see terraform/).
 name: intreview
 
 services:
@@ -7,21 +10,26 @@ services:
     # Postgres 16 with pgvector, for the Q&A retrieval. Same major version, so the existing data volume is kept.
     image: pgvector/pgvector:pg16
     environment:
+      # Superuser for local development. The API connects as medigrant_app, created by the init script.
       POSTGRES_USER: medigrant
       POSTGRES_PASSWORD: medigrant_dev
       POSTGRES_DB: medigrant
     ports:
       - "5432:5432"
     volumes:
+      # Named volume that keeps the data between restarts.
       - pgdata:/var/lib/postgresql/data
+      # Scripts in postgres/init run in filename order, once, when the volume is first created.
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
 
   # Local SQS for the notification queue. Production uses Amazon SQS.
   elasticmq:
     image: softwaremill/elasticmq-native:latest
     ports:
+      # The SQS API. The services point their queue URLs here in development.
       - "9324:9324"
     volumes:
+      # Queue definitions, read-only.
       - ./elasticmq/elasticmq.conf:/opt/elasticmq.conf:ro
 
 volumes:
