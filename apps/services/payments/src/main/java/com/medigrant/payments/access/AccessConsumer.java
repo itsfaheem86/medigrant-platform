@@ -1,6 +1,7 @@
 package com.medigrant.payments.access;
 
 import com.medigrant.payments.auth.AccessStore;
+import com.medigrant.payments.billing.SubscriptionStore;
 import com.medigrant.payments.config.PaymentsProperties;
 import java.time.Instant;
 import org.slf4j.Logger;
@@ -24,13 +25,16 @@ public class AccessConsumer {
 
     private final SqsClient sqs;
     private final AccessStore access;
+    private final SubscriptionStore subscriptions;
     private final ObjectMapper mapper;
     private final String queueUrl;
     private volatile boolean running;
 
-    public AccessConsumer(SqsClient sqs, AccessStore access, ObjectMapper mapper, PaymentsProperties props) {
+    public AccessConsumer(SqsClient sqs, AccessStore access, SubscriptionStore subscriptions, ObjectMapper mapper,
+                          PaymentsProperties props) {
         this.sqs = sqs;
         this.access = access;
+        this.subscriptions = subscriptions;
         this.mapper = mapper;
         this.queueUrl = props.sqs().accessQueueUrl();
     }
@@ -98,6 +102,10 @@ public class AccessConsumer {
             case "access.revoke_staff" -> {
                 String staffId = text(m, "staffId");
                 access.revokeSessionsBefore(staffId, at, text(m, "id"));
+            }
+            case "access.hospital_registered" -> {
+                String hospitalId = text(m, "hospitalId");
+                subscriptions.registerHospital(hospitalId, text(m, "adminEmail"));
             }
             case "access.hospital_status" -> {
                 String hospitalId = text(m, "hospitalId");

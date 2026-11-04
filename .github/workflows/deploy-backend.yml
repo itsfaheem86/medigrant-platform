@@ -1,0 +1,120 @@
+# Backend -> AWS: builds the API, payments and notifications images, pushes them to ECR, runs the migrations and rolls out
+# the services on the medigrant EKS cluster.
+#   push to dev, when backend or manifest files change -> deploy to the cluster
+#   tag backend-v*                                      -> deploy to the cluster
+# The image tag is the commit SHA, so every deploy is traceable to a commit.
+#
+# Needs these repository secrets (see docs/deployment-guide.md, section "CI for the backend"):
+#   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY  an IAM user that can push to ECR and is an EKS cluster admin
+name: deploy-backend
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'apps/services/**'
+      - 'packages/shared/**'
+      - 'infra/production/k8s/deployed/**'
+      - '.github/workflows/deploy-backend.yml'
+    tags: ['backend-v*']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-2
+  CLUSTER: medigrant
+  REGISTRY: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+
+      - name: Build and push the images
+        env:
+          TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          build() { # dockerfile target repository
+            docker build -f "$1" --target "$2" -t "$REGISTRY/$3:$TAG" .
+            docker push "$REGISTRY/$3:$TAG"
+          }
+          build infra/production/docker/api.Dockerfile api medigrant-api
+          build infra/production/docker/api.Dockerfile migrate medigrant-migrate
+          build infra/production/docker/payments.Dockerfile payments medigrant-payments
+          build infra/production/docker/notifications.Dockerfile notifications medigrant-notifications
+          build infra/production/docker/notifications.Dockerfile migrate medigrant-notifications-migrate
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Connect to the cluster
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER"
+
+      - name: Write the manifests for this commit
+        run: |
+          set -euo pipefail
+          mkdir -p rendered
+          for f in 1-base 2-migrate 3-services; do
+            sed -e "s#622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/\(medigrant-[a-z-]*\):v[0-9]*#622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/\1:${GITHUB_SHA}#g" \
+              infra/production/k8s/deployed/$f.yaml > rendered/$f.yaml
+          done
+
+      - name: Apply the config
+        run: kubectl apply -f rendered/1-base.yaml
+
+      - name: Run the migrations
+        run: |
+          set -euo pipefail
+          kubectl -n medigrant delete job medigrant-migrate medigrant-notifications-migrate --ignore-not-found
+          kubectl apply -f rendered/2-migrate.yaml
+          kubectl -n medigrant wait --for=condition=complete job/medigrant-migrate --timeout=600s
+          kubectl -n medigrant wait --for=condition=complete job/medigrant-notifications-migrate --timeout=600s
+
+      - name: Roll out the services
+        run: |
+          set -euo pipefail
+          kubectl apply -f rendered/3-services.yaml
+          kubectl -n medigrant rollout status deploy/api --timeout=300s
+          kubectl -n medigrant rollout status deploy/payments --timeout=300s
+          kubectl -n medigrant rollout status deploy/notifications --timeout=300s
+
+      - name: Check the API
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" https://medigrant-api.itsfaheem.com/api/health || true)
+            [ "$code" = "200" ] && echo "API healthy" && exit 0
+            sleep 15
+          done
+          echo "API did not become healthy" && exit 1

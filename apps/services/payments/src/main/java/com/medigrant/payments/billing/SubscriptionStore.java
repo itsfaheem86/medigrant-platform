@@ -45,6 +45,17 @@ public class SubscriptionStore {
     }
 
     // A hospital starts on Free. The row is created the first time we need it.
+    // A hospital signs up: the free subscription the sign-up flow starts, with the admin's email for receipts.
+    // Does nothing when the hospital already has a record.
+    public void registerHospital(String hospitalId, String adminEmail) {
+        jdbc.sql("""
+                        INSERT INTO subscriptions (hospital_id, plan, status, admin_email) VALUES (:id, 'free', 'active', :email)
+                        ON CONFLICT (hospital_id) DO NOTHING""")
+                .param("id", hospitalId)
+                .param("email", adminEmail)
+                .update();
+    }
+
     public void ensureExists(String hospitalId) {
         jdbc.sql("""
                         INSERT INTO subscriptions (hospital_id, plan, status) VALUES (:id, 'free', 'active')

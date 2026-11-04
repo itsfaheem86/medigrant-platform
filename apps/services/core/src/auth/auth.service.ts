@@ -1,3 +1,4 @@
+import { queueAccessEvent } from '../access/access-outbox';
 import { revokeStaffSessions } from '../access/access-outbox';
 import {
   BadRequestException,
@@ -160,6 +161,13 @@ export class AuthService {
         // createMany because the registration policy is INSERT-only, and create() needs RETURNING.
         await tx.subscription.createMany({
           data: [{ hospitalId, planId: freePlan.id, status: 'incomplete' }],
+        });
+        // The payments service keeps its own subscription record. It creates it from this message, in the same transaction.
+        await queueAccessEvent(tx, {
+          type: 'access.hospital_registered',
+          hospitalId,
+          adminEmail: dto.adminEmail,
+          at: new Date().toISOString(),
         });
       });
     } catch (error) {

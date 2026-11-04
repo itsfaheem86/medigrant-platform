@@ -360,3 +360,21 @@ Cloudflare Pages projects and the Worker can stay: they cost nothing while idle.
 - **One NAT gateway and single-AZ databases** are a cost choice, not high availability.
 - **SES is in the sandbox** unless production access was granted, so email goes only to verified addresses.
 - **The demo passwords are weak and public.** Change them, or delete the demo hospital, after the demo.
+
+## 9. CI for the backend
+
+Changes to the API, payments, notifications or the manifests in `infra/production/k8s/deployed/` deploy from GitHub
+Actions (`.github/workflows/deploy-backend.yml`), not from a laptop:
+
+1. A push to `dev` that changes those files, or a tag `backend-v*`, builds the five images tagged with the commit SHA,
+   pushes them to ECR, runs both migrations, rolls out the three services and checks `/api/health`.
+2. The pipeline needs two repository secrets: `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, for an IAM user
+   that can push to ECR.
+3. That IAM user must also be a cluster admin. Create an access entry for it:
+   ```
+   aws eks create-access-entry --cluster-name medigrant --principal-arn <user ARN> --type STANDARD
+   aws eks associate-access-policy --cluster-name medigrant --principal-arn <user ARN> \
+     --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy --access-scope type=cluster
+   ```
+4. Keyless sign-in (GitHub OIDC) is the better choice, but the organization blocks creating an OIDC provider, so the
+   pipeline uses the IAM user for now. Rotate its keys regularly.

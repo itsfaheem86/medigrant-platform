@@ -189,6 +189,18 @@ class AccessRulesTest {
         return Instant.now().getEpochSecond();
     }
 
+    @Test
+    void aNewHospitalGetsItsSubscriptionFromTheSignUpMessage() throws Exception {
+        consumer.apply("{\"type\":\"access.hospital_registered\",\"hospitalId\":\"h9\",\"adminEmail\":\"admin@h9.test\","
+                + "\"at\":\"2026-11-04T00:00:00Z\"}");
+        consumer.apply("{\"type\":\"access.hospital_registered\",\"hospitalId\":\"h9\",\"adminEmail\":\"other@h9.test\","
+                + "\"at\":\"2026-11-04T00:00:01Z\"}");
+        assertThat(jdbc.sql("SELECT admin_email FROM subscriptions WHERE hospital_id = 'h9'").query(String.class).single())
+                .isEqualTo("admin@h9.test");
+        assertThat(jdbc.sql("SELECT plan || '/' || status FROM subscriptions WHERE hospital_id = 'h9'").query(String.class).single())
+                .isEqualTo("free/active");
+    }
+
     private static jakarta.servlet.http.Cookie session(String sub, String role, String hospitalId, long iat) {
         String hospital = hospitalId == null ? "null" : "\"" + hospitalId + "\"";
         return new jakarta.servlet.http.Cookie("access_token", token("{\"sub\":\"" + sub + "\",\"role\":\"" + role
