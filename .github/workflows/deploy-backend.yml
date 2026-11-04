@@ -1,7 +1,7 @@
 # Backend -> AWS: builds the API, payments and notifications images, pushes them to ECR, runs the migrations and rolls out
 # the services on the medigrant EKS cluster.
-#   push to dev, when backend or manifest files change -> deploy to the cluster
-#   tag backend-v*                                      -> deploy to the cluster
+#   Manual only (workflow_dispatch). The backend is deployed by AWS CodePipeline now (infra/production/terraform/codepipeline.tf),
+#   so the automatic triggers are off to avoid deploying twice.
 # The image tag is the commit SHA, so every deploy is traceable to a commit.
 #
 # Needs these repository secrets (see docs/deployment-guide.md, section "CI for the backend"):
@@ -9,14 +9,6 @@
 name: deploy-backend
 
 on:
-  push:
-    branches: [dev]
-    paths:
-      - 'apps/services/**'
-      - 'packages/shared/**'
-      - 'infra/production/k8s/deployed/**'
-      - '.github/workflows/deploy-backend.yml'
-    tags: ['backend-v*']
   workflow_dispatch:
 
 concurrency:

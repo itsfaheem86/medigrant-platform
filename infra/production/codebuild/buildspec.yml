@@ -1,0 +1,60 @@
+# CodeBuild: builds the backend images, pushes them to ECR, then deploys them to the medigrant EKS cluster.
+# CodeBuild signs in with its IAM role (infra/production/terraform/codepipeline.tf), so no keys are needed here.
+version: 0.2
+
+env:
+  shell: bash
+
+phases:
+  install:
+    runtime-versions:
+      docker: 27
+    commands:
+      - curl -sSL -o /usr/local/bin/kubectl "https://dl.k8s.io/release/v1.33.0/bin/linux/amd64/kubectl"
+      - chmod +x /usr/local/bin/kubectl
+
+  pre_build:
+    commands:
+      - export TAG="${CODEBUILD_RESOLVED_SOURCE_VERSION:-$(date +%Y%m%d%H%M%S)}"
+      - echo "Building commit $TAG"
+      - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+
+  build:
+    commands:
+      - |
+        set -euo pipefail
+        build() { # dockerfile target repository
+          docker build -f "$1" --target "$2" -t "$ECR_REGISTRY/$3:$TAG" .
+          docker push "$ECR_REGISTRY/$3:$TAG"
+        }
+        build infra/production/docker/api.Dockerfile api medigrant-api
+        build infra/production/docker/api.Dockerfile migrate medigrant-migrate
+        build infra/production/docker/payments.Dockerfile payments medigrant-payments
+        build infra/production/docker/notifications.Dockerfile notifications medigrant-notifications
+        build infra/production/docker/notifications.Dockerfile migrate medigrant-notifications-migrate
+
+  post_build:
+    commands:
+      - |
+        set -euo pipefail
+        aws eks update-kubeconfig --region "$AWS_DEFAULT_REGION" --name "$CLUSTER_NAME"
+        mkdir -p rendered
+        for f in 1-base 2-migrate 3-services; do
+          sed -e "s#${ECR_REGISTRY}/\(medigrant-[a-z-]*\):v[0-9]*#${ECR_REGISTRY}/\1:${TAG}#g" \
+            infra/production/k8s/deployed/$f.yaml > rendered/$f.yaml
+        done
+        kubectl apply -f rendered/1-base.yaml
+        kubectl -n medigrant delete job medigrant-migrate medigrant-notifications-migrate --ignore-not-found
+        kubectl apply -f rendered/2-migrate.yaml
+        kubectl -n medigrant wait --for=condition=complete job/medigrant-migrate --timeout=600s
+        kubectl -n medigrant wait --for=condition=complete job/medigrant-notifications-migrate --timeout=600s
+        kubectl apply -f rendered/3-services.yaml
+        kubectl -n medigrant rollout status deploy/api --timeout=300s
+        kubectl -n medigrant rollout status deploy/payments --timeout=300s
+        kubectl -n medigrant rollout status deploy/notifications --timeout=300s
+        for i in $(seq 1 20); do
+          code=$(curl -s -o /dev/null -w "%{http_code}" https://medigrant-api.itsfaheem.com/api/health || true)
+          [ "$code" = "200" ] && echo "API healthy" && exit 0
+          sleep 15
+        done
+        echo "API did not become healthy" && exit 1
