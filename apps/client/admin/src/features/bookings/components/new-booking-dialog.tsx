@@ -9,8 +9,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getErrorMessage } from '@/lib/errors';
+import { formatMoney } from '@/lib/money';
 import { SlotPicker } from '@/features/bookings/components/slot-picker';
-import { useBookableDoctorsQuery, useCreateBookingMutation } from '@/services/api';
+import { useBookableDoctorsQuery, useCreateBookingMutation, useHospitalProfileQuery } from '@/services/api';
 
 const optionalEmail = z
   .string()
@@ -41,6 +42,7 @@ const EMPTY: FormValues = {
 // Front desk books a patient in. Doctors come from the hospital; times come from the same slots the patient site uses.
 export function NewBookingDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { data: doctors = [] } = useBookableDoctorsQuery();
+  const { data: hospital } = useHospitalProfileQuery();
   const [createBooking, state] = useCreateBookingMutation();
   const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: EMPTY });
 
@@ -159,6 +161,19 @@ export function NewBookingDialog({ open, onOpenChange }: { open: boolean; onOpen
             />
             {form.formState.errors.startUtc && <p className="text-xs text-destructive">{form.formState.errors.startUtc.message}</p>}
           </div>
+
+          {doctor && (
+            <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+              {doctor.feeCents > 0 ? (
+                <p>
+                  Fee <span className="font-medium tabular-nums">{formatMoney(doctor.feeCents, hospital?.currency ?? 'usd')}</span>, paid in
+                  cash at the desk. The fee is set per doctor, under Staff &amp; doctors, Booking rules.
+                </p>
+              ) : (
+                <p>No fee: this visit is free.</p>
+              )}
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
