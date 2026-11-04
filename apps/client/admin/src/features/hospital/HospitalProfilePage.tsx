@@ -43,7 +43,8 @@ export function HospitalProfilePage() {
   }, [hospital, form]);
 
   useEffect(() => {
-    if (hospital) setOriginsText(hospital.allowedOrigins.join('\n'));
+    // An older API may not send the list yet, so treat it as empty.
+    if (hospital) setOriginsText((hospital.allowedOrigins ?? []).join('\n'));
   }, [hospital]);
 
   // The website list is saved on its own. The API needs the hospital's current details with it, so they are sent unchanged.
