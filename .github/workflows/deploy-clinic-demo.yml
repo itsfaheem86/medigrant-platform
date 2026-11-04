@@ -1,0 +1,59 @@
+# Clinic demo page -> Cloudflare Pages (project medigrant-clinic-demo).
+# A sample hospital website with the Riverside chat widget, for the demo. It loads the live widget script
+# and talks to the live API. The copy is made in this workflow, so packages/chatbot/demo/index.html keeps
+# pointing at the local stack.
+#   push to dev, when the demo files change -> deploys the production branch (main) of the Pages project
+#   manual run (workflow_dispatch)          -> same
+#
+# Needs the same secrets as deploy-chat: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
+name: deploy-clinic-demo
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'packages/chatbot/demo/**'
+      - '.github/workflows/deploy-clinic-demo.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-clinic-demo
+  cancel-in-progress: true
+
+env:
+  HOSPITAL_KEY: pk_ddf44967b293ec27e3d67b4df096ea06
+  API_URL: https://medigrant-api.itsfaheem.com/api
+  WIDGET_URL: https://medigrant-chat.pages.dev/medigrant-chat.js
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make the live copy of the demo page
+        run: |
+          mkdir -p site
+          sed \
+            -e "s#src=\"../dist/medigrant-chat.js\"#src=\"${WIDGET_URL}\"#" \
+            -e "s#pk_demo_northgate#${HOSPITAL_KEY}#" \
+            -e "s#http://localhost:3001/api#${API_URL}#" \
+            -e "s#http://localhost:3003/api/payments#${API_URL}/payments#" \
+            -e "s#Northgate Clinic#Riverside Medical Center#g" \
+            packages/chatbot/demo/index.html > site/index.html
+          grep -q "medigrant-chat.pages.dev" site/index.html
+          grep -q "pk_ddf44967b293ec27e3d67b4df096ea06" site/index.html
+
+      - name: Create the Pages project if it is missing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler pages project create medigrant-clinic-demo --production-branch main || true
+
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler pages deploy site --project-name medigrant-clinic-demo --branch main
