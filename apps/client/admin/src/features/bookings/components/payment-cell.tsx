@@ -121,9 +121,14 @@ export function PaymentCell({ booking, canTakePayment }: { booking: BookingRow; 
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => {
-                void navigator.clipboard.writeText(linkUrl ?? '');
-                toast.success('Link copied');
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(linkUrl ?? '');
+                  toast.success('Link copied');
+                } catch {
+                  // The browser can refuse clipboard access. The link is selected, so it can be copied by hand.
+                  toast.error('Could not copy. Select the link and press Ctrl+C.');
+                }
               }}
             >
               Copy link
