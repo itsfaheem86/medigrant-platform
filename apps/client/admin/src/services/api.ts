@@ -344,6 +344,16 @@ export const api = createApi({
         body: { windows },
       }),
     }),
+    setDoctorSpecialties: build.mutation<void, { doctorId: string; specialtyIds: string[] }>({
+      query: ({ doctorId, specialtyIds }) => ({
+        url: `/admin/doctors/${doctorId}/specialties`,
+        method: 'PUT',
+        body: { specialtyIds },
+      }),
+    }),
+    specialties: build.query<{ id: string; name: string; slug: string }[], void>({
+      query: () => ({ url: '/patient/specialties' }),
+    }),
 
     bookings: build.query<BookingRow[], { from?: string; to?: string; status?: string }>({
       query: (params) => ({ url: '/admin/bookings', params }),
@@ -660,6 +670,8 @@ export const {
   useCreateStaffMutation,
   useUpdateDoctorMutation,
   useSetWorkingHoursMutation,
+  useSetDoctorSpecialtiesMutation,
+  useSpecialtiesQuery,
   useBookingsQuery,
   useUpdateBookingMutation,
   useAcceptVideoMutation,

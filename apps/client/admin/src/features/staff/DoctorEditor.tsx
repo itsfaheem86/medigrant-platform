@@ -18,7 +18,9 @@ import {
   DoctorDetail,
   useDoctorQuery,
   useMeQuery,
+  useSetDoctorSpecialtiesMutation,
   useSetWorkingHoursMutation,
+  useSpecialtiesQuery,
   useUpdateDoctorMutation,
   WorkingWindow,
 } from '@/services/api';
@@ -66,6 +68,9 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
   const { data: me } = useMeQuery();
   const [updateDoctor, updateState] = useUpdateDoctorMutation();
   const [setHours, hoursState] = useSetWorkingHoursMutation();
+  const { data: catalog = [] } = useSpecialtiesQuery();
+  const [setSpecialties] = useSetDoctorSpecialtiesMutation();
+  const [specialtyIds, setSpecialtyIds] = useState<string[]>([]);
   const [rows, setRows] = useState<DayRow[]>(rowsFrom([]).rows);
   const [hasExtraWindows, setHasExtraWindows] = useState(false);
   const canSetFee = me?.role === 'hospital_admin' || me?.role === 'manager';
@@ -96,6 +101,7 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
     const built = rowsFrom(d.workingHours);
     setRows(built.rows);
     setHasExtraWindows(built.extra);
+    setSpecialtyIds(d.specialties.map((s) => s.specialty.id));
   }
 
   function updateRow(index: number, patch: Partial<DayRow>) {
@@ -118,6 +124,7 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
     try {
       await updateDoctor({ id: doctorId, ...settings, ...(canSetFee ? { feeCents } : {}) }).unwrap();
       await setHours({ doctorId, windows }).unwrap();
+      await setSpecialties({ doctorId, specialtyIds }).unwrap();
       setHasExtraWindows(false);
       toast.success('Schedule saved');
     } catch (err) {
@@ -179,6 +186,31 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
                 <p className="text-xs text-destructive">{form.formState.errors.slug.message}</p>
               )}
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Specialties</Label>
+            <p className="text-xs text-muted-foreground">Patients and the booking assistant find this doctor under these.</p>
+            {catalog.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No specialties are set up yet. Ask Medigrant to add them.</p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {catalog.map((s) => (
+                  <label key={s.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={specialtyIds.includes(s.id)}
+                      onChange={(e) =>
+                        setSpecialtyIds((current) =>
+                          e.target.checked ? [...current, s.id] : current.filter((id) => id !== s.id),
+                        )
+                      }
+                    />
+                    {s.name}
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
         </TabsContent>
 
