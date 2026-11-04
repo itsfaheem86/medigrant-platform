@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString, Length } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, Length, Matches } from 'class-validator';
 
 // Currencies a hospital can charge in. All are ones Stripe settles in the regions Medigrant serves.
 export const HOSPITAL_CURRENCIES = ['usd', 'aud', 'nzd', 'cad', 'gbp', 'eur', 'sgd', 'inr'] as const;
@@ -24,6 +24,14 @@ export class UpdateHospitalDto {
   @IsOptional()
   @IsIn(HOSPITAL_CURRENCIES)
   currency?: (typeof HOSPITAL_CURRENCIES)[number];
+
+  // Websites the chat assistant may run on, as origins (https://clinic.example). Only these pages can use the embed key.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @Matches(/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i, { each: true, message: 'Each website must look like https://clinic.example' })
+  allowedOrigins?: string[];
 }
 
 export class LogoPresignDto {

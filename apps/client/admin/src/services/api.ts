@@ -101,6 +101,10 @@ export type HospitalProfile = {
   currency: string;
   // True once the hospital's Stripe account can take card payments.
   cardPaymentsEnabled: boolean;
+  // Key that identifies this hospital to the website assistant (sent in the embed snippet).
+  publicKey: string;
+  // Websites the assistant may run on, as origins.
+  allowedOrigins: string[];
 };
 
 export type DoctorDetail = DoctorSettings & {
@@ -394,7 +398,10 @@ export const api = createApi({
       invalidatesTags: ['Staff'],
     }),
     hospitalProfile: build.query<HospitalProfile, void>({ query: () => '/admin/hospital', providesTags: ['HospitalProfile'] }),
-    updateHospital: build.mutation<HospitalProfile, { name: string; address: string; timezone: string; currency?: string }>({
+    updateHospital: build.mutation<
+      HospitalProfile,
+      { name: string; address: string; timezone: string; currency?: string; allowedOrigins?: string[] }
+    >({
       query: (body) => ({ url: '/admin/hospital', method: 'PATCH', body }),
       invalidatesTags: ['HospitalProfile'],
     }),

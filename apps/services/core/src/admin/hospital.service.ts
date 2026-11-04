@@ -14,6 +14,8 @@ const PROFILE_SELECT = {
   logoKey: true,
   currency: true,
   cardPaymentsEnabled: true,
+  publicKey: true,
+  allowedOrigins: true,
 } as const;
 
 // The hospital's own profile: name, address and logo. Only the hospital admin may change it (the controller checks
@@ -53,6 +55,10 @@ export class HospitalService {
           ...(dto.address !== undefined ? { address: dto.address.trim() || null } : {}),
           ...(dto.timezone !== undefined ? { timezone: dto.timezone } : {}),
           ...(dto.currency !== undefined ? { currency: dto.currency } : {}),
+          // Origins are compared in lower case, so the saved list is lower case too.
+          ...(dto.allowedOrigins !== undefined
+            ? { allowedOrigins: [...new Set(dto.allowedOrigins.map((o) => o.trim().toLowerCase()))] }
+            : {}),
         },
         select: PROFILE_SELECT,
       }),

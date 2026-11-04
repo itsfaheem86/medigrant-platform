@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import { getErrorMessage } from '@/lib/errors';
 import { timezoneLabel } from '@/lib/timezone';
 import { LogoUploader } from '@/features/hospital/components/logo-uploader';
@@ -34,11 +35,34 @@ export function HospitalProfilePage() {
   const { data: hospital, isLoading } = useHospitalProfileQuery();
   const [updateHospital, state] = useUpdateHospitalMutation();
   const [pending, setPending] = useState<FormValues | null>(null);
+  const [originsText, setOriginsText] = useState('');
   const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { name: '', address: '', timezone: '', currency: 'usd' } });
 
   useEffect(() => {
     if (hospital) form.reset({ name: hospital.name, address: hospital.address ?? '', timezone: hospital.timezone, currency: hospital.currency });
   }, [hospital, form]);
+
+  useEffect(() => {
+    if (hospital) setOriginsText(hospital.allowedOrigins.join('\n'));
+  }, [hospital]);
+
+  // The website list is saved on its own. The API needs the hospital's current details with it, so they are sent unchanged.
+  async function saveOrigins() {
+    if (!hospital) return;
+    const allowedOrigins = originsText.split('\n').map((line) => line.trim()).filter(Boolean);
+    try {
+      await updateHospital({
+        name: hospital.name,
+        address: hospital.address ?? '',
+        timezone: hospital.timezone,
+        currency: hospital.currency,
+        allowedOrigins,
+      }).unwrap();
+      toast.success('Websites saved');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  }
 
   async function save(values: FormValues) {
     try {
@@ -128,6 +152,37 @@ export function HospitalProfilePage() {
             </Button>
           </CardFooter>
         </form>
+      </Card>
+
+      <Card className="max-w-2xl">
+        <CardHeader>
+          <CardTitle>Website assistant</CardTitle>
+          <CardDescription>
+            Add the assistant to your clinic website with this snippet. It works on the Pro plan, and only on the websites listed below.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">{`<script src="https://medigrant-chat.pages.dev/medigrant-chat.js"
+  data-hospital-key="${hospital.publicKey}"
+  data-api="https://medigrant-api.itsfaheem.com/api"></script>`}</pre>
+
+          <div className="space-y-2">
+            <Label htmlFor="origins">Websites allowed to show the assistant (one per line)</Label>
+            <Textarea
+              id="origins"
+              rows={4}
+              placeholder={'https://clinic.example\nhttp://localhost:4100'}
+              value={originsText}
+              onChange={(e) => setOriginsText(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">Use the full address, starting with https://. Add the sample page's http://localhost:4100 for testing.</p>
+          </div>
+        </CardContent>
+        <CardFooter className="justify-end">
+          <Button onClick={saveOrigins} disabled={state.isLoading}>
+            {state.isLoading ? 'Saving...' : 'Save websites'}
+          </Button>
+        </CardFooter>
       </Card>
 
       <Dialog open={pending !== null} onOpenChange={(open) => !open && !state.isLoading && setPending(null)}>
