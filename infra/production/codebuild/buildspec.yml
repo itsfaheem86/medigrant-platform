@@ -7,8 +7,6 @@ env:
 
 phases:
   install:
-    runtime-versions:
-      docker: 27
     commands:
       - curl -sSL -o /usr/local/bin/kubectl "https://dl.k8s.io/release/v1.33.0/bin/linux/amd64/kubectl"
       - chmod +x /usr/local/bin/kubectl
