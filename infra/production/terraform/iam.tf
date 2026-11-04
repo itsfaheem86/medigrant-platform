@@ -1,6 +1,19 @@
-# Role for the API pods. EKS exchanges the pod's service account token for these permissions (IRSA),
-# so no access keys are stored in .env, Kubernetes secrets, or Terraform state.
+# Roles for the services. Each role lets one service read and write only what it needs.
+# Pods get these roles through EKS Pod Identity (the pod_identity_association blocks below), so no access keys are
+# stored in .env, Kubernetes secrets, or Terraform state.
+#
+# Note: the header of an earlier version said "IRSA". The code uses Pod Identity. enable_irsa = false in main.tf.
+#
+# Pattern used throughout this file:
+#   1. data "aws_iam_policy_document" "<name>_assume": who may assume the role (the pod identity service).
+#   2. resource "aws_iam_role": the role, with that trust policy.
+#   3. data "aws_iam_policy_document" "<name>": what the role may do.
+#   4. resource "aws_iam_role_policy": attach that policy to the role.
+#   5. resource "aws_eks_pod_identity_association": tie a Kubernetes service account to the role.
 
+# ---- API role ----
+
+# Trust policy: the EKS Pod Identity service may assume this role (the sts:TagSession action is required by Pod Identity).
 data "aws_iam_policy_document" "api_assume" {
   statement {
     actions = ["sts:AssumeRole", "sts:TagSession"]
@@ -12,6 +25,7 @@ data "aws_iam_policy_document" "api_assume" {
   }
 }
 
+# Permissions for the API.
 data "aws_iam_policy_document" "api" {
   # Presigned uploads and downloads for doctor photos and visit attachments. Delete removes rejected uploads.
   statement {
@@ -50,6 +64,7 @@ resource "aws_iam_user" "dev_s3" {
   name = "${var.cluster_name}-dev"
 }
 
+# Same S3 and Bedrock permissions as the API role, for a laptop. Not used in production.
 resource "aws_iam_user_policy" "dev_s3" {
   name = "${var.cluster_name}-dev"
   user = aws_iam_user.dev_s3.name
@@ -69,17 +84,22 @@ resource "aws_iam_user_policy" "dev_s3" {
   })
 }
 
+# The API role itself.
 resource "aws_iam_role" "api" {
   name               = "${var.cluster_name}-api"
   assume_role_policy = data.aws_iam_policy_document.api_assume.json
 }
 
+# Attaches the API permissions to the role.
 resource "aws_iam_role_policy" "api" {
   name   = "${var.cluster_name}-api"
   role   = aws_iam_role.api.id
   policy = data.aws_iam_policy_document.api.json
 }
 
+# ---- Notifications worker role ----
+
+# Trust policy, the same shape as the API's: the Pod Identity service may assume it.
 # Role for the notifications worker. It reads the queue and sends email through SES. It has no database or
 # S3 access; its own database is reached with the connection string in the Kubernetes secret.
 data "aws_iam_policy_document" "notifications_assume" {
@@ -93,6 +113,7 @@ data "aws_iam_policy_document" "notifications_assume" {
   }
 }
 
+# Read the notifications queue, and send email through SES. SES is limited to the one verified identity.
 data "aws_iam_policy_document" "notifications" {
   statement {
     actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ChangeMessageVisibility"]
@@ -116,6 +137,9 @@ resource "aws_iam_role_policy" "notifications" {
   policy = data.aws_iam_policy_document.notifications.json
 }
 
+# ---- Payments service role ----
+
+# Trust policy for the payments service, same pattern as the others.
 # Role for the payments service. It holds the Stripe key (in the Kubernetes secret, not here) and publishes to the two
 # queues: email for the notifications worker, and billing changes for the API.
 data "aws_iam_policy_document" "payments_assume" {
@@ -129,6 +153,7 @@ data "aws_iam_policy_document" "payments_assume" {
   }
 }
 
+# Send to the notifications and billing queues, and read the access queue.
 data "aws_iam_policy_document" "payments" {
   statement {
     actions   = ["sqs:SendMessage"]
@@ -153,7 +178,10 @@ resource "aws_iam_role_policy" "payments" {
   policy = data.aws_iam_policy_document.payments.json
 }
 
-# Pod Identity: binds each service's Kubernetes service account to its role, so its pods get these permissions.
+# ---- Pod Identity bindings ----
+# Binds each service's Kubernetes service account to its role, so its pods get these permissions.
+# The namespace and service account must match the manifests in infra/production/k8s/.
+
 resource "aws_eks_pod_identity_association" "api" {
   cluster_name    = module.eks.cluster_name
   namespace       = var.api_namespace
@@ -175,7 +203,11 @@ resource "aws_eks_pod_identity_association" "payments" {
   role_arn        = aws_iam_role.payments.arn
 }
 
+# ---- AWS Load Balancer Controller ----
 # AWS Load Balancer Controller: creates the ALB for the ingress. Its permissions are AWS's published policy.
+# This role is for the controller pod that runs in kube-system. The policy JSON is in lb-controller-policy.json.
+
+# Trust policy: the Pod Identity service may assume it.
 data "aws_iam_policy_document" "lb_controller_assume" {
   statement {
     actions = ["sts:AssumeRole", "sts:TagSession"]
@@ -192,12 +224,14 @@ resource "aws_iam_role" "lb_controller" {
   assume_role_policy = data.aws_iam_policy_document.lb_controller_assume.json
 }
 
+# The published permissions for the controller, read from a JSON file next to this one.
 resource "aws_iam_role_policy" "lb_controller" {
   name   = "lb-controller"
   role   = aws_iam_role.lb_controller.id
   policy = file("${path.module}/lb-controller-policy.json")
 }
 
+# Binds the controller's service account in kube-system to the role.
 resource "aws_eks_pod_identity_association" "lb_controller" {
   cluster_name    = module.eks.cluster_name
   namespace       = "kube-system"

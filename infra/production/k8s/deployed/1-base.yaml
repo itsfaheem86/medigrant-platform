@@ -1,8 +1,15 @@
+# Step 1 of the deploy (applied by buildspec.yml). Namespace, shared config, and service accounts.
+# This is the copy that was applied to the cluster. Its values are real (buckets, queue URLs, role ARNs).
+# Changing it does not change the cluster. Apply it again, or let the pipeline do it.
+# See README.md in this folder for the apply order.
+
+# Namespace for everything Medigrant runs on the cluster.
 apiVersion: v1
 kind: Namespace
 metadata:
   name: medigrant
 ---
+# Shared settings for all services, loaded through envFrom. Only non-secret values.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -10,15 +17,18 @@ metadata:
   namespace: medigrant
 data:
   PORT: '3001'
+  # Browser origins allowed by the API's CORS check.
   CORS_ORIGINS: https://medigrant-admin.itsfaheem.com,https://medigrant-patient.itsfaheem.com
   APP_PUBLIC_URL: https://medigrant-admin.itsfaheem.com
   ANTHROPIC_MODEL: claude-haiku-5-5
+  # Upload bucket, and the public CloudFront domain that serves its doctors/ and hospitals/ prefixes.
   S3_BUCKET: medigrant-uploads
   S3_REGION: ap-southeast-2
   S3_PUBLIC_BASE_URL: https://d1s7yyyvw044px.cloudfront.net
   SES_REGION: ap-southeast-1
   SES_FROM_EMAIL: Medigrant <no-reply@itsfaheem.com>
   SQS_REGION: ap-southeast-2
+  # Queue URLs. SQS_QUEUE_URL and NOTIFICATIONS_QUEUE_URL both point at the notifications queue.
   SQS_QUEUE_URL: https://sqs.ap-southeast-2.amazonaws.com/622946927887/medigrant-notifications
   NOTIFICATIONS_QUEUE_URL: https://sqs.ap-southeast-2.amazonaws.com/622946927887/medigrant-notifications
   BILLING_QUEUE_URL: https://sqs.ap-southeast-2.amazonaws.com/622946927887/medigrant-billing
@@ -27,6 +37,7 @@ data:
   API_PUBLIC_URL: https://medigrant-api.itsfaheem.com/api
   PATIENT_SITE_URL: https://medigrant-patient.itsfaheem.com
 ---
+# Service account for the API. The role-arn annotation gives its pods the API IAM role through Pod Identity.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -35,6 +46,7 @@ metadata:
   annotations:
     eks.amazonaws.com/role-arn: arn:aws:iam::622946927887:role/medigrant-api
 ---
+# Service account for the notifications worker. Its IAM role is for SQS and SES.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -43,6 +55,7 @@ metadata:
   annotations:
     eks.amazonaws.com/role-arn: arn:aws:iam::622946927887:role/medigrant-notifications
 ---
+# Service account for the payments service. Its IAM role is for SQS.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

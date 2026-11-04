@@ -1,14 +1,20 @@
 # Build from the repo root:  docker build -f infra/production/docker/notifications.Dockerfile --target notifications -t medigrant-notifications .
 # Migrations:                docker build -f infra/production/docker/notifications.Dockerfile --target migrate -t medigrant-notifications-migrate .
+#
+# Same shape as api.Dockerfile, for the notifications worker. Stages: base -> deps -> build -> notifications (runtime),
+# and deps -> migrate.
 
+# Base image: Node 22 on Alpine, with pnpm through corepack.
 FROM node:22-alpine AS base
 RUN corepack enable
 WORKDIR /repo
 
+# Installs every dependency from the lockfile.
 FROM base AS deps
 COPY . .
 RUN pnpm install --frozen-lockfile
 
+# Builds the worker and writes a production-only copy into /out.
 FROM deps AS build
 # Prisma reads these to generate the client, which does not connect. Placeholders only; the real values come from Kubernetes.
 ENV DATABASE_URL=postgresql://build:build@localhost:5432/build DATABASE_APP_URL=postgresql://build:build@localhost:5432/build
