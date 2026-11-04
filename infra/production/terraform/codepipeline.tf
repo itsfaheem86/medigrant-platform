@@ -194,18 +194,14 @@ resource "aws_codepipeline" "backend" {
     type     = "S3"
   }
 
-  # Runs when a push to dev changes the backend. CodePipeline allows one trigger per source action, so tags start the
-  # pipeline by hand (Release change in the console).
+  # Runs when a backend-v* tag is pushed, the same as the admin, chat and patient releases.
   trigger {
     provider_type = "CodeStarSourceConnection"
     git_configuration {
       source_action_name = "Source"
       push {
-        branches {
-          includes = ["dev"]
-        }
-        file_paths {
-          includes = ["apps/services/**", "packages/shared/**", "infra/production/k8s/deployed/**", "infra/production/codebuild/**"]
+        tags {
+          includes = ["backend-v*"]
         }
       }
     }
