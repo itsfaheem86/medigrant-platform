@@ -25,6 +25,12 @@ data "aws_iam_policy_document" "api" {
     resources = [aws_sqs_queue.notifications.arn]
   }
 
+  # Publishes access changes (new hospitals, revoked sessions, suspensions) for the payments service to apply.
+  statement {
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.access.arn]
+  }
+
   # Reads billing changes from the payments service, to keep its copy of subscriptions and payments up to date.
   statement {
     actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ChangeMessageVisibility"]
