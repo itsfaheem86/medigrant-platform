@@ -180,6 +180,16 @@ spec:
           value: production
         - name: EMAIL_TRANSPORT
           value: ses
+        - name: SES_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: SES_ACCESS_KEY_ID
+        - name: SES_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: SES_SECRET_ACCESS_KEY
         - name: DATABASE_URL
           valueFrom:
             secretKeyRef:
