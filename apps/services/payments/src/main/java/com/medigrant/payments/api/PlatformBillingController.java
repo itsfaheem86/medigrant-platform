@@ -5,7 +5,8 @@ import com.medigrant.payments.billing.BillingOperations;
 import com.medigrant.payments.bookings.BookingPaymentStore;
 import com.medigrant.payments.bookings.CashFeeInvoiceJob;
 import com.medigrant.payments.billing.PaymentQueries;
-import com.medigrant.payments.config.PaymentsProperties;
+import com.medigrant.payments.stripe.StripeFailure;
+import com.medigrant.payments.stripe.StripeGateway;
 import com.medigrant.payments.webhook.StripeWebhookService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
@@ -27,18 +28,18 @@ public class PlatformBillingController {
     private final PaymentQueries payments;
     private final BillingOperations billing;
     private final StripeWebhookService webhooks;
-    private final PaymentsProperties props;
+    private final StripeGateway stripe;
     private final BookingPaymentStore bookingPaymentStore;
     private final CashFeeInvoiceJob feeInvoices;
 
     public PlatformBillingController(StaffAuth auth, PaymentQueries payments, BillingOperations billing,
-                                     StripeWebhookService webhooks, PaymentsProperties props,
+                                     StripeWebhookService webhooks, StripeGateway stripe,
                                      BookingPaymentStore bookingPaymentStore, CashFeeInvoiceJob feeInvoices) {
         this.auth = auth;
         this.payments = payments;
         this.billing = billing;
         this.webhooks = webhooks;
-        this.props = props;
+        this.stripe = stripe;
         this.bookingPaymentStore = bookingPaymentStore;
         this.feeInvoices = feeInvoices;
     }
@@ -64,13 +65,23 @@ public class PlatformBillingController {
         return Map.of("url", billing.receiptUrl(invoiceId));
     }
 
-    // Monthly recurring revenue from active Pro subscriptions, in cents.
+    // Monthly recurring revenue from active Pro subscriptions. The price comes from Stripe. If Stripe is not configured or
+    // cannot be reached, the subscription count still shows, and the money figure is null.
     @GetMapping("/revenue")
     public Map<String, Object> revenue(HttpServletRequest request) {
         auth.require(request, StaffAuth.OWNER);
         long active = payments.activeProSubscriptions();
-        return Map.of("currency", "usd", "activeProSubscriptions", active,
-                "monthlyRecurringCents", active * props.proPriceCents());
+        var response = new java.util.LinkedHashMap<String, Object>();
+        response.put("activeProSubscriptions", active);
+        try {
+            var price = stripe.proPrice();
+            response.put("currency", price.currency());
+            response.put("proPriceCents", price.cents());
+            response.put("monthlyRecurringCents", active * price.cents());
+        } catch (org.springframework.web.server.ResponseStatusException | StripeFailure e) {
+            response.put("monthlyRecurringCents", null);
+        }
+        return response;
     }
 
     // The platform's fees on bookings, per hospital: taken on card payments, and owed or invoiced on cash ones.

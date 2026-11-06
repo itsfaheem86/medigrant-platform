@@ -3,13 +3,27 @@
 Nothing here has been applied to AWS yet. Work through the steps in order. Each step that changes AWS is a decision
 for the person deploying.
 
+## 0. Create the state bucket (once per AWS account)
+
+The Terraform state lives in S3. The bucket is created by its own small stack in `bootstrap/`, which keeps its state locally.
+
+    cd infra/production/terraform/bootstrap
+    terraform init
+    terraform apply
+
+If the state already lives in `state/` from before the S3 move, copy it into the bucket. Run this once, from the main stack:
+
+    cd infra/production/terraform
+    terraform init -migrate-state
+    terraform state list      # should list the same resources as before
+
 ## 1. Plan the infrastructure (read-only)
 
     cd infra/production/terraform
     terraform init
     terraform plan -out=tfplan
 
-Review the plan. Terraform state is local and git-ignored. Do not apply until the plan matches what you expect.
+Review the plan. Terraform state is in the S3 bucket `medigrant-tfstate-<account ID>`, locked while a run is active. Do not apply until the plan matches what you expect.
 
 ## 2. Apply the infrastructure
 
@@ -29,7 +43,6 @@ database and role. Create the role with a password from Secrets Manager, and nev
 
 Store in Secrets Manager (`app_secret_name`): `DATABASE_URL`, `DATABASE_APP_URL`, `APP_DB_PASSWORD`, `JWT_SECRET`,
 `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`, `ANTHROPIC_API_KEY`, `NOTIFICATIONS_DATABASE_URL`.
-`infra/production/k8s/secret.example.yaml` lists the keys.
 
 ## 5. Build and push the images
 
@@ -37,19 +50,15 @@ Store in Secrets Manager (`app_secret_name`): `DATABASE_URL`, `DATABASE_APP_URL`
     docker build -f infra/production/docker/api.Dockerfile --target migrate -t $ECR/medigrant-migrate:$TAG .
     docker build -f infra/production/docker/notifications.Dockerfile --target notifications -t $ECR/medigrant-notifications:$TAG .
     docker build -f infra/production/docker/notifications.Dockerfile --target migrate -t $ECR/medigrant-notifications-migrate:$TAG .
-    docker build -f infra/production/docker/web.Dockerfile --target admin --build-arg VITE_API_URL=https://$API/api -t $ECR/medigrant-admin:$TAG .
-    docker build -f infra/production/docker/web.Dockerfile --target patient --build-arg NEXT_PUBLIC_API_URL=https://$API/api -t $ECR/medigrant-patient:$TAG .
 
 The images must not contain `.env` files. `.dockerignore` excludes them, and you can confirm with
 `docker run --rm --entrypoint sh <image> -c 'find /app -name ".env*"'`.
 
 ## 6. Migrate, then deploy
 
-    kubectl apply -f infra/production/k8s/base.yaml              # set REGISTRY, TAG, ROLE_ARN, SQS_QUEUE_URL first
-    kubectl -n medigrant apply -f infra/production/k8s/notifications.yaml   # migrate job, then the worker
-    kubectl -n medigrant wait --for=condition=complete job/medigrant-notifications-migrate --timeout=5m
+Deploy through CodePipeline (see docs/deployment-guide.md, section 9). It applies `infra/production/k8s/`
+in order: `base/`, then `migrations/` (waits for both migrations), then `services/`.
 
-The API's migrate job in `base.yaml` runs before the API rolls out.
 
 ## 7. Check
 
@@ -63,7 +72,7 @@ The API's migrate job in `base.yaml` runs before the API rolls out.
    script first (below). In the dev database this has already been done.
 2. Run the migrations for both services. The API migration drops its payment table and the Stripe columns.
 3. Make sure both services have the same JWT_SECRET, and both have ACCESS_QUEUE_URL.
-4. Route /api/payments on the API host to the payments service. base.yaml does this. The admin app reads payments from there.
+4. Route /api/payments on the API host to the payments service. services/ingress.yaml does this. The admin app reads payments from there.
 5. For local development, set VITE_PAYMENTS_URL=http://localhost:3003/api/payments for the admin app, and CORS_ORIGINS on the
    payments service (the admin origin).
 
@@ -104,7 +113,7 @@ platform's fee taken by Stripe.
 ## Open decisions before step 2
 
 - AWS account and region. The org policy allows Sydney for most services. SES is verified in Singapore.
-- Domains for the API, the patient site, and the admin portal. `base.yaml` still has `example.com` placeholders.
+- Domains for the API and the frontends. `k8s/services/ingress.yaml` has the API hostname; the frontends are on Cloudflare.
 - SES production access. Until it is granted, SES only sends to verified addresses.
 - Stripe keys: test or live.
 - Ingress controller and kubectl installation on the machine that will deploy.

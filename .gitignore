@@ -11,8 +11,8 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 
-# Terraform: local providers and state must never be committed
-infra/production/terraform/.terraform/
+# Terraform: local providers and state must never be committed (the bootstrap folder has its own .terraform/)
+**/.terraform/
 *.tfstate
 *.tfstate.*
 infra/production/terraform/tfplan

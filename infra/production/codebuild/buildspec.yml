@@ -39,27 +39,29 @@ phases:
         build infra/production/docker/notifications.Dockerfile migrate medigrant-notifications-migrate
 
   # Deploy. Order matters:
-  #   1. Apply the namespace, config and service accounts.
-  #   2. Recreate and run both migration jobs. Wait until both finish. If a migration fails, stop here.
-  #   3. Apply the services. Wait for each rollout.
+  #   1. Apply base/ (namespace, config and service accounts).
+  #   2. Recreate and run both migration jobs in migrations/. Wait until both finish. If a migration fails, stop here.
+  #   3. Apply services/ (the API, payments, notifications and the ingress). Wait for each rollout.
   #   4. Poll the public health URL for up to five minutes (20 tries, 15 seconds apart).
-  # The sed command rewrites image tags in the deployed manifests to this build's $TAG.
+  # The sed command rewrites image tags in the manifests to this build's $TAG.
   post_build:
     commands:
       - |
         set -euo pipefail
         aws eks update-kubeconfig --region "$AWS_DEFAULT_REGION" --name "$CLUSTER_NAME"
-        mkdir -p rendered
-        for f in 1-base 2-migrate 3-services; do
-          sed -e "s#${ECR_REGISTRY}/\(medigrant-[a-z-]*\):v[0-9]*#${ECR_REGISTRY}/\1:${TAG}#g" \
-            infra/production/k8s/deployed/$f.yaml > rendered/$f.yaml
+        for d in base migrations services; do
+          mkdir -p rendered/$d
+          for f in infra/production/k8s/$d/*.yaml; do
+            sed -e "s#${ECR_REGISTRY}/\(medigrant-[a-z-]*\):v[0-9]*#${ECR_REGISTRY}/\1:${TAG}#g" \
+              "$f" > rendered/$d/$(basename "$f")
+          done
         done
-        kubectl apply -f rendered/1-base.yaml
+        kubectl apply -f rendered/base/
         kubectl -n medigrant delete job medigrant-migrate medigrant-notifications-migrate --ignore-not-found
-        kubectl apply -f rendered/2-migrate.yaml
+        kubectl apply -f rendered/migrations/
         kubectl -n medigrant wait --for=condition=complete job/medigrant-migrate --timeout=600s
         kubectl -n medigrant wait --for=condition=complete job/medigrant-notifications-migrate --timeout=600s
-        kubectl apply -f rendered/3-services.yaml
+        kubectl apply -f rendered/services/
         kubectl -n medigrant rollout status deploy/api --timeout=300s
         kubectl -n medigrant rollout status deploy/payments --timeout=300s
         kubectl -n medigrant rollout status deploy/notifications --timeout=300s

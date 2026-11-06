@@ -33,6 +33,7 @@ public class StripeGateway {
     private final PaymentsProperties props;
     private final ObjectMapper mapper;
     private final AtomicReference<String> portalConfigurationId = new AtomicReference<>();
+    private final AtomicReference<CachedProPrice> proPriceCache = new AtomicReference<>();
 
     public StripeGateway(PaymentsProperties props, ObjectMapper mapper) {
         this.props = props;
@@ -284,6 +285,25 @@ public class StripeGateway {
             call(() -> client.v1().invoices().sendInvoice(invoice.getId()));
         }
         return invoice.getId();
+    }
+
+    // The Pro plan's price, read from Stripe, which is the source of truth. Kept for ten minutes, so the owner's revenue
+    // view does not call Stripe on every load.
+    public record ProPrice(long cents, String currency) {}
+
+    private record CachedProPrice(ProPrice price, java.time.Instant fetchedAt) {}
+
+    public ProPrice proPrice() {
+        var cached = proPriceCache.get();
+        if (cached != null && cached.fetchedAt().plus(java.time.Duration.ofMinutes(10)).isAfter(java.time.Instant.now())) {
+            return cached.price();
+        }
+        var client = client();
+        var stripePrice = call(() -> client.v1().prices().retrieve(props.stripe().proPriceId()));
+        if (stripePrice.getUnitAmount() == null) throw unavailable("The Pro price in Stripe has no fixed amount");
+        var price = new ProPrice(stripePrice.getUnitAmount(), stripePrice.getCurrency());
+        proPriceCache.set(new CachedProPrice(price, java.time.Instant.now()));
+        return price;
     }
 
     // The client, once the key and the Pro price are set.

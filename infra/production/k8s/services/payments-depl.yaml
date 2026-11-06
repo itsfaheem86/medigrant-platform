@@ -1,0 +1,115 @@
+# Spring Boot on port 3003, two replicas. It holds the Stripe keys and its own database.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments
+  namespace: medigrant
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: payments
+  template:
+    metadata:
+      labels:
+        app: payments
+    spec:
+      serviceAccountName: medigrant-payments
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: payments
+        image: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/medigrant-payments:v1
+        ports:
+        - containerPort: 3003
+        envFrom:
+        - configMapRef:
+            name: medigrant-config
+        env:
+        # "prod" makes the service refuse to start unless Stripe, the internal key and both queues are configured.
+        - name: SPRING_PROFILES_ACTIVE
+          value: prod
+        - name: PORT
+          value: '3003'
+        - name: PAYMENTS_DB_URL
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: PAYMENTS_DB_URL
+        - name: PAYMENTS_DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: PAYMENTS_DB_USER
+        - name: PAYMENTS_DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: PAYMENTS_DB_PASSWORD
+        - name: STRIPE_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: STRIPE_SECRET_KEY
+        - name: STRIPE_WEBHOOK_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: STRIPE_WEBHOOK_SECRET
+        - name: STRIPE_PRO_PRICE_ID
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: STRIPE_PRO_PRICE_ID
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: JWT_SECRET
+        # Spring Boot health endpoint. Liveness waits 40 seconds, because the JVM takes longer to start.
+        readinessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 3003
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 3003
+          initialDelaySeconds: 40
+          periodSeconds: 20
+        # Java needs more memory than the Node services.
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            memory: 1Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: rds-ca
+          mountPath: /etc/ssl/rds
+          readOnly: true
+      volumes:
+      - name: rds-ca
+        configMap:
+          name: rds-ca
+---
+# Internal address for the payments pods. The ingress sends the webhook and /api/payments here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments
+  namespace: medigrant
+spec:
+  selector:
+    app: payments
+  ports:
+  - port: 80
+    targetPort: 3003

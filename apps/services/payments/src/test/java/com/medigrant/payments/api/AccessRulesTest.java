@@ -37,7 +37,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
         "payments.stripe.pro-price-id=price_test",
         "payments.internal-key=internal-test-key",
         "payments.jwt-secret=" + AccessRulesTest.SECRET,
-        "payments.pro-price-cents=2900",
         "payments.outbox-poll-ms=3600000",
         "payments.expiry.initial-delay-ms=3600000",
         "payments.expiry.interval-ms=3600000",

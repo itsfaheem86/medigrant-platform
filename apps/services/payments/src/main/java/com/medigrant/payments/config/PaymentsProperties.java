@@ -10,8 +10,6 @@ public record PaymentsProperties(
         String opsAlertEmail,
         // The same secret the API signs staff sessions with. This service checks those sessions itself.
         String jwtSecret,
-        // The monthly price of Pro, in cents. Used for the owner's recurring revenue figure.
-        int proPriceCents,
         Sqs sqs,
         // The platform's cut of each paid booking, per plan.
         Fees fees) {

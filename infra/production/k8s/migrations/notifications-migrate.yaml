@@ -1,0 +1,31 @@
+# Needs the "rds-ca" config map (the RDS CA bundle). It is created by hand, see docs/deployment-guide.md.
+# Notifications migration job, for the separate notifications database.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: medigrant-notifications-migrate
+  namespace: medigrant
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: migrate
+        image: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/medigrant-notifications-migrate:v1
+        # Uses the notifications database URL. It has no access to the core database.
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: NOTIFICATIONS_DATABASE_URL
+        volumeMounts:
+        - name: rds-ca
+          mountPath: /etc/ssl/rds
+          readOnly: true
+      volumes:
+      - name: rds-ca
+        configMap:
+          name: rds-ca

@@ -1,0 +1,71 @@
+# Sends email from the queue through SES. It has no HTTP port, so it has no Service. Two replicas.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifications
+  namespace: medigrant
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: notifications
+  template:
+    metadata:
+      labels:
+        app: notifications
+    spec:
+      serviceAccountName: medigrant-notifications
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+      - name: notifications
+        image: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/medigrant-notifications:v1
+        envFrom:
+        - configMapRef:
+            name: medigrant-config
+        env:
+        - name: NODE_ENV
+          value: production
+        # "ses" sends real email.
+        - name: EMAIL_TRANSPORT
+          value: ses
+        # Note: static AWS keys for SES. The iam.tf role is meant to replace these.
+        - name: SES_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: SES_ACCESS_KEY_ID
+        - name: SES_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: SES_SECRET_ACCESS_KEY
+        # Its own database (medigrant_notifications).
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: NOTIFICATIONS_DATABASE_URL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: rds-ca
+          mountPath: /etc/ssl/rds
+          readOnly: true
+      volumes:
+      - name: rds-ca
+        configMap:
+          name: rds-ca

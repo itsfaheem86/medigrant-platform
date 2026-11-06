@@ -117,10 +117,10 @@ Two database URLs exist. `DATABASE_URL` is the superuser, for migrations and see
 Container images (build from the repo root, `.dockerignore` excludes `node_modules`):
 
 - API: `docker build -f infra/production/docker/api.Dockerfile --target api -t medigrant-api .` (`--target migrate` for the migration job)
-- Admin and patient: `docker build -f infra/production/docker/web.Dockerfile --target admin --build-arg VITE_API_URL=... .` and `--target patient --build-arg NEXT_PUBLIC_API_URL=...`. Next.js and Vite inline these values at build time, so they cannot be changed at runtime.
+- Frontends (admin, patient, chat widget) have no container images. They deploy to Cloudflare Pages and Workers from GitHub Actions (`.github/workflows/deploy-*.yml`).
 - pnpm 11 needs `--legacy` on `pnpm deploy`. The Dockerfiles already pass it.
 
-Deploy: `infra/production/k8s/base.yaml` (replace `REGISTRY` and `TAG`), then the migrate job, then the apps. Terraform is in `infra/production/terraform`. It has not been validated because Terraform is not installed on the build machine.
+Deploy: CodePipeline applies `infra/production/k8s/` (base, then migrations, then services). Terraform is in `infra/production/terraform`. It has not been validated because Terraform is not installed on the build machine.
 
 ## RLS rules
 

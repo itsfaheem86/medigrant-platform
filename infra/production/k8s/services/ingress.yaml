@@ -1,0 +1,44 @@
+# The ingress for the API host, which is the only public entry point for the API. The ALB has an HTTPS listener
+# with an ACM certificate. Health checks go to /api/health.
+# Routing order: payments paths first, then everything else under /api goes to the API.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: medigrant
+  namespace: medigrant
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:ap-southeast-2:622946927887:certificate/7330812f-de36-4da7-8af1-fffb5073986f
+    alb.ingress.kubernetes.io/healthcheck-path: /api/health
+    alb.ingress.kubernetes.io/group.name: medigrant
+spec:
+  ingressClassName: alb
+  rules:
+  - host: medigrant-api.itsfaheem.com
+    http:
+      paths:
+      # Payments: the admin app's payment reads, and the Stripe webhook (exact path).
+      - path: /api/payments
+        pathType: Prefix
+        backend:
+          service:
+            name: payments
+            port:
+              number: 80
+      - path: /api/billing/webhook
+        pathType: Exact
+        backend:
+          service:
+            name: payments
+            port:
+              number: 80
+      # Everything else under /api goes to the API.
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: api
+            port:
+              number: 80
