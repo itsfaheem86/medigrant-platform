@@ -46,6 +46,16 @@ spec:
             secretKeyRef:
               name: medigrant-secrets
               key: ANTHROPIC_API_KEY
+        - name: AGORA_APP_ID
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: AGORA_APP_ID
+        - name: AGORA_APP_CERTIFICATE
+          valueFrom:
+            secretKeyRef:
+              name: medigrant-secrets
+              key: AGORA_APP_CERTIFICATE
         # Readiness: traffic reaches the pod only when /api/health answers. Liveness: restart the pod if it stops answering.
         readinessProbe:
           httpGet:
