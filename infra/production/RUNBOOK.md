@@ -3,13 +3,27 @@
 Nothing here has been applied to AWS yet. Work through the steps in order. Each step that changes AWS is a decision
 for the person deploying.
 
+## 0. Create the state bucket (once per AWS account)
+
+The Terraform state lives in S3. The bucket is created by its own small stack in `bootstrap/`, which keeps its state locally.
+
+    cd infra/production/terraform/bootstrap
+    terraform init
+    terraform apply
+
+If the state already lives in `state/` from before the S3 move, copy it into the bucket. Run this once, from the main stack:
+
+    cd infra/production/terraform
+    terraform init -migrate-state
+    terraform state list      # should list the same resources as before
+
 ## 1. Plan the infrastructure (read-only)
 
     cd infra/production/terraform
     terraform init
     terraform plan -out=tfplan
 
-Review the plan. Terraform state is local and git-ignored. Do not apply until the plan matches what you expect.
+Review the plan. Terraform state is in the S3 bucket `medigrant-tfstate-<account ID>`, locked while a run is active. Do not apply until the plan matches what you expect.
 
 ## 2. Apply the infrastructure
 
