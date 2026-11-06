@@ -122,6 +122,25 @@ export function bookingConfirmationLayout(data: BookingData): Layout {
   };
 }
 
+export function bookingMovedLayout(data: BookingData & { previousWhen: string }): Layout {
+  return {
+    subject: `Your appointment with ${data.doctorName} has moved`,
+    preheader: `New time: ${data.when}`,
+    title: "Your appointment has moved",
+    paragraphs: [`Hi ${data.patientName}, the hospital moved your visit to a new time. Here are the updated details.`],
+    details: [
+      { label: "Doctor", value: data.doctorName },
+      { label: "Hospital", value: data.hospitalName },
+      { label: "New time", value: data.when },
+      { label: "Previous time", value: data.previousWhen },
+      ...(data.payment ? [{ label: "Payment", value: data.payment }] : []),
+      ...(data.joinUrl ? [{ label: "Join the online visit", value: data.joinUrl }] : []),
+    ],
+    button: { label: "View your receipt", url: data.receiptUrl },
+    footnote: "This replaces the time in your earlier confirmation email. If the new time does not suit you, please contact the hospital.",
+  };
+}
+
 export function webhookAlertLayout(alert: { eventId: string; eventType: string; status: "failed" | "review"; error: string; dashboardUrl: string }): Layout {
   const review = alert.status === "review";
   return {

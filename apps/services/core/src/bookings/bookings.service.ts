@@ -7,7 +7,7 @@ import { formatInZone, isValidTimeZone } from '../slots/slot-math';
 import { SlotsService } from '../slots/slots.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { ConfigService } from '@nestjs/config';
-import { BookingPaymentsService, HOLD_MINUTES, paymentSummary } from './booking-payments.service';
+import { BOOKING_EMAIL_SELECT, BookingPaymentsService, HOLD_MINUTES, paymentSummary } from './booking-payments.service';
 
 @Injectable()
 export class BookingsService {
@@ -376,10 +376,11 @@ export class BookingsService {
 
   // Moves a confirmed booking to another open slot of the same doctor. The new time is checked the same way a new
   // booking is, and the booking takes the hospital's current timezone, since the agreed time is now a new one.
+  // The patient's email is written in the same transaction, so it exists only if the move is saved.
   async moveBooking(hospitalId: string, bookingId: string, startUtc: string) {
     const ctx = { role: 'staff' as const, hospitalId };
     const booking = await this.prisma.withTenant(ctx, (tx) =>
-      tx.booking.findFirst({ where: { id: bookingId, hospitalId }, select: { id: true, doctorId: true, status: true } }),
+      tx.booking.findFirst({ where: { id: bookingId, hospitalId }, select: { id: true, doctorId: true, status: true, startUtc: true } }),
     );
     if (!booking) throw new NotFoundException('Booking not found');
     if (booking.status !== 'confirmed') throw new BadRequestException('Only confirmed bookings can be moved');
@@ -392,13 +393,15 @@ export class BookingsService {
     if (!slot) throw new ConflictException('That slot is not available');
 
     try {
-      return await this.prisma.withTenant(ctx, (tx) =>
-        tx.booking.update({
+      return await this.prisma.withTenant(ctx, async (tx) => {
+        const moved = await tx.booking.update({
           where: { id: bookingId },
           data: { startUtc: new Date(slot.startUtc), endUtc: new Date(slot.endUtc), timezone: hospital.timezone },
-          select: { id: true, startUtc: true, endUtc: true, timezone: true },
-        }),
-      );
+          select: { ...BOOKING_EMAIL_SELECT, endUtc: true },
+        });
+        await this.payments.queueMovedEmail(tx, moved, booking.startUtc);
+        return { id: moved.id, startUtc: moved.startUtc, endUtc: moved.endUtc, timezone: moved.timezone };
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('That slot was just booked. Please choose another.');

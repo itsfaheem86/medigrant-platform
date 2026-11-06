@@ -158,9 +158,22 @@ export class BookingPaymentsService implements OnApplicationBootstrap, OnApplica
   // Writes the confirmation email into the outbox, in the caller's transaction.
   async queueConfirmationEmail(tx: Prisma.TransactionClient, booking: BookingForEmail): Promise<void> {
     if (!booking.patientEmail) return;
-    // The patient's own time first, since that's who reads this email. The clinic's time follows when it differs.
+    await this.mailer.queueBookingConfirmation(tx, booking.hospitalId, this.bookingEmail(booking, booking.patientEmail));
+  }
+
+  // Writes the "your appointment moved" email into the outbox, in the caller's transaction.
+  async queueMovedEmail(tx: Prisma.TransactionClient, booking: BookingForEmail, previousStartUtc: Date): Promise<void> {
+    if (!booking.patientEmail) return;
+    await this.mailer.queueBookingMoved(tx, booking.hospitalId, {
+      ...this.bookingEmail(booking, booking.patientEmail),
+      previousWhen: this.emailWhen(previousStartUtc, booking),
+    });
+  }
+
+  // The patient's own time first, since that's who reads this email. The clinic's time follows when it differs.
+  private emailWhen(startUtc: Date, booking: BookingForEmail): string {
     const fmt = (zone: string) =>
-      new Date(booking.startUtc).toLocaleString('en-GB', {
+      new Date(startUtc).toLocaleString('en-GB', {
         weekday: 'long',
         day: 'numeric',
         month: 'long',
@@ -171,16 +184,18 @@ export class BookingPaymentsService implements OnApplicationBootstrap, OnApplica
       });
     const clinicZone = booking.timezone;
     const patientZone = booking.patientTimezone && isValidTimeZone(booking.patientTimezone) ? booking.patientTimezone : clinicZone;
-    const when =
-      patientZone === clinicZone
-        ? `${fmt(patientZone)} (${patientZone})`
-        : `${fmt(patientZone)} (${patientZone}). Clinic time: ${fmt(clinicZone)} (${clinicZone})`;
-    await this.mailer.queueBookingConfirmation(tx, booking.hospitalId, {
-      to: booking.patientEmail,
+    return patientZone === clinicZone
+      ? `${fmt(patientZone)} (${patientZone})`
+      : `${fmt(patientZone)} (${patientZone}). Clinic time: ${fmt(clinicZone)} (${clinicZone})`;
+  }
+
+  private bookingEmail(booking: BookingForEmail, to: string) {
+    return {
+      to,
       patientName: booking.patientName,
       doctorName: booking.doctor.displayName,
       hospitalName: booking.hospital.name,
-      when,
+      when: this.emailWhen(booking.startUtc, booking),
       // The button downloads the PDF straight from the API, in the patient's timezone. No page to load first.
       receiptUrl: this.confirmationUrl(booking.id, booking.receiptToken),
       joinUrl:
@@ -188,7 +203,7 @@ export class BookingPaymentsService implements OnApplicationBootstrap, OnApplica
           ? `${this.patientSiteUrl}/booking/join?ref=${encodeURIComponent(booking.id)}&t=${encodeURIComponent(booking.receiptToken)}`
           : undefined,
       payment: paymentSummary(booking),
-    });
+    };
   }
 
   // The payments service took the money, by card or at the desk. Returns what happened. A card booking whose hold already

@@ -4,7 +4,7 @@ import { validate } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from './mail.service';
 import { SendNotificationDto } from './notifications.dto';
-import { bookingConfirmationLayout, Layout, passwordResetLayout, webhookAlertLayout } from './templates';
+import { bookingConfirmationLayout, bookingMovedLayout, Layout, passwordResetLayout, webhookAlertLayout } from './templates';
 
 // A message that can never succeed, such as one that does not validate. Retrying it would not help.
 export class InvalidMessageError extends Error {}
@@ -70,6 +70,8 @@ export class NotificationsService {
         return passwordResetLayout(dto.data as { link: string });
       case 'booking_confirmation':
         return bookingConfirmationLayout(dto.data as Parameters<typeof bookingConfirmationLayout>[0]);
+      case 'booking_moved':
+        return bookingMovedLayout(dto.data as Parameters<typeof bookingMovedLayout>[0]);
       case 'webhook_alert':
         return webhookAlertLayout(dto.data as Parameters<typeof webhookAlertLayout>[0]);
     }

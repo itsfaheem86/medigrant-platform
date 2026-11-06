@@ -23,6 +23,15 @@ export class MailerService {
     return this.queue(tx, hospitalId, 'booking_confirmation', to, data);
   }
 
+  queueBookingMoved(
+    tx: Prisma.TransactionClient,
+    hospitalId: string | null,
+    booking: BookingEmail & { previousWhen: string },
+  ): Promise<void> {
+    const { to, ...data } = booking;
+    return this.queue(tx, hospitalId, 'booking_moved', to, data);
+  }
+
   queuePasswordReset(tx: Prisma.TransactionClient, hospitalId: string | null, to: string, link: string): Promise<void> {
     return this.queue(tx, hospitalId, 'password_reset', to, { link });
   }
