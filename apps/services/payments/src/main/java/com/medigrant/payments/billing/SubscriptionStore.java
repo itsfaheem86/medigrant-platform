@@ -38,6 +38,22 @@ public class SubscriptionStore {
                 .optional();
     }
 
+    // The two reads below lock the row until the caller's transaction ends, for code that reads a row and then saves it.
+    // A second reader waits, then sees what the first one saved, so neither overwrites the other with an old copy.
+    public Optional<SubscriptionRecord> findByHospitalForUpdate(String hospitalId) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM subscriptions WHERE hospital_id = :id FOR UPDATE")
+                .param("id", hospitalId)
+                .query(SubscriptionStore::map)
+                .optional();
+    }
+
+    public Optional<SubscriptionRecord> findByStripeSubscriptionForUpdate(String stripeSubscriptionId) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM subscriptions WHERE stripe_subscription_id = :sid FOR UPDATE")
+                .param("sid", stripeSubscriptionId)
+                .query(SubscriptionStore::map)
+                .optional();
+    }
+
     // Subscriptions set to cancel whose paid period ended before the cutoff, for the lapsed-subscription check.
     public List<SubscriptionRecord> findLapsed(Instant cutoff) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM subscriptions"

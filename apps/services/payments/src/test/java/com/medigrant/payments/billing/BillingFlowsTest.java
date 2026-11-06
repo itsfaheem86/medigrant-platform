@@ -262,6 +262,42 @@ class BillingFlowsTest {
 
     // ---- helpers ----
 
+    // Stripe sends these two events within the same second. Whichever is handled first, the hospital must end on Pro.
+    @Test
+    void checkoutAndInvoiceArrivingTogetherLeaveTheHospitalOnPro() throws Exception {
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            for (int i = 0; i < 40; i++) {
+                String hospital = "race" + i;
+                String subscription = "sub_race" + i;
+                subscriptions.ensureExists(hospital);
+                stripe.subscriptions.put(subscription, json("""
+                        {"status":"active","current_period_end":2000000000,"customer":"cus_%s","metadata":{"hospitalId":"%s"}}"""
+                        .formatted(hospital, hospital)));
+                String checkout = checkoutCompleted("evt_c" + i, hospital, subscription, "cus_" + hospital);
+                String invoice = invoiceEvent("evt_i" + i, "invoice.paid", "in_" + i, subscription, 3400, 3400);
+
+                var start = new java.util.concurrent.CountDownLatch(1);
+                var first = pool.submit(() -> {
+                    start.await();
+                    return postEvent(checkout).andReturn().getResponse().getStatus();
+                });
+                var second = pool.submit(() -> {
+                    start.await();
+                    return postEvent(invoice).andReturn().getResponse().getStatus();
+                });
+                start.countDown();
+                assertThat(first.get()).isEqualTo(200);
+                assertThat(second.get()).isEqualTo(200);
+
+                assertThat(one("SELECT plan || ':' || (current_period_end IS NOT NULL)::text FROM subscriptions"
+                        + " WHERE hospital_id = '" + hospital + "'")).isEqualTo("pro:true");
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     // Posts a signed event to the webhook route.
     private ResultActions postEvent(String event) throws Exception {
         return mvc.perform(post("/api/billing/webhook").contentType("application/json").content(event)

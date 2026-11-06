@@ -37,6 +37,10 @@ Status after the password-reset and patient-account work. Nothing here is pushed
 - [ ] Rate limiting on the sign-in, forgot-password and availability endpoints.
 - [ ] Doctor photos in the demo seed data: blocked until the S3 upload round trip is tested.
 
+## Known bugs
+
+- [ ] Release the fix for the Pro upgrade webhook race. See `known-bugs.md`.
+
 ## Decisions needed
 
 - [x] Pro plan price: $34/month (in the seed, the sign-up page and billing).

@@ -66,7 +66,7 @@ public class BillingEventProcessor {
                 session.path("client_reference_id").asText(null));
         if (hospitalId == null) return "ignored";
 
-        var row = subscriptions.findByHospital(hospitalId).orElse(null);
+        var row = subscriptions.findByHospitalForUpdate(hospitalId).orElse(null);
         if (row == null) return "ignored";
 
         String stripeSubscriptionId = StripeJson.idOf(session.get("subscription"));
@@ -165,15 +165,17 @@ public class BillingEventProcessor {
     // The subscription for a Stripe subscription id. If the checkout event has not been applied yet, asks Stripe which
     // hospital the subscription belongs to (we set that when we created it) and links it now.
     Optional<SubscriptionRecord> findOrLink(String stripeSubscriptionId, String eventId) {
-        var linked = subscriptions.findByStripeSubscription(stripeSubscriptionId);
+        var linked = subscriptions.findByStripeSubscriptionForUpdate(stripeSubscriptionId);
         if (linked.isPresent()) return linked;
 
         JsonNode remote = stripe.retrieveSubscription(stripeSubscriptionId);
         String hospitalId = firstPresent(remote.path("metadata").path("hospitalId").asText(null));
         if (hospitalId == null) return Optional.empty();
 
-        var row = subscriptions.findByHospital(hospitalId).orElse(null);
+        var row = subscriptions.findByHospitalForUpdate(hospitalId).orElse(null);
         if (row == null) return Optional.empty();
+        // Another event may have linked it while this one waited for the lock. Nothing is left to save.
+        if (stripeSubscriptionId.equals(row.stripeSubscriptionId())) return Optional.of(row);
         assertCanLink(row, stripeSubscriptionId);
 
         row.setStripeSubscriptionId(stripeSubscriptionId);
