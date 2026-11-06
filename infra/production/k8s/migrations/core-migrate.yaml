@@ -1,7 +1,4 @@
-# Step 2 of the deploy (applied by buildspec.yml). Runs the core and notifications database migrations as one-off jobs.
-# Each job waits for the image's migrations to finish, then exits. buildspec.yml waits for both to complete before step 3.
-# The jobs need the "rds-ca" config map, which holds the RDS certificate authority bundle for TLS. It is not in this folder.
-
+# Needs the "rds-ca" config map (the RDS CA bundle). It is created by hand, see docs/deployment-guide.md.
 # Core migration job (medigrant_app role plus the Prisma migrations).
 apiVersion: batch/v1
 kind: Job
@@ -43,37 +40,6 @@ spec:
 
           '
         # Mounts the RDS CA bundle, so the database connection can check the server certificate.
-        volumeMounts:
-        - name: rds-ca
-          mountPath: /etc/ssl/rds
-          readOnly: true
-      volumes:
-      - name: rds-ca
-        configMap:
-          name: rds-ca
----
-# Notifications migration job, for the separate notifications database.
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: medigrant-notifications-migrate
-  namespace: medigrant
-spec:
-  backoffLimit: 1
-  ttlSecondsAfterFinished: 600
-  template:
-    spec:
-      restartPolicy: Never
-      containers:
-      - name: migrate
-        image: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/medigrant-notifications-migrate:v1
-        # Uses the notifications database URL. It has no access to the core database.
-        env:
-        - name: DATABASE_URL
-          valueFrom:
-            secretKeyRef:
-              name: medigrant-secrets
-              key: NOTIFICATIONS_DATABASE_URL
         volumeMounts:
         - name: rds-ca
           mountPath: /etc/ssl/rds

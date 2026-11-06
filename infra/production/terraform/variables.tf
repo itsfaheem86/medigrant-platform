@@ -30,13 +30,13 @@ variable "cors_origins" {
 
 # The API's Kubernetes namespace and service account. Pod Identity is bound to this pair in iam.tf.
 variable "api_namespace" {
-  description = "Kubernetes namespace of the API. Must match infra/production/k8s/base.yaml"
+  description = "Kubernetes namespace of the API. Must match infra/production/k8s/base/namespace.yaml"
   type        = string
   default     = "medigrant"
 }
 
 variable "api_service_account" {
-  description = "Kubernetes service account the API pods run as. Must match infra/production/k8s/base.yaml"
+  description = "Kubernetes service account the API pods run as. Must match infra/production/k8s/base/service-accounts.yaml"
   type        = string
   default     = "medigrant-api"
 }
@@ -77,26 +77,26 @@ variable "ses_region" {
 
 # The notifications worker's namespace and service account. The Pod Identity binding is in iam.tf.
 variable "notifications_namespace" {
-  description = "Kubernetes namespace of the notifications worker. Must match infra/production/k8s/notifications.yaml"
+  description = "Kubernetes namespace of the notifications worker. Must match infra/production/k8s/services/notifications-depl.yaml"
   type        = string
   default     = "medigrant"
 }
 
 variable "notifications_service_account" {
-  description = "Kubernetes service account the notifications worker runs as. Must match infra/production/k8s/notifications.yaml"
+  description = "Kubernetes service account the notifications worker runs as. Must match infra/production/k8s/base/service-accounts.yaml"
   type        = string
   default     = "medigrant-notifications"
 }
 
 # The payments service's namespace and service account. The Pod Identity binding is in iam.tf.
 variable "payments_namespace" {
-  description = "Kubernetes namespace of the payments service. Must match infra/production/k8s/payments.yaml"
+  description = "Kubernetes namespace of the payments service. Must match infra/production/k8s/services/payments-depl.yaml"
   type        = string
   default     = "medigrant"
 }
 
 variable "payments_service_account" {
-  description = "Kubernetes service account the payments service runs as. Must match infra/production/k8s/payments.yaml"
+  description = "Kubernetes service account the payments service runs as. Must match infra/production/k8s/base/service-accounts.yaml"
   type        = string
   default     = "medigrant-payments"
 }

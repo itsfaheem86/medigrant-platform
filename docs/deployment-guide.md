@@ -223,12 +223,12 @@ The manifests mount this config map at `/etc/ssl/rds`.
 
 ### Step 9: Apply the config and run the migrations
 
-The manifests are in `infra/production/k8s/deployed/`. Apply them in this order:
+The manifests are in `infra/production/k8s/`, one folder for each stage. Apply them in this order:
 
 ```
-cd infra/production/k8s/deployed
-kubectl apply -f 1-base.yaml                 # namespace, config map, service accounts
-kubectl apply -f 2-migrate.yaml              # core and notifications migrations
+cd infra/production/k8s
+kubectl apply -f base/                       # namespace, config map, service accounts
+kubectl apply -f migrations/                 # core and notifications migrations
 kubectl -n medigrant wait --for=condition=complete job/medigrant-migrate --timeout=600s
 kubectl -n medigrant wait --for=condition=complete job/medigrant-notifications-migrate --timeout=600s
 ```
@@ -236,19 +236,19 @@ kubectl -n medigrant wait --for=condition=complete job/medigrant-notifications-m
 Then insert the plans, which the sign-up flow needs. The production database is not seeded:
 
 ```
-kubectl -n medigrant create configmap ref-sql --from-file=ref-data.sql
-kubectl apply -f ref-job.yaml
+kubectl -n medigrant create configmap ref-sql --from-file=ref-data/ref-data.sql
+kubectl apply -f ref-data/ref-job.yaml
 kubectl -n medigrant wait --for=condition=complete job/ref-data --timeout=300s
 ```
 
-`ref-data.sql` inserts the `free` and `pro` plans. Run it once.
+`ref-data/ref-data.sql` inserts the `free` and `pro` plans. Run it once.
 
 Migrations that failed before a fix can be re-run: delete the job, then apply it again.
 
 ### Step 10: Deploy the services and the ingress
 
 ```
-kubectl apply -f 3-services.yaml
+kubectl apply -f services/
 kubectl -n medigrant get pods
 kubectl -n medigrant get ingress medigrant
 ```
@@ -361,20 +361,8 @@ Cloudflare Pages projects and the Worker can stay: they cost nothing while idle.
 - **SES is in the sandbox** unless production access was granted, so email goes only to verified addresses.
 - **The demo passwords are weak and public.** Change them, or delete the demo hospital, after the demo.
 
-## 9. CI for the backend
+## 9. Backend deploy
 
-Changes to the API, payments, notifications or the manifests in `infra/production/k8s/deployed/` deploy from GitHub
-Actions (`.github/workflows/deploy-backend.yml`), not from a laptop:
+The backend deploys through AWS CodePipeline, not GitHub Actions. `infra/production/terraform/codepipeline.tf` defines the pipeline. It pulls this repository from GitHub through a CodeStar connection, then runs `infra/production/codebuild/buildspec.yml` in CodeBuild. The build pushes the images to ECR and applies the manifests in `infra/production/k8s/`.
 
-1. A push to `dev` that changes those files, or a tag `backend-v*`, builds the five images tagged with the commit SHA,
-   pushes them to ECR, runs both migrations, rolls out the three services and checks `/api/health`.
-2. The pipeline needs two repository secrets: `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, for an IAM user
-   that can push to ECR.
-3. That IAM user must also be a cluster admin. Create an access entry for it:
-   ```
-   aws eks create-access-entry --cluster-name medigrant --principal-arn <user ARN> --type STANDARD
-   aws eks associate-access-policy --cluster-name medigrant --principal-arn <user ARN> \
-     --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy --access-scope type=cluster
-   ```
-4. Keyless sign-in (GitHub OIDC) is the better choice, but the organization blocks creating an OIDC provider, so the
-   pipeline uses the IAM user for now. Rotate its keys regularly.
+CodeBuild signs in to the EKS cluster with its own IAM role, which has an access entry in `codepipeline.tf`. No long-lived access keys are stored in GitHub.
