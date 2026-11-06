@@ -1,0 +1,21 @@
+STRIPE TEST CARDS (Stripe's published test numbers)
+
+These only work when the Stripe account is in TEST MODE (keys start with sk_test_).
+With live keys, a card is a real card and money will be charged.
+Check first in the Stripe dashboard: the "Test mode" toggle must be ON.
+
+For every card below:
+- Expiry: any future date, for example 12/34
+- CVC: any 3 digits, for example 123
+- Postal code: any, for example 10001
+
+CARD NUMBER          WHAT IT DOES
+4242 4242 4242 4242  Payment succeeds (use this for the normal demo)
+4000 0025 0000 3155  Requires 3-D Secure authentication, then succeeds
+4000 0000 0000 9995  Declined: insufficient funds
+4000 0000 0000 0002  Declined: generic decline
+
+Use the success card for the demo. Use the 3-D Secure card to show the extra
+authentication step. The decline cards show what happens when a payment fails.
+
+Source: https://docs.stripe.com/testing (Stripe's documented test cards)

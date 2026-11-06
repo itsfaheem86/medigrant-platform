@@ -1,0 +1,22 @@
+Bayside Family Clinic | Dr. Isla Brown | $43.00 USD
+Bayside Family Clinic | Dr. Jonah Park | $35.00 USD
+Cedar Park Medical | Dr. Eva Rossi | $8.00 USD
+Cedar Park Medical | Dr. Frank Owens | $29.00 USD
+Harbor View Clinic | Dr. Ana Silva | $11.00 USD
+Harbor View Clinic | Dr. Ben Carter | $31.00 USD
+Lakeside Heart & Skin | Dr. Omar Haddad | $6.00 USD
+Lakeside Heart & Skin | Dr. Priya Iyer | $28.00 USD
+Maple Health Centre | Dr. Chloe Martin | $8.00 USD
+Maple Health Centre | Dr. David Nguyen | $6.00 USD
+Oakridge Medical Group | Dr. Maya Patel | $33.00 USD
+Oakridge Medical Group | Dr. Noah Brooks | $38.00 USD
+Riverbend Health | Dr. Kara Evans | $28.00 USD
+Riverbend Health | Dr. Liam Scott | $39.00 USD
+Riverside Medical Center | Dr. Sara Ahmed | $16.00 USD
+Riverside Medical Center | Dr. Sarah Lee | $44.00 USD
+Summit Care Hospital | Dr. Grace Kim | $16.00 USD
+Summit Care Hospital | Dr. Hassan Ali | $30.00 USD
+Sunrise Community Clinic | Dr. Quinn Turner | $7.00 USD
+Sunrise Community Clinic | Dr. Ruby Wright | $47.00 USD
+Valley Wellness Hospital | Dr. Sam Foster | $14.00 USD
+Valley Wellness Hospital | Dr. Tara Hughes | $6.00 USD
