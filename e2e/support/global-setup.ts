@@ -61,7 +61,6 @@ export default async function globalSetup(): Promise<void> {
       STRIPE_SECRET_KEY: '',
       STRIPE_WEBHOOK_SECRET: 'whsec_e2e',
       STRIPE_PRO_PRICE_ID: 'price_e2e',
-      PRO_PRICE_CENTS: '2900',
       JWT_SECRET: jwtSecret,
       CORS_ORIGINS: URLS.admin,
       APP_PUBLIC_URL: URLS.admin,

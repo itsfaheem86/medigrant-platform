@@ -233,15 +233,7 @@ kubectl -n medigrant wait --for=condition=complete job/medigrant-migrate --timeo
 kubectl -n medigrant wait --for=condition=complete job/medigrant-notifications-migrate --timeout=600s
 ```
 
-Then insert the plans, which the sign-up flow needs. The production database is not seeded:
-
-```
-kubectl -n medigrant create configmap ref-sql --from-file=ref-data/ref-data.sql
-kubectl apply -f ref-data/ref-job.yaml
-kubectl -n medigrant wait --for=condition=complete job/ref-data --timeout=300s
-```
-
-`ref-data/ref-data.sql` inserts the `free` and `pro` plans. Run it once.
+The migration also inserts the Free and Pro plans and the specialty catalog (`apps/services/core/prisma/migrations/20261106100000_reference_data`). The sign-up flow needs them, and the production database is not seeded, so no separate step is needed.
 
 Migrations that failed before a fix can be re-run: delete the job, then apply it again.
 
@@ -333,7 +325,7 @@ Then run the demo runbook.
 | `invalid port number in database URL` | the password contained characters that break a URL | percent-encode the password |
 | `self-signed certificate in certificate chain` | the services did not trust Amazon's RDS CA | mount the RDS CA bundle and use `sslmode=verify-full` with `sslrootcert` |
 | `container has runAsNonRoot and image has non-numeric user` | the Node images run as `node`, not a number | run the pods as user 1000 |
-| Sign-up returns 500, "No record was found" | the `Plan` table was empty (production is not seeded) | insert the Free and Pro plans (`ref-data.sql`) |
+| Sign-up returns 500, "No record was found" | the `Plan` table was empty (production is not seeded) | run the core migrations, which insert the Free and Pro plans (`20261106100000_reference_data`) |
 | Sign-up returns 500, "violates row-level security policy for table subscription_history" | the audit insert policy did not allow the registration role | migration `20261103120000_audit_registration` |
 
 ## 7. Teardown (after the demo, to stop the cost)

@@ -33,9 +33,6 @@ spec:
           value: prod
         - name: PORT
           value: '3003'
-        # Pro plan price in cents, 3400 = $34.00. This matches ref-data.sql and the current price.
-        - name: PRO_PRICE_CENTS
-          value: '3400'
         - name: PAYMENTS_DB_URL
           valueFrom:
             secretKeyRef:

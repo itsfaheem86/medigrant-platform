@@ -323,7 +323,6 @@ These must be done outside Terraform, in order:
 9. **DNS and frontends:** Cloudflare DNS for the API, admin, patient and chat hosts, and the Cloudflare Pages and Worker
    projects.
 10. **Stripe:** the webhook endpoint and the Connect setup (RUNBOOK).
-11. **Reference data:** run the `ref-data` job once (deployment guide, step 9).
 
 ## 17. Known issues and risks
 

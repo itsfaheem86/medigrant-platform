@@ -43,7 +43,6 @@ phases:
   #   2. Recreate and run both migration jobs in migrations/. Wait until both finish. If a migration fails, stop here.
   #   3. Apply services/ (the API, payments, notifications and the ingress). Wait for each rollout.
   #   4. Poll the public health URL for up to five minutes (20 tries, 15 seconds apart).
-  # ref-data/ is not applied here. It is run by hand, once (see docs/deployment-guide.md).
   # The sed command rewrites image tags in the manifests to this build's $TAG.
   post_build:
     commands:

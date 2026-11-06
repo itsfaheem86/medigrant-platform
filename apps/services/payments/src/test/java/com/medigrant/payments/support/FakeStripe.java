@@ -52,6 +52,12 @@ public class FakeStripe extends StripeGateway {
         cancelUpdates.add(subscriptionId + "=" + cancel);
     }
 
+    // Fixed for tests: the owner's revenue view needs a price, and no test should call Stripe.
+    @Override
+    public ProPrice proPrice() {
+        return new ProPrice(2900L, "usd");
+    }
+
     @Override
     public String proCheckoutUrl(String hospitalId, String adminEmail, String stripeCustomerId) {
         return "https://checkout.test/" + hospitalId;
