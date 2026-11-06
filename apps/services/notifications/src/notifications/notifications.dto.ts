@@ -5,8 +5,8 @@ export class SendNotificationDto {
   @IsUUID()
   id!: string;
 
-  @IsIn(['password_reset', 'booking_confirmation', 'webhook_alert'])
-  type!: 'password_reset' | 'booking_confirmation' | 'webhook_alert';
+  @IsIn(['password_reset', 'booking_confirmation', 'booking_moved', 'webhook_alert'])
+  type!: 'password_reset' | 'booking_confirmation' | 'booking_moved' | 'webhook_alert';
 
   @IsEmail()
   to!: string;
