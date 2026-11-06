@@ -71,6 +71,7 @@ public class BillingOperations {
         return stripe.invoicePdfUrl(invoiceId);
     }
 
+    // The hospital's subscription, if it is a Pro one. Otherwise refuses the request with the given message.
     private SubscriptionRecord requireProSubscription(String hospitalId, String message) {
         var row = subscriptions.findByHospital(hospitalId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No subscription"));

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class BookingPaymentStore {
 
+    // One booking's payment, as stored. platformFeeCents is Medigrant's cut, and feeInvoiceId is set once a cash fee is billed.
     public record BookingPayment(String bookingId, String hospitalId, String method, String status, int amountCents,
                                  String currency, int platformFeeCents, String plan, String checkoutSessionId,
                                  String checkoutUrl, Instant checkoutExpiresAt, String paymentIntentId,
@@ -21,10 +22,12 @@ public class BookingPaymentStore {
 
     private final JdbcClient jdbc;
 
+    // Spring passes in the database client.
     public BookingPaymentStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
+    // The payment for one booking, if there is one.
     public Optional<BookingPayment> find(String bookingId) {
         return jdbc.sql("SELECT * FROM booking_payments WHERE booking_id = :b")
                 .param("b", bookingId)
@@ -40,6 +43,7 @@ public class BookingPaymentStore {
                 .optional();
     }
 
+    // The payment linked to a Stripe payment intent, if there is one.
     public Optional<BookingPayment> findByPaymentIntent(String paymentIntentId) {
         return jdbc.sql("SELECT * FROM booking_payments WHERE payment_intent_id = :p")
                 .param("p", paymentIntentId)
@@ -47,6 +51,7 @@ public class BookingPaymentStore {
                 .optional();
     }
 
+    // The hospital's booking payments, newest first.
     public List<BookingPayment> forHospital(String hospitalId, int limit) {
         return jdbc.sql("SELECT * FROM booking_payments WHERE hospital_id = :h ORDER BY created_at DESC LIMIT :n")
                 .param("h", hospitalId)
@@ -117,6 +122,7 @@ public class BookingPaymentStore {
                 .update() > 0;
     }
 
+    // Marks a pending payment as expired, and clears its checkout link.
     public void markExpired(String sessionId) {
         jdbc.sql("UPDATE booking_payments SET status = 'expired', checkout_url = NULL, updated_at = now()"
                         + " WHERE checkout_session_id = :s AND status = 'pending'")
@@ -124,6 +130,7 @@ public class BookingPaymentStore {
                 .update();
     }
 
+    // Marks a paid payment as refunded. Returns false if it was not in the paid state.
     public boolean markRefunded(String bookingId, String eventId) {
         return jdbc.sql("UPDATE booking_payments SET status = 'refunded', event_id = :event, updated_at = now()"
                         + " WHERE booking_id = :b AND status = 'paid'")
@@ -202,6 +209,7 @@ public class BookingPaymentStore {
                 .list();
     }
 
+    // Turns one database row into a BookingPayment.
     private static BookingPayment map(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
         return new BookingPayment(
                 rs.getString("booking_id"),
@@ -222,6 +230,7 @@ public class BookingPaymentStore {
                 instant(rs.getTimestamp("created_at")));
     }
 
+    // Converts a database time, keeping null as null.
     private static Instant instant(Timestamp t) {
         return t == null ? null : t.toInstant();
     }

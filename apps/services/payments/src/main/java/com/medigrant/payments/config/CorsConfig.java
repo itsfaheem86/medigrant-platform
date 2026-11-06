@@ -13,10 +13,12 @@ public class CorsConfig implements WebMvcConfigurer {
 
     private final String[] origins;
 
+    // Reads the comma-separated list of allowed browser origins from the settings.
     public CorsConfig(@Value("${payments.cors-origins:}") String origins) {
         this.origins = Arrays.stream(origins.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toArray(String[]::new);
     }
 
+    // Sets which browser origins may call which payment routes.
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         // The patient's checkout and its return check are called from the patient site and from the chat widget on any hospital's own site.

@@ -27,13 +27,16 @@ public class StaffAuth {
     private final TokenVerifier tokens;
     private final AccessStore access;
 
+    // Spring passes in the token checker and the stored access changes.
     public StaffAuth(TokenVerifier tokens, AccessStore access) {
         this.tokens = tokens;
         this.access = access;
     }
 
+    // The signed-in staff member, as read from a checked session token.
     public record Principal(String staffId, String role, String hospitalId) {}
 
+    // Checks the session cookie and the staff member's role, and returns who is signed in. Refuses the request otherwise.
     public Principal require(HttpServletRequest request, String... allowedRoles) {
         String token = cookie(request);
         if (token == null) throw unauthorized();
@@ -81,6 +84,7 @@ public class StaffAuth {
         return new SetupClaims(hospitalId, adminEmail);
     }
 
+    // What a valid setup token says: the hospital being set up and its admin's email.
     public record SetupClaims(String hospitalId, String adminEmail) {}
 
     // The payment token for one booking, signed by the API. The amount, the hospital and the return links come from it,
@@ -113,10 +117,12 @@ public class StaffAuth {
                 Instant.ofEpochSecond(claims.path("exp").asLong()));
     }
 
+    // What a valid booking payment token says. These values come from the API, not from the browser.
     public record BookingPaymentClaims(String bookingId, String hospitalId, int amountCents, String currency,
                                        String description, String patientEmail, String successUrl, String cancelUrl,
                                        boolean hold, Instant expiresAt) {}
 
+    // Reads the session token from the request's cookies, or null if there is none.
     private static String cookie(HttpServletRequest request) {
         if (request.getCookies() == null) return null;
         for (var cookie : request.getCookies()) {
@@ -125,6 +131,7 @@ public class StaffAuth {
         return null;
     }
 
+    // The 401 answer used when the session is missing or not valid.
     private static ResponseStatusException unauthorized() {
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Please sign in again");
     }

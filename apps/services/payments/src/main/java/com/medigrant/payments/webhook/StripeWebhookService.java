@@ -124,6 +124,7 @@ public class StripeWebhookService {
         tx.executeWithoutResult(s -> events.resolve(eventId, resolvedBy));
     }
 
+    // The events the owner's page should show.
     public java.util.List<Map<String, Object>> needingAttention() {
         return events.needingAttention();
     }
@@ -145,6 +146,7 @@ public class StripeWebhookService {
         outbox.enqueue(Outbox.Destination.NOTIFICATIONS, message);
     }
 
+    // Parses the webhook body as JSON.
     private JsonNode read(String payload) {
         try {
             return mapper.readTree(payload);
@@ -153,7 +155,9 @@ public class StripeWebhookService {
         }
     }
 
+    // Thrown when a webhook's signature does not match.
     public static class InvalidSignatureException extends RuntimeException {
+        // Creates the exception with a fixed message.
         public InvalidSignatureException() {
             super("Invalid Stripe signature");
         }

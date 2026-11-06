@@ -14,10 +14,12 @@ public class ProductionGuard {
 
     private final PaymentsProperties props;
 
+    // Spring passes in the service's settings.
     public ProductionGuard(PaymentsProperties props) {
         this.props = props;
     }
 
+    // Runs at startup, and stops the service with a list of every setting that is wrong.
     @PostConstruct
     void check() {
         List<String> problems = new ArrayList<>();
@@ -34,6 +36,7 @@ public class ProductionGuard {
         }
     }
 
+    // True for a missing or empty setting.
     private static boolean blank(String value) {
         return value == null || value.isBlank();
     }

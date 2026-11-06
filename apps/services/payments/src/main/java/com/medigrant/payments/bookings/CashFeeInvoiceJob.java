@@ -47,6 +47,7 @@ public class CashFeeInvoiceJob {
         this.jdbc = jdbc;
     }
 
+    // The timed run. It bills months that have ended, and a failure waits for the next run.
     @Scheduled(initialDelayString = "${payments.fee-invoices.initial-delay-ms:300000}",
             fixedDelayString = "${payments.fee-invoices.interval-ms:21600000}")
     public void scheduled() {

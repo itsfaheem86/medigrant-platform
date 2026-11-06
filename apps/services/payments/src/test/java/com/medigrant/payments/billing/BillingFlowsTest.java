@@ -62,6 +62,7 @@ class BillingFlowsTest {
     @Autowired
     private BillingOperations operations;
 
+    // Empties the tables and the fake Stripe before each test.
     @BeforeEach
     void clean() {
         jdbc.sql("TRUNCATE outbox, webhook_events, payment_history, payments, subscription_history, subscriptions RESTART IDENTITY CASCADE")
@@ -69,6 +70,7 @@ class BillingFlowsTest {
         stripe.reset();
     }
 
+    // A completed checkout makes the hospital Pro, and queues the change for the API.
     @Test
     void checkoutActivatesProAndQueuesTheCopyForTheApi() throws Exception {
         subscriptions.ensureExists("h1");
@@ -86,6 +88,7 @@ class BillingFlowsTest {
         assertThat(message.path("hospitalId").asText()).isEqualTo("h1");
     }
 
+    // The same event delivered twice only takes effect once.
     @Test
     void aRedeliveredEventDoesNothingTheSecondTime() throws Exception {
         subscriptions.ensureExists("h1");
@@ -99,6 +102,7 @@ class BillingFlowsTest {
         assertThat(billingMessages()).hasSize(before);
     }
 
+    // A subscription that goes past due is marked, and the change is queued.
     @Test
     void aPastDueSubscriptionIsMarkedAndTheChangeIsQueued() throws Exception {
         subscriptions.ensureExists("h1");
@@ -112,6 +116,7 @@ class BillingFlowsTest {
         assertThat(billingMessages()).hasSize(2);
     }
 
+    // A deleted subscription falls back to Free, and removes the saved cards.
     @Test
     void deletedSubscriptionFallsBackToFreeAndRemovesTheCards() throws Exception {
         subscriptions.ensureExists("h1");
@@ -125,6 +130,7 @@ class BillingFlowsTest {
         assertThat(stripe.detachedCustomers).containsExactly("cus_1");
     }
 
+    // A second live subscription is held for review, and alerts operations.
     @Test
     void aSecondLiveSubscriptionIsHeldForReviewAndAlertsOps() throws Exception {
         subscriptions.ensureExists("h1");
@@ -143,6 +149,7 @@ class BillingFlowsTest {
         });
     }
 
+    // A paid invoice is recorded, and a later refund updates it.
     @Test
     void paidInvoiceIsRecordedAndALaterRefundUpdatesIt() throws Exception {
         subscriptions.ensureExists("h1");
@@ -157,6 +164,7 @@ class BillingFlowsTest {
         assertThat(one("SELECT status FROM payments WHERE stripe_invoice_id = 'in_1'")).isEqualTo("refunded");
     }
 
+    // A failed payment is recorded without sending an alert.
     @Test
     void aFailedPaymentIsRecordedWithoutAnAlert() throws Exception {
         subscriptions.ensureExists("h1");
@@ -171,6 +179,7 @@ class BillingFlowsTest {
         assertThat(notificationMessages()).hasSize(alerts);
     }
 
+    // An invoice for an unknown subscription fails, so Stripe sends it again.
     @Test
     void anInvoiceForAnUnknownSubscriptionFailsSoStripeSendsItAgain() throws Exception {
         // Any non-2xx answer makes Stripe send the event again, so a 502 is enough to get the retry.
@@ -182,6 +191,7 @@ class BillingFlowsTest {
         assertThat(notificationMessages()).anySatisfy(m -> assertThat(m.path("data").path("status").asText()).isEqualTo("failed"));
     }
 
+    // An event with a bad signature is rejected.
     @Test
     void aBadSignatureIsRejected() throws Exception {
         String event = checkoutCompleted("evt_forged", "h1", "sub_1", "cus_1");
@@ -190,12 +200,14 @@ class BillingFlowsTest {
                 .andExpect(status().isBadRequest());
     }
 
+    // An event type the service does not handle is ignored.
     @Test
     void anEventTypeWeDoNotHandleIsIgnored() throws Exception {
         postEvent(event("evt_other", "customer.created", "{\"id\":\"cus_x\"}"))
                 .andExpect(jsonPath("$.result").value("ignored"));
     }
 
+    // Cancel and resume call Stripe, and record who asked.
     @Test
     void cancelAndResumeRecordTheStaffMemberWhoAskedAndCallStripe() throws Exception {
         subscriptions.ensureExists("h1");
@@ -211,6 +223,7 @@ class BillingFlowsTest {
         assertThat(stripe.cancelUpdates).containsExactly("sub_1=true", "sub_1=false");
     }
 
+    // A lapsed subscription is corrected to what Stripe says.
     @Test
     void aLapsedSubscriptionIsCorrectedToWhatStripeSays() throws Exception {
         subscriptions.ensureExists("h1");
@@ -225,6 +238,7 @@ class BillingFlowsTest {
                 .isEqualTo("free|canceled|system:expiry-check");
     }
 
+    // The history table holds every change.
     @Test
     void theHistoryHoldsEveryChange() throws Exception {
         subscriptions.ensureExists("h1");
@@ -235,6 +249,7 @@ class BillingFlowsTest {
         assertThat(one("SELECT COUNT(*)::text FROM subscription_history WHERE hospital_id = 'h1'")).isEqualTo("2");
     }
 
+    // The stored version goes up with each change.
     @Test
     void theStoredVersionGoesUpWithEachChange() throws Exception {
         subscriptions.ensureExists("h1");
@@ -247,11 +262,13 @@ class BillingFlowsTest {
 
     // ---- helpers ----
 
+    // Posts a signed event to the webhook route.
     private ResultActions postEvent(String event) throws Exception {
         return mvc.perform(post("/api/billing/webhook").contentType("application/json").content(event)
                 .header("Stripe-Signature", sign(event)));
     }
 
+    // Builds a checkout.session.completed event.
     private String checkoutCompleted(String eventId, String hospitalId, String subscriptionId, String customerId) {
         return event(eventId, "checkout.session.completed", """
                 {"client_reference_id":"%s","metadata":{"hospitalId":"%s"},"subscription":"%s","customer":"%s"}"""
@@ -265,6 +282,7 @@ class BillingFlowsTest {
                 .formatted(subscriptionId, status, cancelAtPeriodEnd, periodEnd));
     }
 
+    // Builds an invoice event.
     private String invoiceEvent(String eventId, String type, String invoiceId, String subscriptionId, long paid, long due) {
         return event(eventId, type, """
                 {"id":"%s","subscription":"%s","amount_paid":%d,"amount_due":%d,"currency":"aud","payment_intent":"pi_%s",
@@ -272,10 +290,12 @@ class BillingFlowsTest {
                 .formatted(invoiceId, subscriptionId, paid, due, invoiceId));
     }
 
+    // Builds a charge.refunded event.
     private String chargeRefunded(String eventId, String chargeId, String invoiceId) {
         return event(eventId, "charge.refunded", "{\"id\":\"%s\",\"invoice\":\"%s\"}".formatted(chargeId, invoiceId));
     }
 
+    // Wraps an object in Stripe's event format.
     private static String event(String id, String type, String object) {
         return "{\"id\":\"%s\",\"type\":\"%s\",\"data\":{\"object\":%s}}".formatted(id, type, object);
     }
@@ -295,22 +315,27 @@ class BillingFlowsTest {
         }
     }
 
+    // Parses JSON text.
     private tools.jackson.databind.JsonNode json(String text) {
         return mapper.readTree(text);
     }
 
+    // Runs a query that returns one text value.
     private String one(String sql) {
         return jdbc.sql(sql).query(String.class).single();
     }
 
+    // The messages queued for the API's billing queue.
     private java.util.List<tools.jackson.databind.JsonNode> billingMessages() {
         return messages("billing");
     }
 
+    // The messages queued for the notifications queue.
     private java.util.List<tools.jackson.databind.JsonNode> notificationMessages() {
         return messages("notifications");
     }
 
+    // The outbox messages for one destination, oldest first.
     private java.util.List<tools.jackson.databind.JsonNode> messages(String destination) {
         return jdbc.sql("SELECT body::text FROM outbox WHERE destination = :d ORDER BY created_at")
                 .param("d", destination)

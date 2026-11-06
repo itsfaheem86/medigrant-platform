@@ -17,10 +17,12 @@ public class SubscriptionStore {
 
     private final JdbcClient jdbc;
 
+    // Spring passes in the database client.
     public SubscriptionStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
+    // The hospital's subscription row, if it has one.
     public Optional<SubscriptionRecord> findByHospital(String hospitalId) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM subscriptions WHERE hospital_id = :id")
                 .param("id", hospitalId)
@@ -28,6 +30,7 @@ public class SubscriptionStore {
                 .optional();
     }
 
+    // The row linked to a Stripe subscription, if there is one.
     public Optional<SubscriptionRecord> findByStripeSubscription(String stripeSubscriptionId) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM subscriptions WHERE stripe_subscription_id = :sid")
                 .param("sid", stripeSubscriptionId)
@@ -56,6 +59,7 @@ public class SubscriptionStore {
                 .update();
     }
 
+    // Adds a Free subscription for the hospital, unless it already has a row.
     public void ensureExists(String hospitalId) {
         jdbc.sql("""
                         INSERT INTO subscriptions (hospital_id, plan, status) VALUES (:id, 'free', 'active')
@@ -100,6 +104,7 @@ public class SubscriptionStore {
                 .update();
     }
 
+    // Turns one database row into a SubscriptionRecord.
     static SubscriptionRecord map(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
         Timestamp periodEnd = rs.getTimestamp("current_period_end");
         return new SubscriptionRecord(

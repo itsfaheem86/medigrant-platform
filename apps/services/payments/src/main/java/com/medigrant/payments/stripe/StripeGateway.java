@@ -35,17 +35,20 @@ public class StripeGateway {
     private final AtomicReference<String> portalConfigurationId = new AtomicReference<>();
     private final AtomicReference<CachedProPrice> proPriceCache = new AtomicReference<>();
 
+    // Spring passes in the service's settings and the JSON reader.
     public StripeGateway(PaymentsProperties props, ObjectMapper mapper) {
         this.props = props;
         this.mapper = mapper;
     }
 
+    // The secret that checks webhook signatures. Answers 503 if it is not set.
     public String webhookSecret() {
         String secret = props.stripe().webhookSecret();
         if (blank(secret)) throw unavailable("Stripe webhooks are not configured");
         return secret;
     }
 
+    // The admin portal's public address, for links back from Stripe.
     public String appUrl() {
         return props.appPublicUrl();
     }
@@ -72,17 +75,20 @@ public class StripeGateway {
         return session.getUrl();
     }
 
+    // Fetches a subscription from Stripe as JSON.
     public JsonNode retrieveSubscription(String subscriptionId) {
         var client = client();
         return toJson(call(() -> client.v1().subscriptions().retrieve(subscriptionId)));
     }
 
+    // Turns cancel-at-period-end on or off for a subscription.
     public void setCancelAtPeriodEnd(String subscriptionId, boolean cancel) {
         var client = client();
         call(() -> client.v1().subscriptions().update(subscriptionId,
                 SubscriptionUpdateParams.builder().setCancelAtPeriodEnd(cancel).build()));
     }
 
+    // The link to an invoice's PDF.
     public String invoicePdfUrl(String invoiceId) {
         var client = client();
         var invoice = call(() -> client.v1().invoices().retrieve(invoiceId));
@@ -159,8 +165,10 @@ public class StripeGateway {
 
     // ---- Booking payments (Stripe Connect) ----
 
+    // A created checkout session: its ID, its link, and when it expires.
     public record CheckoutLink(String sessionId, String url, java.time.Instant expiresAt) {}
 
+    // What a patient's card checkout needs, including the hospital's account and the platform's fee.
     public record BookingCheckout(String bookingId, String hospitalId, String connectedAccountId, int amountCents,
                                   String currency, int platformFeeCents, String description, String patientEmail,
                                   String successUrl, String cancelUrl, java.time.Instant expiresAt) {}
@@ -199,11 +207,13 @@ public class StripeGateway {
         return link.getUrl();
     }
 
+    // Fetches a checkout session from Stripe as JSON.
     public JsonNode retrieveCheckoutSession(String sessionId) {
         var client = connectClient();
         return toJson(call(() -> client.v1().checkout().sessions().retrieve(sessionId)));
     }
 
+    // Fetches a connected account from Stripe as JSON.
     public JsonNode retrieveAccount(String accountId) {
         var client = connectClient();
         return toJson(call(() -> client.v1().accounts().retrieve(accountId)));
@@ -291,8 +301,10 @@ public class StripeGateway {
     // view does not call Stripe on every load.
     public record ProPrice(long cents, String currency) {}
 
+    // The price with the time it was fetched, for the ten-minute cache.
     private record CachedProPrice(ProPrice price, java.time.Instant fetchedAt) {}
 
+    // The Pro price, from the cache if it is under ten minutes old, otherwise from Stripe.
     public ProPrice proPrice() {
         var cached = proPriceCache.get();
         if (cached != null && cached.fetchedAt().plus(java.time.Duration.ofMinutes(10)).isAfter(java.time.Instant.now())) {
@@ -320,11 +332,13 @@ public class StripeGateway {
         return new StripeClient(props.stripe().secretKey());
     }
 
+    // A Stripe request that can throw Stripe's checked exception.
     @FunctionalInterface
     private interface StripeCall<T> {
         T run() throws StripeException;
     }
 
+    // Runs a Stripe request, and turns Stripe's errors into a StripeFailure.
     private static <T> T call(StripeCall<T> action) {
         try {
             return action.run();
@@ -333,6 +347,7 @@ public class StripeGateway {
         }
     }
 
+    // Converts a Stripe object into JSON.
     private JsonNode toJson(StripeObject object) {
         try {
             return mapper.readTree(object.toJson());
@@ -341,10 +356,12 @@ public class StripeGateway {
         }
     }
 
+    // True for a missing or empty setting.
     private static boolean blank(String value) {
         return value == null || value.isBlank();
     }
 
+    // A 503 answer with the given message.
     private static ResponseStatusException unavailable(String message) {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, message);
     }

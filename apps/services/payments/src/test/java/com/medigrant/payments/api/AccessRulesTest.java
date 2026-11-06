@@ -62,6 +62,7 @@ class AccessRulesTest {
     @Autowired
     private PaymentStore payments;
 
+    // Empties the tables and the fake Stripe before each test.
     @BeforeEach
     void clean() {
         jdbc.sql("TRUNCATE outbox, webhook_events, payment_history, payments, subscription_history, subscriptions,"
@@ -71,6 +72,7 @@ class AccessRulesTest {
         subscriptions.ensureExists("h2");
     }
 
+    // A hospital admin can read their own subscription.
     @Test
     void aHospitalAdminSeesTheirOwnSubscription() throws Exception {
         mvc.perform(get("/api/payments/hospital/subscription").cookie(session("s1", "hospital_admin", "h1", now())))
@@ -78,17 +80,20 @@ class AccessRulesTest {
                 .andExpect(jsonPath("$.plan").value("free"));
     }
 
+    // A front desk officer gets 403 on an admin-only route.
     @Test
     void aRoleThatIsNotAllowedIsForbidden() throws Exception {
         mvc.perform(get("/api/payments/hospital/subscription").cookie(session("s2", "front_desk", "h1", now())))
                 .andExpect(status().isForbidden());
     }
 
+    // A request with no session gets 401.
     @Test
     void noSessionIsUnauthorized() throws Exception {
         mvc.perform(get("/api/payments/hospital/subscription")).andExpect(status().isUnauthorized());
     }
 
+    // A token with a forged signature gets 401.
     @Test
     void aForgedSignatureIsUnauthorized() throws Exception {
         String token = session("s1", "hospital_admin", "h1", now()).getValue();
@@ -97,6 +102,7 @@ class AccessRulesTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // An expired session gets 401.
     @Test
     void anExpiredSessionIsUnauthorized() throws Exception {
         long now = now();
@@ -106,6 +112,7 @@ class AccessRulesTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // After staff are removed, older sessions are refused and newer ones still work.
     @Test
     void removedStaffAreRefusedForSessionsIssuedBeforeTheRemoval() throws Exception {
         long now = now();
@@ -118,6 +125,7 @@ class AccessRulesTest {
                 .andExpect(status().isOk());
     }
 
+    // Suspending a hospital locks out its staff.
     @Test
     void aSuspendedHospitalLocksItsStaffOut() throws Exception {
         long now = now();
@@ -132,6 +140,7 @@ class AccessRulesTest {
                 .andExpect(status().isOk());
     }
 
+    // A late message with an older time does not replace a newer hospital status.
     @Test
     void anOlderStatusMessageDoesNotOverrideANewerOne() throws Exception {
         long now = now();
@@ -142,6 +151,7 @@ class AccessRulesTest {
         assertThat(access.hospitalStatus("h1")).contains("active");
     }
 
+    // Owner routes refuse a hospital admin and allow the owner.
     @Test
     void theOwnerRoutesNeedTheOwnerRole() throws Exception {
         mvc.perform(get("/api/payments/platform/revenue").cookie(session("s1", "hospital_admin", "h1", now())))
@@ -151,6 +161,7 @@ class AccessRulesTest {
                 .andExpect(jsonPath("$.currency").value("usd"));
     }
 
+    // A hospital cannot open another hospital's receipt.
     @Test
     void aHospitalCannotOpenAnotherHospitalsReceipt() throws Exception {
         payments.upsert(new PaymentStore.PaymentRecord("in_h2", "h2", "paid", 2900, "aud", Instant.now(), 0),
@@ -163,6 +174,7 @@ class AccessRulesTest {
                 .andExpect(jsonPath("$.url").value("https://pdf.test/in_h2"));
     }
 
+    // The sign-up checkout accepts a setup token.
     @Test
     void signUpCheckoutNeedsTheSetupToken() throws Exception {
         String setup = token("{\"purpose\":\"hospital-setup\",\"hospitalId\":\"h1\",\"adminEmail\":\"admin@example.test\","
@@ -180,14 +192,17 @@ class AccessRulesTest {
 
     // ---- helpers ----
 
+    // Passes an access message to the consumer, as if it came from the queue.
     private void apply(String json) {
         consumer.apply(json);
     }
 
+    // The current time, in seconds.
     private static long now() {
         return Instant.now().getEpochSecond();
     }
 
+    // The sign-up message creates a subscription, and a repeated message does not overwrite it.
     @Test
     void aNewHospitalGetsItsSubscriptionFromTheSignUpMessage() throws Exception {
         consumer.apply("{\"type\":\"access.hospital_registered\",\"hospitalId\":\"h9\",\"adminEmail\":\"admin@h9.test\","
@@ -200,6 +215,7 @@ class AccessRulesTest {
                 .isEqualTo("free/active");
     }
 
+    // Builds a session cookie for the given person and issue time.
     private static jakarta.servlet.http.Cookie session(String sub, String role, String hospitalId, long iat) {
         String hospital = hospitalId == null ? "null" : "\"" + hospitalId + "\"";
         return new jakarta.servlet.http.Cookie("access_token", token("{\"sub\":\"" + sub + "\",\"role\":\"" + role

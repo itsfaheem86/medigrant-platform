@@ -8,15 +8,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class ConnectAccountStore {
 
+    // A hospital's Stripe Express account, and whether it can take payments yet.
     public record ConnectAccount(String hospitalId, String stripeAccountId, boolean chargesEnabled,
                                  boolean detailsSubmitted, long version) {}
 
     private final JdbcClient jdbc;
 
+    // Spring passes in the database client.
     public ConnectAccountStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
+    // The hospital's connected account, if it has one.
     public Optional<ConnectAccount> findByHospital(String hospitalId) {
         return jdbc.sql("SELECT * FROM connect_accounts WHERE hospital_id = :h")
                 .param("h", hospitalId)
@@ -24,6 +27,7 @@ public class ConnectAccountStore {
                 .optional();
     }
 
+    // The row for a Stripe account ID, if there is one.
     public Optional<ConnectAccount> findByStripeAccount(String accountId) {
         return jdbc.sql("SELECT * FROM connect_accounts WHERE stripe_account_id = :a")
                 .param("a", accountId)
@@ -31,6 +35,7 @@ public class ConnectAccountStore {
                 .optional();
     }
 
+    // Links a Stripe account to the hospital. Does nothing if the row already exists.
     public void insert(String hospitalId, String stripeAccountId) {
         jdbc.sql("INSERT INTO connect_accounts (hospital_id, stripe_account_id) VALUES (:h, :a) ON CONFLICT DO NOTHING")
                 .param("h", hospitalId)
@@ -52,6 +57,7 @@ public class ConnectAccountStore {
                 .optional();
     }
 
+    // Turns one database row into a ConnectAccount.
     private static ConnectAccount map(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
         return new ConnectAccount(
                 rs.getString("hospital_id"),

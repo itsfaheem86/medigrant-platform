@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class BookingPaymentController {
 
+    // The body of a request that carries a booking's payment token.
     public record TokenRequest(String paymentToken) {}
 
     private final StaffAuth auth;
@@ -44,6 +45,7 @@ public class BookingPaymentController {
     // The patient is back from Stripe. The session id in the return link is checked with Stripe itself.
     public record ConfirmRequest(String sessionId) {}
 
+    // The patient's return from Stripe: checks the session and records the payment without waiting for the webhook.
     @PostMapping("/api/payments/bookings/confirm")
     public Map<String, Object> confirm(@RequestBody ConfirmRequest request) {
         return bookingPayments.confirmReturn(request == null ? null : request.sessionId());
@@ -84,6 +86,7 @@ public class BookingPaymentController {
         return bookingPayments.onboardingLink(staff.hospitalId(), appUrl);
     }
 
+    // Reads the payment token from the body, and answers 400 if it is missing.
     private static String token(TokenRequest request) {
         if (request == null || request.paymentToken() == null || request.paymentToken().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "paymentToken is required");

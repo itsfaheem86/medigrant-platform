@@ -19,6 +19,7 @@ public class TokenVerifier {
     private final byte[] secret;
     private final ObjectMapper mapper;
 
+    // Reads the shared JWT secret from the settings. A missing secret becomes an empty one.
     public TokenVerifier(PaymentsProperties props, ObjectMapper mapper) {
         String value = props.jwtSecret();
         this.secret = value == null ? new byte[0] : value.getBytes(StandardCharsets.UTF_8);
@@ -49,6 +50,7 @@ public class TokenVerifier {
         return claims;
     }
 
+    // Decodes one Base64 part of the token into JSON.
     private JsonNode decode(String segment) {
         try {
             return mapper.readTree(Base64.getUrlDecoder().decode(segment));
@@ -57,6 +59,7 @@ public class TokenVerifier {
         }
     }
 
+    // Computes the token's HMAC-SHA256 signature with the shared secret.
     private byte[] sign(String signingInput) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
@@ -67,7 +70,9 @@ public class TokenVerifier {
         }
     }
 
+    // Thrown when a token is malformed or fails a check.
     public static class InvalidTokenException extends RuntimeException {
+        // Creates the exception with the reason the token was refused.
         public InvalidTokenException(String message) {
             super(message);
         }

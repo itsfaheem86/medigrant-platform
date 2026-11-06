@@ -12,6 +12,7 @@ public class PaymentStore {
 
     private final JdbcClient jdbc;
 
+    // Spring passes in the database client.
     public PaymentStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
@@ -74,6 +75,7 @@ public class PaymentStore {
                 payment.amountCents(), payment.currency(), payment.paidAt(), payment.version()), null, eventId, updatedBy);
     }
 
+    // One invoice payment, as stored. The version is its change counter.
     public record PaymentRecord(String stripeInvoiceId, String hospitalId, String status, int amountCents,
                                 String currency, Instant paidAt, long version) {}
 }

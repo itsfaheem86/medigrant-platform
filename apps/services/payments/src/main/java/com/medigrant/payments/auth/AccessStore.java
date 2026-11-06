@@ -13,6 +13,7 @@ public class AccessStore {
 
     private final JdbcClient jdbc;
 
+    // Spring passes in the database client.
     public AccessStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
@@ -41,6 +42,7 @@ public class AccessStore {
                 .update();
     }
 
+    // The moment this staff member's access was removed, if it ever was.
     public Optional<Instant> notBefore(String staffId) {
         return jdbc.sql("SELECT not_before FROM staff_access WHERE staff_id = :id")
                 .param("id", staffId)

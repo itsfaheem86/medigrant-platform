@@ -64,6 +64,7 @@ class BookingPaymentsTest {
     @Autowired
     private ObjectMapper mapper;
 
+    // Empties the tables and the fake Stripe before each test.
     @BeforeEach
     void clean() {
         jdbc.sql("TRUNCATE outbox, webhook_events, booking_payments, fee_invoices, connect_accounts, payment_history,"
@@ -76,6 +77,7 @@ class BookingPaymentsTest {
         jdbc.sql("UPDATE subscriptions SET admin_email = 'admin@h1.test' WHERE hospital_id = 'h1'").update();
     }
 
+    // The fee is a percentage plus a fixed amount, and never more than the payment.
     @Test
     void theFeeIsAPercentagePlusAFixedAmountAndNeverMoreThanThePayment() {
         var free = new FeeSchedule.Rate("free", 500, 30);
@@ -85,12 +87,14 @@ class BookingPaymentsTest {
         assertThat(FeeSchedule.feeFor(pro, 5000)).isEqualTo(130);
     }
 
+    // A hospital without card payments cannot open a checkout.
     @Test
     void aHospitalWithoutCardPaymentsCannotOpenACheckout() throws Exception {
         checkout(paymentToken("b1", "h1", 5000, true)).andExpect(status().isConflict());
         assertThat(stripe.checkouts).isEmpty();
     }
 
+    // Onboarding creates the account once, and the card flag reaches the API.
     @Test
     void onboardingCreatesTheAccountOnceAndTheCardFlagReachesTheApi() throws Exception {
         mvc.perform(post("/api/payments/hospital/connect/onboard").cookie(session("s1", "hospital_admin", "h1")))
@@ -112,12 +116,14 @@ class BookingPaymentsTest {
         assertThat(flag.path("version").asLong()).isEqualTo(2);
     }
 
+    // Only an admin can connect the hospital's Stripe account.
     @Test
     void onlyAnAdminCanConnectTheHospitalsStripeAccount() throws Exception {
         mvc.perform(post("/api/payments/hospital/connect/onboard").cookie(session("s2", "front_desk", "h1")))
                 .andExpect(status().isForbidden());
     }
 
+    // A card checkout goes to the hospital's account with its plan's fee, and is reused.
     @Test
     void aCardCheckoutGoesToTheHospitalsAccountWithThePlansFeeAndIsReused() throws Exception {
         enableCards("h1");
@@ -134,6 +140,7 @@ class BookingPaymentsTest {
         assertThat(stripe.checkouts).hasSize(1);
     }
 
+    // A Pro hospital pays the lower fee.
     @Test
     void aProHospitalPaysTheLowerFee() throws Exception {
         enableCards("h1");
@@ -142,6 +149,7 @@ class BookingPaymentsTest {
         assertThat(stripe.checkouts.getFirst().platformFeeCents()).isEqualTo(130);
     }
 
+    // The webhook marks the booking paid once, and tells the API.
     @Test
     void theStripeWebhookMarksTheBookingPaidOnceAndTellsTheApi() throws Exception {
         enableCards("h1");
@@ -159,6 +167,7 @@ class BookingPaymentsTest {
         assertThat(paid.getFirst().path("bookingId").asText()).isEqualTo("b1");
     }
 
+    // The return from Stripe confirms the payment without waiting for the webhook.
     @Test
     void theReturnFromStripeConfirmsThePaymentWithoutWaitingForTheWebhook() throws Exception {
         enableCards("h1");
@@ -177,6 +186,7 @@ class BookingPaymentsTest {
         assertThat(billingMessages().stream().filter(m -> m.path("type").asText().equals("booking.paid")).count()).isEqualTo(1);
     }
 
+    // A return before the payment settles records nothing.
     @Test
     void aReturnBeforeThePaymentSettlesRecordsNothing() throws Exception {
         enableCards("h1");
@@ -187,6 +197,7 @@ class BookingPaymentsTest {
         assertThat(one("SELECT status FROM booking_payments WHERE booking_id = 'b1'")).isEqualTo("pending");
     }
 
+    // Only booking sessions this service created can be confirmed.
     @Test
     void onlyBookingSessionsThisServiceCreatedCanBeConfirmed() throws Exception {
         stripe.sessions.put("cs_sub_1", mapper.readTree("{\"id\":\"cs_sub_1\",\"payment_status\":\"paid\",\"metadata\":{\"hospitalId\":\"h1\"}}"));
@@ -195,6 +206,7 @@ class BookingPaymentsTest {
         confirm("not-a-session").andExpect(status().isBadRequest());
     }
 
+    // A refund in Stripe reaches the API.
     @Test
     void aRefundInStripeReachesTheApi() throws Exception {
         enableCards("h1");
@@ -208,6 +220,7 @@ class BookingPaymentsTest {
         assertThat(billingMessages().getLast().path("type").asText()).isEqualTo("booking.refunded");
     }
 
+    // Front desk records cash once, and only for their own hospital.
     @Test
     void frontDeskRecordsCashOnceAndOnlyForTheirOwnHospital() throws Exception {
         String token = paymentToken("b2", "h1", 4000, false);
@@ -225,6 +238,7 @@ class BookingPaymentsTest {
         assertThat(billingMessages().getLast().path("method").asText()).isEqualTo("cash");
     }
 
+    // A doctor cannot take payments.
     @Test
     void aDoctorCannotTakePayments() throws Exception {
         mvc.perform(post("/api/payments/hospital/bookings/cash").cookie(session("d1", "doctor", "h1"))
@@ -232,6 +246,7 @@ class BookingPaymentsTest {
                 .andExpect(status().isForbidden());
     }
 
+    // An expired or forged payment token is refused.
     @Test
     void anExpiredOrForgedPaymentTokenIsRefused() throws Exception {
         String expired = token("{\"purpose\":\"booking-payment\",\"bookingId\":\"b1\",\"hospitalId\":\"h1\","
@@ -241,6 +256,7 @@ class BookingPaymentsTest {
         checkout(session).andExpect(status().isUnauthorized());
     }
 
+    // Cash fees are invoiced once per hospital and month.
     @Test
     void cashFeesAreInvoicedOncePerHospitalAndMonth() throws Exception {
         for (String b : new String[] {"c1", "c2"}) {
@@ -259,6 +275,7 @@ class BookingPaymentsTest {
         assertThat(one("SELECT stripe_customer_id FROM subscriptions WHERE hospital_id = 'h1'")).isEqualTo("cus_fee_h1");
     }
 
+    // The owner sees fee totals per hospital.
     @Test
     void theOwnerSeesFeeTotalsPerHospital() throws Exception {
         mvc.perform(post("/api/payments/hospital/bookings/cash").cookie(session("s2", "front_desk", "h1"))
@@ -274,24 +291,29 @@ class BookingPaymentsTest {
 
     // ---- helpers ----
 
+    // Gives a hospital a connected account that can take cards.
     private void enableCards(String hospitalId) {
         jdbc.sql("INSERT INTO connect_accounts (hospital_id, stripe_account_id, charges_enabled, details_submitted)"
                 + " VALUES (:h, :a, true, true)").param("h", hospitalId).param("a", "acct_" + hospitalId).update();
     }
 
+    // Asks for a patient checkout with this token.
     private ResultActions checkout(String token) throws Exception {
         return mvc.perform(post("/api/payments/bookings/checkout").contentType("application/json").content(body(token)));
     }
 
+    // Sends the return-from-Stripe check for a session.
     private ResultActions confirm(String sessionId) throws Exception {
         return mvc.perform(post("/api/payments/bookings/confirm").contentType("application/json")
                 .content("{\"sessionId\":\"" + sessionId + "\"}"));
     }
 
+    // Builds the JSON body that carries a payment token.
     private static String body(String token) {
         return "{\"paymentToken\":\"" + token + "\"}";
     }
 
+    // Builds a signed booking payment token.
     private static String paymentToken(String bookingId, String hospitalId, int amount, boolean hold) {
         return token(("{\"purpose\":\"booking-payment\",\"bookingId\":\"%s\",\"hospitalId\":\"%s\",\"amountCents\":%d,"
                 + "\"currency\":\"usd\",\"description\":\"Consultation\",\"patientEmail\":\"p@example.test\","
@@ -299,6 +321,7 @@ class BookingPaymentsTest {
                 + "\"exp\":%d}").formatted(bookingId, hospitalId, amount, hold, now() + 1800));
     }
 
+    // Builds a session cookie for the given person.
     private static jakarta.servlet.http.Cookie session(String sub, String role, String hospitalId) {
         String hospital = hospitalId == null ? "null" : "\"" + hospitalId + "\"";
         long iat = now();
@@ -306,10 +329,12 @@ class BookingPaymentsTest {
                 + "\",\"hospitalId\":" + hospital + ",\"iat\":" + iat + ",\"exp\":" + (iat + 28800) + "}"));
     }
 
+    // The current time, in seconds.
     private static long now() {
         return Instant.now().getEpochSecond();
     }
 
+    // Signs a JSON payload into a JWT with the test secret.
     private static String token(String payloadJson) {
         try {
             Base64.Encoder enc = Base64.getUrlEncoder().withoutPadding();
@@ -324,15 +349,18 @@ class BookingPaymentsTest {
         }
     }
 
+    // Posts a signed event to the webhook route.
     private ResultActions postEvent(String event) throws Exception {
         return mvc.perform(post("/api/billing/webhook").contentType("application/json").content(event)
                 .header("Stripe-Signature", sign(event)));
     }
 
+    // Wraps an object in Stripe's event format.
     private static String event(String id, String type, String object) {
         return "{\"id\":\"%s\",\"type\":\"%s\",\"data\":{\"object\":%s}}".formatted(id, type, object);
     }
 
+    // Builds the Stripe-Signature header for a payload.
     private static String sign(String payload) {
         try {
             long timestamp = Instant.now().getEpochSecond();
@@ -347,10 +375,12 @@ class BookingPaymentsTest {
         }
     }
 
+    // Runs a query that returns one text value.
     private String one(String sql) {
         return jdbc.sql(sql).query(String.class).single();
     }
 
+    // The messages queued for the API's billing queue, oldest first.
     private java.util.List<JsonNode> billingMessages() {
         return jdbc.sql("SELECT body::text FROM outbox WHERE destination = 'billing' ORDER BY created_at, id")
                 .query(String.class)

@@ -13,6 +13,7 @@ public class WebhookEventStore {
 
     private final JdbcClient jdbc;
 
+    // Spring passes in the database client.
     public WebhookEventStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
@@ -42,6 +43,7 @@ public class WebhookEventStore {
         return "process";
     }
 
+    // Stores how processing an event ended, with any error shortened to fit.
     public void markOutcome(String stripeEventId, String status, String error) {
         jdbc.sql("UPDATE webhook_events SET status = :status, error = :error, processed_at = now() WHERE stripe_event_id = :id")
                 .param("status", status)
@@ -82,6 +84,7 @@ public class WebhookEventStore {
                 .list();
     }
 
+    // Turns one event row into the fields shown to the owner.
     private static Map<String, Object> summary(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
         var row = new java.util.LinkedHashMap<String, Object>();
         row.put("stripeEventId", rs.getString("stripe_event_id"));
@@ -93,6 +96,7 @@ public class WebhookEventStore {
         return row;
     }
 
+    // True if the query returned a column with this name.
     private static boolean hasColumn(java.sql.ResultSet rs, String name) {
         try {
             rs.findColumn(name);
@@ -102,6 +106,7 @@ public class WebhookEventStore {
         }
     }
 
+    // Marks an event as resolved, and records who did it and when.
     public void resolve(String stripeEventId, String resolvedBy) {
         jdbc.sql("UPDATE webhook_events SET status = 'resolved', resolved_at = now(), resolved_by = :by WHERE stripe_event_id = :id")
                 .param("by", resolvedBy)
@@ -109,6 +114,7 @@ public class WebhookEventStore {
                 .update();
     }
 
+    // Cuts an error message down to 500 characters.
     private static String truncate(String value) {
         if (value == null) return null;
         return value.length() > 500 ? value.substring(0, 500) : value;

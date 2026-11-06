@@ -43,6 +43,7 @@ public final class SubscriptionRecord {
     public void setCancelAtPeriodEnd(boolean cancelAtPeriodEnd) { this.cancelAtPeriodEnd = cancelAtPeriodEnd; }
     void setVersion(long version) { this.version = version; }
 
+    // True while the subscription is active or past due. Both still count as live.
     public boolean isLive() {
         return "active".equals(status) || "past_due".equals(status);
     }

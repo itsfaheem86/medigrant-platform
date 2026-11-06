@@ -44,6 +44,7 @@ public class PlatformBillingController {
         this.feeInvoices = feeInvoices;
     }
 
+    // Payments from all hospitals, newest first, up to 100. Owner only.
     @GetMapping("/payments")
     public List<PaymentQueries.PaymentView> allPayments(HttpServletRequest request) {
         auth.require(request, StaffAuth.OWNER);
@@ -59,6 +60,7 @@ public class PlatformBillingController {
         return payments.latestFor(ids);
     }
 
+    // A link to any invoice's receipt. Owner only.
     @GetMapping("/payments/{invoiceId}/receipt")
     public Map<String, String> receipt(HttpServletRequest request, @PathVariable String invoiceId) {
         auth.require(request, StaffAuth.OWNER);
@@ -103,18 +105,21 @@ public class PlatformBillingController {
         return result;
     }
 
+    // Stripe events that need attention. Owner only.
     @GetMapping("/webhook-events")
     public List<Map<String, Object>> webhookEvents(HttpServletRequest request) {
         auth.require(request, StaffAuth.OWNER);
         return webhooks.needingAttention();
     }
 
+    // Runs a stored Stripe event again. Owner only.
     @PostMapping("/webhook-events/{eventId}/retry")
     public Map<String, Object> retry(HttpServletRequest request, @PathVariable String eventId) {
         auth.require(request, StaffAuth.OWNER);
         return webhooks.retry(eventId);
     }
 
+    // Marks a Stripe event as resolved, and records which owner did it.
     @PostMapping("/webhook-events/{eventId}/resolve")
     public Map<String, Object> resolve(HttpServletRequest request, @PathVariable String eventId) {
         var who = auth.require(request, StaffAuth.OWNER);

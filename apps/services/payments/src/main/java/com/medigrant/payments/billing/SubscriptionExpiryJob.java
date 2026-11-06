@@ -41,6 +41,7 @@ public class SubscriptionExpiryJob {
         this.jdbc = jdbc;
     }
 
+    // Runs on a timer. Failures are caught here, so the next run still happens.
     @Scheduled(initialDelayString = "${payments.expiry.initial-delay-ms:60000}",
             fixedDelayString = "${payments.expiry.interval-ms:3600000}")
     public void run() {

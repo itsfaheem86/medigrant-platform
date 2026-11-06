@@ -27,6 +27,7 @@ public class OutboxRelay {
     private final SqsClient sqs;
     private final PaymentsProperties props;
 
+    // Spring passes in the database, transactions, the queue client and the settings.
     public OutboxRelay(JdbcClient jdbc, TransactionTemplate tx, SqsClient sqs, PaymentsProperties props) {
         this.jdbc = jdbc;
         this.tx = tx;
@@ -34,6 +35,7 @@ public class OutboxRelay {
         this.props = props;
     }
 
+    // Runs on a timer. Claims the rows that are due, then publishes each one.
     @Scheduled(fixedDelayString = "${payments.outbox-poll-ms:2000}")
     public void run() {
         List<Due> due;
@@ -48,6 +50,7 @@ public class OutboxRelay {
         }
     }
 
+    // Claims due rows by pushing their next attempt time back, so another replica does not pick them up too.
     private List<Due> claim() {
         return tx.execute(status -> jdbc.sql("""
                         UPDATE outbox SET next_attempt_at = now() + make_interval(secs => :lease)
@@ -64,6 +67,7 @@ public class OutboxRelay {
                 .list());
     }
 
+    // Sends one row to the queue its destination names.
     private void publish(Due row) {
         String queueUrl = "notifications".equals(row.destination())
                 ? props.sqs().notificationsQueueUrl()
@@ -102,5 +106,6 @@ public class OutboxRelay {
         }
     }
 
+    // One outbox row that is due to be sent.
     private record Due(String id, String destination, String body) {}
 }

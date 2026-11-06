@@ -16,6 +16,7 @@ public class Outbox {
     private final JdbcClient jdbc;
     private final ObjectMapper mapper;
 
+    // Spring passes in the database client and the JSON writer.
     public Outbox(JdbcClient jdbc, ObjectMapper mapper) {
         this.jdbc = jdbc;
         this.mapper = mapper;
@@ -35,6 +36,7 @@ public class Outbox {
         return id;
     }
 
+    // Turns a message into JSON. A failure here stops the caller's transaction.
     private String json(Object value) {
         try {
             return mapper.writeValueAsString(value);
@@ -43,6 +45,7 @@ public class Outbox {
         }
     }
 
+    // The queue a message goes to.
     public enum Destination {
         NOTIFICATIONS,
         BILLING

@@ -11,6 +11,7 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.sqs.SqsClient;
 
+// Creates the shared clients the service uses, such as Stripe's.
 @Configuration
 @EnableScheduling
 @EnableConfigurationProperties(PaymentsProperties.class)

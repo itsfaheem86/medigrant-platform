@@ -7,6 +7,7 @@ import java.time.Instant;
 // some fields between versions, so each reader checks the older place first, then the newer one.
 public final class StripeJson {
 
+    // Only static helpers here, so this class is never created.
     private StripeJson() {}
 
     // An id that is either a plain string or an object with an "id" field.
@@ -17,16 +18,19 @@ public final class StripeJson {
         return null;
     }
 
+    // The subscription ID on an invoice, from either place Stripe may put it.
     public static String subscriptionOfInvoice(JsonNode invoice) {
         JsonNode direct = invoice.get("subscription");
         if (direct != null && !direct.isNull()) return idOf(direct);
         return idOf(invoice.path("parent").path("subscription_details").path("subscription"));
     }
 
+    // The payment intent ID on an invoice.
     public static String paymentIntentOfInvoice(JsonNode invoice) {
         return idOf(invoice.get("payment_intent"));
     }
 
+    // The invoice ID on a charge.
     public static String invoiceOfCharge(JsonNode charge) {
         return idOf(charge.get("invoice"));
     }

@@ -16,6 +16,7 @@ public class StripeWebhookController {
 
     private final StripeWebhookService webhooks;
 
+    // Spring passes in the service that handles webhooks.
     public StripeWebhookController(StripeWebhookService webhooks) {
         this.webhooks = webhooks;
     }

@@ -39,6 +39,7 @@ public class HospitalBillingController {
         this.appUrl = appUrl;
     }
 
+    // The hospital's current plan and subscription status.
     @GetMapping("/subscription")
     public Map<String, Object> subscription(HttpServletRequest request) {
         Principal who = auth.require(request, StaffAuth.HOSPITAL_ADMIN);
@@ -51,12 +52,14 @@ public class HospitalBillingController {
                 "canUpdatePaymentMethod", row.stripeCustomerId() != null && "pro".equals(row.plan()));
     }
 
+    // The hospital's own invoices, newest first, up to 50.
     @GetMapping("/payments")
     public List<PaymentQueries.PaymentView> payments(HttpServletRequest request) {
         Principal who = auth.require(request, StaffAuth.HOSPITAL_ADMIN);
         return payments.forHospital(who.hospitalId(), 50);
     }
 
+    // A link to one invoice's receipt, only when the invoice belongs to this hospital.
     @GetMapping("/payments/{invoiceId}/receipt")
     public Map<String, String> receipt(HttpServletRequest request, @PathVariable String invoiceId) {
         Principal who = auth.require(request, StaffAuth.HOSPITAL_ADMIN);
@@ -66,6 +69,7 @@ public class HospitalBillingController {
         return Map.of("url", billing.receiptUrl(invoiceId));
     }
 
+    // A Stripe checkout link for upgrading to Pro. Refused if the hospital already has an active Pro plan.
     @PostMapping("/checkout")
     public Map<String, String> checkout(HttpServletRequest request) {
         Principal who = auth.require(request, StaffAuth.HOSPITAL_ADMIN);
@@ -78,24 +82,28 @@ public class HospitalBillingController {
         return Map.of("url", billing.checkoutUrl(who.hospitalId(), email, row.stripeCustomerId()));
     }
 
+    // Asks to cancel the Pro plan, and records which staff member asked.
     @PostMapping("/cancel")
     public Map<String, Object> cancel(HttpServletRequest request) {
         Principal who = auth.require(request, StaffAuth.HOSPITAL_ADMIN);
         return Map.of("cancelAtPeriodEnd", billing.requestCancel(who.hospitalId(), who.staffId()));
     }
 
+    // Undoes a cancellation that was asked for, and records which staff member asked.
     @PostMapping("/resume")
     public Map<String, Object> resume(HttpServletRequest request) {
         Principal who = auth.require(request, StaffAuth.HOSPITAL_ADMIN);
         return Map.of("cancelAtPeriodEnd", billing.requestResume(who.hospitalId(), who.staffId()));
     }
 
+    // A Stripe page link where the hospital can change its card.
     @PostMapping("/payment-method")
     public Map<String, String> paymentMethod(HttpServletRequest request) {
         Principal who = auth.require(request, StaffAuth.HOSPITAL_ADMIN);
         return Map.of("url", billing.paymentMethodUrl(who.hospitalId(), appUrl));
     }
 
+    // The hospital's subscription row. Answers 404 if it has none.
     private SubscriptionRecord current(Principal who) {
         return subscriptions.findByHospital(who.hospitalId()).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "No subscription"));

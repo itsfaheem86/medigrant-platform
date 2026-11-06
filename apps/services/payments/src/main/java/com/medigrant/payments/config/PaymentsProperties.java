@@ -14,11 +14,13 @@ public record PaymentsProperties(
         // The platform's cut of each paid booking, per plan.
         Fees fees) {
 
+    // The Stripe settings. These exist only in this service.
     public record Stripe(String secretKey, String webhookSecret, String proPriceId) {}
 
     // Basis points (500 = 5%) plus a fixed amount in cents, for each plan.
     public record Fees(int freeBps, int freeFixedCents, int proBps, int proFixedCents) {}
 
+    // The queue settings. A set endpoint points at local ElasticMQ instead of Amazon SQS.
     public record Sqs(String region, String endpoint, String notificationsQueueUrl, String billingQueueUrl,
                       String accessQueueUrl) {}
 }

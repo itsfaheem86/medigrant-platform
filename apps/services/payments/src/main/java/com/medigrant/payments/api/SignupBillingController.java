@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/payments/signup")
 public class SignupBillingController {
 
+    // The body of a sign-up checkout request. The setup token comes from the hospital sign-up step.
     public record SignupCheckoutRequest(String setupToken) {}
 
     private final StaffAuth auth;
@@ -37,6 +38,7 @@ public class SignupBillingController {
         this.tx = tx;
     }
 
+    // Returns the Stripe checkout link for a new hospital that chose Pro. The setup token proves who is asking.
     @PostMapping("/checkout")
     public Map<String, String> checkout(@RequestBody SignupCheckoutRequest request) {
         if (request == null || request.setupToken() == null) {

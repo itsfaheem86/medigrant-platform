@@ -4,6 +4,7 @@ package com.medigrant.payments.billing;
 // is never overwritten. The webhook is held for review.
 public class DuplicateSubscriptionException extends RuntimeException {
 
+    // Names the hospital and both subscriptions, so the message says what to review.
     public DuplicateSubscriptionException(String hospitalId, String existingSubscriptionId, String incomingSubscriptionId) {
         super("Hospital " + hospitalId + " already has live subscription " + existingSubscriptionId + "; "
                 + incomingSubscriptionId + " needs review");

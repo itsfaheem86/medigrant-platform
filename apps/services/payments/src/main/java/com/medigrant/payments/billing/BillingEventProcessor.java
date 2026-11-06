@@ -36,6 +36,7 @@ public class BillingEventProcessor {
         this.bookingPayments = bookingPayments;
     }
 
+    // Applies one Stripe event by its type, and returns the outcome, such as "ignored" for a type this service skips.
     public String apply(JsonNode event) {
         String eventId = event.path("id").asText();
         String type = event.path("type").asText();
@@ -59,6 +60,7 @@ public class BillingEventProcessor {
         };
     }
 
+    // A Pro checkout finished. Finds the hospital from the session. Without a hospital, the event is ignored.
     private String checkoutCompleted(JsonNode session, String eventId) {
         String hospitalId = firstPresent(session.path("metadata").path("hospitalId").asText(null),
                 session.path("client_reference_id").asText(null));
@@ -83,6 +85,7 @@ public class BillingEventProcessor {
         return "applied";
     }
 
+    // A subscription changed or ended. Updates the matching hospital's row. Without a match, the event is ignored.
     private String subscriptionChanged(String type, JsonNode sub, String eventId) {
         var existing = findOrLink(sub.path("id").asText(), eventId);
         if (existing.isEmpty()) return "ignored";
@@ -116,6 +119,7 @@ public class BillingEventProcessor {
         return "applied";
     }
 
+    // An invoice was paid or failed. Invoices with no subscription are ignored.
     private String invoiceSettled(String type, JsonNode invoice, String eventId) {
         String stripeSubscriptionId = StripeJson.subscriptionOfInvoice(invoice);
         // One-off invoices have no subscription, so there is nothing to link them to.
@@ -144,6 +148,7 @@ public class BillingEventProcessor {
         return "applied";
     }
 
+    // A charge was refunded. Charges with no invoice are ignored.
     private String chargeRefunded(JsonNode charge, String eventId) {
         String invoiceId = StripeJson.invoiceOfCharge(charge);
         if (invoiceId == null) return "ignored";
@@ -185,6 +190,7 @@ public class BillingEventProcessor {
         }
     }
 
+    // Saves a subscription change made by a Stripe event.
     private void save(SubscriptionRecord row, String eventId, boolean activate) {
         saveChange(row, eventId, UPDATED_BY, activate);
     }
@@ -214,6 +220,7 @@ public class BillingEventProcessor {
         outbox.enqueue(Outbox.Destination.BILLING, message);
     }
 
+    // The first value that is not empty, or null if none is.
     private static String firstPresent(String... values) {
         for (String value : values) {
             if (value != null && !value.isBlank() && !value.equals("null")) return value;

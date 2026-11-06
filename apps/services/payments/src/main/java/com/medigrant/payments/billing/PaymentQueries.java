@@ -22,6 +22,7 @@ public class PaymentQueries {
 
     private final JdbcClient jdbc;
 
+    // Spring passes in the database client.
     public PaymentQueries(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
@@ -91,6 +92,7 @@ public class PaymentQueries {
                 .update();
     }
 
+    // Turns one database row into a PaymentView.
     private static PaymentView map(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
         Timestamp paidAt = rs.getTimestamp("paid_at");
         return new PaymentView(

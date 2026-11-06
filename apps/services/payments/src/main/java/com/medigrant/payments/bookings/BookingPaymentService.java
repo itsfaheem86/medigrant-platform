@@ -141,6 +141,7 @@ public class BookingPaymentService {
         return Map.of("bookingId", bookingId, "status", paid ? "paid" : "pending");
     }
 
+    // Stripe's checkout session ran out, so the pending payment is marked expired.
     public String checkoutExpired(JsonNode session) {
         payments.markExpired(session.path("id").asText());
         return "applied";
@@ -193,6 +194,7 @@ public class BookingPaymentService {
         return checkout(claims);
     }
 
+    // Refuses staff acting on a booking from another hospital.
     private static void assertSameHospital(BookingPaymentClaims claims, Principal staff) {
         if (!claims.hospitalId().equals(staff.hospitalId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "That booking is not at your hospital");
@@ -201,6 +203,7 @@ public class BookingPaymentService {
 
     // ---- The hospital's Stripe account ----
 
+    // Whether the hospital's Stripe account is connected and able to take card payments.
     public Map<String, Object> connectStatus(String hospitalId) {
         var account = accounts.findByHospital(hospitalId);
         // Stripe is asked again on each visit until the account can take payments, so the page shows the result of an
@@ -248,6 +251,7 @@ public class BookingPaymentService {
         return "applied";
     }
 
+    // Fetches the account from Stripe, and saves what it says.
     private void refreshAccount(String accountId) {
         JsonNode remote = stripe.retrieveAccount(accountId);
         tx.executeWithoutResult(s -> applyAccount(accountId, remote));
@@ -269,6 +273,7 @@ public class BookingPaymentService {
 
     // ---- Shared ----
 
+    // The plan that sets the hospital's fee. Falls back to Free unless the subscription is active or past due.
     private String planOf(String hospitalId) {
         return subscriptions.findByHospital(hospitalId)
                 .filter(row -> "active".equals(row.status()) || "past_due".equals(row.status()))

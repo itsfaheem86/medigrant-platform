@@ -39,6 +39,7 @@ public class AccessConsumer {
         this.queueUrl = props.sqs().accessQueueUrl();
     }
 
+    // Starts the background reader, unless no access queue is configured.
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
         if (queueUrl == null || queueUrl.isBlank()) {
@@ -51,10 +52,12 @@ public class AccessConsumer {
         thread.start();
     }
 
+    // Tells the reader to stop when the service shuts down.
     public void stop() {
         running = false;
     }
 
+    // Reads the access queue until the service stops, and handles each message it receives.
     private void loop() {
         log.info("Reading {}", queueUrl);
         while (running) {
@@ -76,6 +79,7 @@ public class AccessConsumer {
         }
     }
 
+    // Applies one message. A message that cannot be read is logged and dropped, since retrying would not help.
     private void handle(Message message) {
         try {
             apply(message.body());
@@ -115,12 +119,14 @@ public class AccessConsumer {
         }
     }
 
+    // Reads a required text field from a message, and rejects the message if it is missing.
     private static String text(JsonNode m, String field) {
         String value = m.path(field).asText(null);
         if (value == null || value.isBlank()) throw new IllegalArgumentException("missing " + field);
         return value;
     }
 
+    // Reads the message's time, and rejects the message if it is missing or not valid.
     private static Instant parseInstant(String value) {
         if (value == null) throw new IllegalArgumentException("missing at");
         try {
@@ -130,6 +136,7 @@ public class AccessConsumer {
         }
     }
 
+    // Waits between reads, and keeps the thread's interrupted flag if the wait is interrupted.
     private static void sleep(long ms) {
         try {
             Thread.sleep(ms);
