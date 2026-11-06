@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  HOSPITAL_KEY: pk_ddf44967b293ec27e3d67b4df096ea06
+  HOSPITAL_KEY: pk_ea558ce47da87fb54ee6dfb1d486ce8c
   API_URL: https://medigrant-api.itsfaheem.com/api
   WIDGET_URL: https://medigrant-chat.pages.dev/medigrant-chat.js
 
@@ -44,7 +44,7 @@ jobs:
             -e "s#Northgate Clinic#Riverside Medical Center#g" \
             packages/chatbot/demo/index.html > site/index.html
           grep -q "medigrant-chat.pages.dev" site/index.html
-          grep -q "pk_ddf44967b293ec27e3d67b4df096ea06" site/index.html
+          grep -q "pk_ea558ce47da87fb54ee6dfb1d486ce8c" site/index.html
 
       - name: Create the Pages project if it is missing
         env:
