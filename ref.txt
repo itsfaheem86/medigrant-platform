@@ -1,0 +1,4 @@
+eval "$(aws configure export-credentials --format env)"
+export AWS_REGION=ap-southeast-2
+env | grep -c '^AWS_ACCESS_KEY_ID='
+terraform plan -out=tfplan

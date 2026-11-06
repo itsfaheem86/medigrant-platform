@@ -26,3 +26,5 @@ infra/production/terraform/tfplan*
 
 # Local credentials (demo owner password). Never commit.
 owner-credentials.txt
+stripe.txt
+production-logins.txt
