@@ -1,9 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { PATIENT_COOKIE, PatientsService } from '../patients/patients.service';
 import { BookingsService } from './bookings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
+
+// Letters, digits, dashes and underscores, 16 to 80 long. The browser makes one with crypto.randomUUID().
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{16,80}$/;
 
 @ApiTags('patient')
 @Controller('patient/bookings')
@@ -38,8 +41,12 @@ export class BookingsController {
 
   // A signed-in patient's booking is saved to their account. A guest booking has no patient.
   @Post()
-  async create(@Body() dto: CreateBookingDto, @Req() req: Request) {
+  // Idempotency-Key is optional. A repeat with the same key returns the booking the first request made.
+  async create(@Body() dto: CreateBookingDto, @Req() req: Request, @Headers('idempotency-key') idempotencyKey?: string) {
+    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY.test(idempotencyKey)) {
+      throw new BadRequestException('Idempotency-Key must be 16 to 80 letters, digits, dashes or underscores');
+    }
     const patientId = await this.patients.patientIdFromToken((req.cookies as Record<string, string> | undefined)?.[PATIENT_COOKIE]);
-    return this.bookings.createBooking(dto, 'manual', patientId);
+    return this.bookings.createBooking(dto, 'manual', patientId, idempotencyKey ?? null);
   }
 }

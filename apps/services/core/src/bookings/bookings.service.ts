@@ -48,6 +48,7 @@ export class BookingsService {
     dto: Omit<CreateBookingDto, 'patientEmail'> & { patientEmail?: string | null },
     source: 'manual' | 'chat' = 'manual',
     patientId: string | null = null,
+    idempotencyKey: string | null = null,
   ) {
     const requested = new Date(dto.startUtc);
 
@@ -66,6 +67,11 @@ export class BookingsService {
       }),
     );
     if (!doctor) throw new NotFoundException('Doctor not found');
+    // A repeat of a request that already made a booking gets that booking back, and no second one is made.
+    if (idempotencyKey) {
+      const prior = await this.findByIdempotencyKey(doctor.hospitalId, idempotencyKey);
+      if (prior) return this.replayBooking(prior, dto);
+    }
 
     const visitType = dto.visitType ?? 'in_person';
     if (visitType === 'video' && !doctor.offersVideo) throw new BadRequestException('This doctor does not offer video visits');
@@ -101,6 +107,7 @@ export class BookingsService {
             endUtc: new Date(slot.endUtc),
             timezone: doctor.hospital.timezone,
             receiptToken: randomBytes(24).toString('hex'),
+            idempotencyKey,
             status: paymentMethod === 'card' ? 'pending_payment' : 'confirmed',
             priceCents: doctor.feeCents,
             currency: doctor.hospital.currency,
@@ -173,10 +180,61 @@ export class BookingsService {
       return { ...booking, paymentToken };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        // A repeat that raced the first request: its key is already taken, so the first booking is returned.
+        const prior = idempotencyKey ? await this.findByIdempotencyKey(doctor.hospitalId, idempotencyKey) : null;
+        if (prior) return this.replayBooking(prior, dto);
         throw new ConflictException('That slot was just booked. Please choose another.');
       }
       throw error;
     }
+  }
+
+  // The booking made with this idempotency key in the hospital, if any.
+  private findByIdempotencyKey(hospitalId: string, key: string) {
+    return this.prisma.withTenant({ role: 'booking', hospitalId }, (tx) =>
+      tx.booking.findFirst({
+        where: { hospitalId, idempotencyKey: key },
+        select: {
+          id: true,
+          doctorId: true,
+          startUtc: true,
+          endUtc: true,
+          status: true,
+          receiptToken: true,
+          priceCents: true,
+          currency: true,
+          paymentMethod: true,
+          paymentStatus: true,
+          holdExpiresAt: true,
+        },
+      }),
+    );
+  }
+
+  // The answer to a repeat: the same booking the first request got. The same key for another slot is refused.
+  private async replayBooking(
+    prior: { id: string; doctorId: string; startUtc: Date; endUtc: Date; status: string; receiptToken: string; priceCents: number; currency: string; paymentMethod: string; paymentStatus: string; holdExpiresAt: Date | null },
+    dto: { doctorId: string; startUtc: string },
+  ) {
+    if (prior.doctorId !== dto.doctorId || prior.startUtc.getTime() !== new Date(dto.startUtc).getTime()) {
+      throw new ConflictException('This request was already used for a different booking.');
+    }
+    // A card booking still waiting for payment gets a fresh payment token, as the first answer did, while its hold is open.
+    const holdOpen = prior.status === 'pending_payment' && prior.holdExpiresAt !== null && prior.holdExpiresAt.getTime() > Date.now();
+    const paymentToken = holdOpen ? (await this.guestPaymentToken(prior.id, prior.receiptToken)).paymentToken : null;
+    return {
+      id: prior.id,
+      startUtc: prior.startUtc,
+      endUtc: prior.endUtc,
+      status: prior.status,
+      receiptToken: prior.receiptToken,
+      priceCents: prior.priceCents,
+      currency: prior.currency,
+      paymentMethod: prior.paymentMethod,
+      paymentStatus: prior.paymentStatus,
+      holdExpiresAt: prior.holdExpiresAt,
+      paymentToken,
+    };
   }
 
   // The receipt for a guest booking. The token from the booking response must match. Without it, or with the wrong

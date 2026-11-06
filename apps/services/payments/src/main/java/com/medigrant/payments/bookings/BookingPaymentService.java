@@ -65,32 +65,41 @@ public class BookingPaymentService {
         if (claims.hold() && claims.expiresAt().isBefore(Instant.now().plus(MIN_HOLD_LEFT))) {
             throw new ResponseStatusException(HttpStatus.GONE, "The time to pay for this booking has run out. Please book again.");
         }
-        var existing = payments.find(claims.bookingId());
-        if (existing.isPresent()) {
-            var row = existing.get();
-            if ("paid".equals(row.status())) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "This booking is already paid");
-            }
-            if ("pending".equals(row.status()) && row.checkoutUrl() != null && row.checkoutExpiresAt() != null
-                    && row.checkoutExpiresAt().isAfter(Instant.now().plus(Duration.ofMinutes(1)))) {
-                return Map.of("url", row.checkoutUrl());
-            }
-        }
+        // One transaction for the whole check-and-create. The advisory lock is per booking, so two requests for the same
+        // booking take turns: the second one waits, then finds the link the first one saved and returns it. Stripe's
+        // idempotency keys are not used here, because Stripe only replays a saved answer when the parameters match, and
+        // expires_at is computed from the current time.
+        return tx.execute(s -> {
+            jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:b, 0))").param("b", claims.bookingId())
+                    .query(Object.class).list();
 
-        var account = accounts.findByHospital(claims.hospitalId())
-                .filter(ConnectAccountStore.ConnectAccount::chargesEnabled)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Card payments are not turned on for this hospital yet. A hospital admin can connect Stripe under Billing, Patient payments. Until then, pay at the hospital."));
-        String plan = planOf(claims.hospitalId());
-        int fee = fees.feeFor(plan, claims.amountCents());
-        Instant expiresAt = Instant.now().plus(claims.hold() ? CHECKOUT_LIFETIME : LINK_LIFETIME);
+            var existing = payments.find(claims.bookingId());
+            if (existing.isPresent()) {
+                var row = existing.get();
+                if ("paid".equals(row.status())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "This booking is already paid");
+                }
+                if ("pending".equals(row.status()) && row.checkoutUrl() != null && row.checkoutExpiresAt() != null
+                        && row.checkoutExpiresAt().isAfter(Instant.now().plus(Duration.ofMinutes(1)))) {
+                    return Map.of("url", row.checkoutUrl());
+                }
+            }
 
-        var link = stripe.bookingCheckout(new StripeGateway.BookingCheckout(
-                claims.bookingId(), claims.hospitalId(), account.stripeAccountId(), claims.amountCents(), claims.currency(),
-                fee, claims.description(), claims.patientEmail(), claims.successUrl(), claims.cancelUrl(), expiresAt));
-        tx.executeWithoutResult(s -> payments.savePendingCard(claims.bookingId(), claims.hospitalId(), claims.amountCents(),
-                claims.currency(), fee, plan, link.sessionId(), link.url(), link.expiresAt()));
-        return Map.of("url", link.url());
+            var account = accounts.findByHospital(claims.hospitalId())
+                    .filter(ConnectAccountStore.ConnectAccount::chargesEnabled)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Card payments are not turned on for this hospital yet. A hospital admin can connect Stripe under Billing, Patient payments. Until then, pay at the hospital."));
+            String plan = planOf(claims.hospitalId());
+            int fee = fees.feeFor(plan, claims.amountCents());
+            Instant expiresAt = Instant.now().plus(claims.hold() ? CHECKOUT_LIFETIME : LINK_LIFETIME);
+
+            var link = stripe.bookingCheckout(new StripeGateway.BookingCheckout(
+                    claims.bookingId(), claims.hospitalId(), account.stripeAccountId(), claims.amountCents(), claims.currency(),
+                    fee, claims.description(), claims.patientEmail(), claims.successUrl(), claims.cancelUrl(), expiresAt));
+            payments.savePendingCard(claims.bookingId(), claims.hospitalId(), claims.amountCents(),
+                    claims.currency(), fee, plan, link.sessionId(), link.url(), link.expiresAt());
+            return Map.of("url", link.url());
+        });
     }
 
     // Stripe says the checkout finished. Paid now for cards; some methods settle later and send async_payment_succeeded.
