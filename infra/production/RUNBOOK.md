@@ -11,11 +11,6 @@ The Terraform state lives in S3. The bucket is created by its own small stack in
     terraform init
     terraform apply
 
-If the state already lives in `state/` from before the S3 move, copy it into the bucket. Run this once, from the main stack:
-
-    cd infra/production/terraform
-    terraform init -migrate-state
-    terraform state list      # should list the same resources as before
 
 ## 1. Plan the infrastructure (read-only)
 

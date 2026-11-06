@@ -72,7 +72,6 @@ GitHub (tag backend-v*) ──► CodePipeline ──► CodeBuild ──► ECR
 | `lb-controller-policy.json` | AWS's published policy for the load balancer controller, loaded by `iam.tf` |
 | `.terraform.lock.hcl` | Provider versions. Committed so everyone uses the same providers. |
 | `bootstrap/main.tf` | The S3 bucket that holds the state. Separate stack, with its own local state. |
-| `state/` | Local copies of the state from before the S3 move. Fallback only. Git-ignored. |
 
 ### State
 
@@ -89,7 +88,7 @@ Terraform 1.10 or newer is required (the S3 lock needs it). The main stack's `re
 ### Apply order
 
 1. `bootstrap/`: `terraform init`, then `terraform apply`. Creates the state bucket.
-2. `infra/production/terraform/`: `terraform init -migrate-state` the first time (copies the local state into S3).
+2. `infra/production/terraform/`: `terraform init`.
    After that, `terraform init`.
 3. `terraform plan -out=tfplan`, review it, then `terraform apply tfplan`. Plan files contain sensitive values, so
    delete them after use.
@@ -351,7 +350,7 @@ These are known from the code. Fix them before any production use.
 ## 18. Operating notes
 
 - Run `terraform plan` before any apply. Review the plan. Keep plan files out of git (they are git-ignored).
-- Back up `bootstrap/terraform.tfstate` and the `state/` folder before any destroy or major change.
+- Back up `bootstrap/terraform.tfstate` before any destroy or major change.
 - To restore an earlier state, use the S3 object versions of `production/terraform.tfstate`.
 - After any change to an output, update the places listed in section 14. The manifests and the API config depend on them.
 - To change a namespace or service account name, change `variables.tf`, the manifests in `k8s/`, and the pod identity

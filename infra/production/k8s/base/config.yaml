@@ -13,7 +13,7 @@ data:
   # Upload bucket, and the public CloudFront domain that serves its doctors/ and hospitals/ prefixes.
   S3_BUCKET: medigrant-uploads
   S3_REGION: ap-southeast-2
-  S3_PUBLIC_BASE_URL: https://d1s7yyyvw044px.cloudfront.net
+  S3_PUBLIC_BASE_URL: https://d3sx3l6m4tb9t2.cloudfront.net
   SES_REGION: ap-southeast-1
   SES_FROM_EMAIL: Medigrant <no-reply@itsfaheem.com>
   SQS_REGION: ap-southeast-2
