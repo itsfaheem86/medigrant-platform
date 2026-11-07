@@ -126,11 +126,13 @@ export class BookingsAdminService {
     return this.prisma.withTenant(this.ctx(user), async (tx) => {
       const ownId = await this.ownDoctorId(tx, user);
       if (ownId === null) return [];
-      return tx.doctor.findMany({
+      const doctors = await tx.doctor.findMany({
         where: { hospitalId: user.hospitalId!, active: true, ...(ownId ? { id: ownId } : {}) },
         orderBy: { displayName: 'asc' },
-        select: { id: true, displayName: true, offersInPerson: true, offersVideo: true, durationMinutes: true, feeCents: true },
+        select: { id: true, displayName: true, offersInPerson: true, offersVideo: true, durationMinutes: true, feeCents: true, hospital: { select: { currency: true } } },
       });
+      // The fee is shown in this currency. Doctors and front desk cannot read the hospital's profile.
+      return doctors.map(({ hospital, ...doctor }) => ({ ...doctor, currency: hospital.currency }));
     });
   }
 

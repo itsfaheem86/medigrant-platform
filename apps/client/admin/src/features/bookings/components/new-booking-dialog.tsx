@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { getErrorMessage } from '@/lib/errors';
 import { formatMoney } from '@/lib/money';
 import { SlotPicker } from '@/features/bookings/components/slot-picker';
-import { useBookableDoctorsQuery, useCreateBookingMutation, useHospitalProfileQuery } from '@/services/api';
+import { useBookableDoctorsQuery, useCreateBookingMutation } from '@/services/api';
 
 const optionalEmail = z
   .string()
@@ -42,7 +42,6 @@ const EMPTY: FormValues = {
 // Front desk books a patient in. Doctors come from the hospital; times come from the same slots the patient site uses.
 export function NewBookingDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { data: doctors = [] } = useBookableDoctorsQuery();
-  const { data: hospital } = useHospitalProfileQuery();
   const [createBooking, state] = useCreateBookingMutation();
   const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: EMPTY });
 
@@ -166,7 +165,7 @@ export function NewBookingDialog({ open, onOpenChange }: { open: boolean; onOpen
             <div className="rounded-lg border bg-muted/40 p-3 text-sm">
               {doctor.feeCents > 0 ? (
                 <p>
-                  Fee <span className="font-medium tabular-nums">{formatMoney(doctor.feeCents, hospital?.currency ?? 'usd')}</span>, paid in
+                  Fee <span className="font-medium tabular-nums">{formatMoney(doctor.feeCents, doctor.currency)}</span>, paid in
                   cash at the desk. The fee is set per doctor, under Staff &amp; doctors, Booking rules.
                 </p>
               ) : (

@@ -41,6 +41,7 @@ export type BookableDoctor = {
   durationMinutes: number;
   // Consultation fee in the hospital's currency, in cents. Zero is free.
   feeCents: number;
+  currency: string;
 };
 export type SlotsResponse = { hospitalTimezone: string; slots: { startUtc: string; endUtc: string }[] };
 export type StaffBookingBody = {
