@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Source of truth
 
-`docs/plan.md` is the design document. Read it before making architectural decisions. It covers scope, roles, the data model, the slot logic, the chatbot flow, and the folder structure. If this file and `docs/plan.md` disagree, `docs/plan.md` wins and this file should be fixed.
+`docs/plan.md` is the design document, and it is imported below so every session starts with it loaded. Its rules are binding for all work, not only architectural decisions, including libraries and patterns such as React Hook Form with Zod for forms. It covers scope, roles, the data model, the slot logic, the chatbot flow, and the folder structure. If this file and `docs/plan.md` disagree, `docs/plan.md` wins and this file should be fixed.
+
+@docs/plan.md
 
 ## What this project is
 
