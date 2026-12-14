@@ -1,7 +1,7 @@
 // Starts the whole application for the e2e run, against databases that are separate from development data:
-//   medigrant_e2e                (API)
-//   medigrant_payments_e2e       (payments service)
-//   medigrant_notifications_e2e  (notifications worker)
+//   clinq_e2e                (API)
+//   clinq_payments_e2e       (payments service)
+//   clinq_notifications_e2e  (notifications worker)
 // Stripe is never reached: the payments service runs with no Stripe key, so every Stripe-dependent path fails closed.
 import { ChildProcess, execSync, spawn } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -21,7 +21,7 @@ export const URLS = {
   sqs: 'http://localhost:9324',
 };
 
-const SUPERUSER_URL = process.env.E2E_PG_SUPERUSER_URL ?? 'postgresql://medigrant:medigrant_dev@localhost:5432/postgres';
+const SUPERUSER_URL = process.env.E2E_PG_SUPERUSER_URL ?? 'postgresql://clinq:clinq_dev@localhost:5432/postgres';
 
 // Reads a service's .env without printing it. Values are only used to build the e2e environment.
 export function readEnvFile(file: string): Record<string, string> {

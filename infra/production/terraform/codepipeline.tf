@@ -7,9 +7,9 @@
 # then the CodePipeline role and pipeline.
 
 locals {
-  github_repository = "itsfaheem86/medigrant-platform"
+  github_repository = "itsfaheem86/clinq-platform"
   # The five images the buildspec builds and pushes. Each one must match a repository in main.tf (aws_ecr_repository.images).
-  ecr_repositories = ["medigrant-api", "medigrant-migrate", "medigrant-payments", "medigrant-notifications", "medigrant-notifications-migrate"]
+  ecr_repositories = ["clinq-api", "clinq-migrate", "clinq-payments", "clinq-notifications", "clinq-notifications-migrate"]
 }
 
 # Looks up the AWS account ID. It is used to build names and ARNs that include the account.
@@ -18,14 +18,14 @@ data "aws_caller_identity" "pipeline" {}
 # The GitHub connection. Created in PENDING state: open the AWS console (Developer Tools > Connections), pick it, and
 # choose "Update pending connection" to authorize GitHub. The pipeline cannot pull code until that is done.
 resource "aws_codestarconnections_connection" "github" {
-  name          = "medigrant-github"
+  name          = "clinq-github"
   provider_type = "GitHub"
 }
 
 # Holds the files passed between pipeline stages (the source zip, then the build output). Force destroy lets
 # terraform destroy empty it first.
 resource "aws_s3_bucket" "pipeline_artifacts" {
-  bucket        = "medigrant-pipeline-artifacts-${data.aws_caller_identity.pipeline.account_id}"
+  bucket        = "clinq-pipeline-artifacts-${data.aws_caller_identity.pipeline.account_id}"
   force_destroy = true
 }
 
@@ -104,7 +104,7 @@ resource "aws_iam_role_policy" "codebuild" {
 
 # The build role is a cluster admin, so the deploy step can apply the manifests and run the migrations.
 # The entry below maps the IAM role to a Kubernetes identity. The policy association grants it cluster-admin rights.
-# Note: this is broad. A narrower policy would work if the deploy only touches the medigrant namespace.
+# Note: this is broad. A narrower policy would work if the deploy only touches the clinq namespace.
 resource "aws_eks_access_entry" "codebuild" {
   cluster_name  = module.eks.cluster_name
   principal_arn = aws_iam_role.codebuild.arn
@@ -124,13 +124,13 @@ resource "aws_eks_access_policy_association" "codebuild" {
 
 # Log group for build output. Logs are kept for 30 days.
 resource "aws_cloudwatch_log_group" "backend_build" {
-  name              = "/codebuild/medigrant-backend"
+  name              = "/codebuild/clinq-backend"
   retention_in_days = 30
 }
 
 # The CodeBuild project. It runs buildspec.yml from the repo, on a medium Linux box with Docker enabled.
 resource "aws_codebuild_project" "backend" {
-  name          = "medigrant-backend"
+  name          = "clinq-backend"
   service_role  = aws_iam_role.codebuild.arn
   build_timeout = 60 # minutes
 
@@ -219,7 +219,7 @@ resource "aws_iam_role_policy" "pipeline" {
 # The pipeline. V2 type supports tag triggers and variables. Two stages: Source pulls the code, and BuildAndDeploy
 # runs the CodeBuild project.
 resource "aws_codepipeline" "backend" {
-  name          = "medigrant-backend"
+  name          = "clinq-backend"
   role_arn      = aws_iam_role.pipeline.arn
   pipeline_type = "V2"
 

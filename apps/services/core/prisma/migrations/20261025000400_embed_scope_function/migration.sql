@@ -14,4 +14,4 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     AND s.status IN ('active', 'past_due')
 $$;
 
-GRANT EXECUTE ON FUNCTION hospital_embed_scope(text) TO medigrant_app;
+GRANT EXECUTE ON FUNCTION hospital_embed_scope(text) TO clinq_app;

@@ -1,18 +1,18 @@
 # Infrastructure
 
-This document describes the AWS infrastructure for Medigrant as it is defined in `infra/production/terraform/`, what must be
+This document describes the AWS infrastructure for Clinq as it is defined in `infra/production/terraform/`, what must be
 set up by hand, and what to watch out for. The step-by-step deploy is in [deployment-guide.md](deployment-guide.md) and
 [../infra/production/RUNBOOK.md](../infra/production/RUNBOOK.md). This document explains the parts those steps refer to.
 
 ## 1. Overview
 
-Medigrant runs on AWS in `ap-southeast-2` (Sydney). The frontends run on Cloudflare, outside AWS. The backend runs on
+Clinq runs on AWS in `ap-southeast-2` (Sydney). The frontends run on Cloudflare, outside AWS. The backend runs on
 EKS, with managed databases, queues, storage and email around it.
 
 ```
 Browser ──► Cloudflare (admin portal, patient site, chat widget, DNS)
    │
-   ├──► ALB (HTTPS, from the ingress) ──► EKS cluster "medigrant"
+   ├──► ALB (HTTPS, from the ingress) ──► EKS cluster "clinq"
    │                                        ├─ api              (NestJS, port 3001)
    │                                        ├─ payments         (Spring Boot, port 3003)
    │                                        └─ notifications    (SQS worker, no HTTP)
@@ -50,10 +50,10 @@ GitHub (tag backend-v*) ──► CodePipeline ──► CodeBuild ──► ECR
 |---|---|
 | AWS region | `ap-southeast-2` (Sydney). Most services must stay here by organization policy. |
 | SES region | `ap-southeast-1` (Singapore). The SES identity is verified there, outside the Sydney-only policy. |
-| Cluster name | `medigrant` (variable `cluster_name`). Used as a prefix for most resources. |
+| Cluster name | `clinq` (variable `cluster_name`). Used as a prefix for most resources. |
 | Kubernetes version | `1.33` (variable `cluster_version`). Keep it in standard support to avoid the extended-support fee. |
 | Account ID | `622946927887` (also hardcoded in the Kubernetes manifests and the ECR image names). |
-| Tags on every resource | `project = medigrant`, `managed_by = terraform` |
+| Tags on every resource | `project = clinq`, `managed_by = terraform` |
 
 ## 3. Terraform layout and state
 
@@ -75,7 +75,7 @@ GitHub (tag backend-v*) ──► CodePipeline ──► CodeBuild ──► ECR
 
 ### State
 
-State lives in the S3 bucket `medigrant-tfstate-622946927887` under the key `production/terraform.tfstate`. The
+State lives in the S3 bucket `clinq-tfstate-622946927887` under the key `production/terraform.tfstate`. The
 backend uses `use_lockfile = true`, so the state is locked during a run without a DynamoDB table.
 
 The bucket is created by `bootstrap/`, which must be applied before the main stack can use its backend. It has versioning
@@ -127,9 +127,9 @@ One RDS instance per service, so each service has its own server, database and r
 
 | Instance | Database | Role | Used by |
 |---|---|---|---|
-| `medigrant-core-db` | `medigrant` | `medigrant_admin` (master). The API uses `medigrant_app`, which row-level security applies to. | api, core migration job |
-| `medigrant-payments-db` | `medigrant_payments` | `medigrant_payments` | payments |
-| `medigrant-notifications-db` | `medigrant_notifications` | `medigrant_notifications` | notifications, notifications migration job |
+| `clinq-core-db` | `clinq` | `clinq_admin` (master). The API uses `clinq_app`, which row-level security applies to. | api, core migration job |
+| `clinq-payments-db` | `clinq_payments` | `clinq_payments` | payments |
+| `clinq-notifications-db` | `clinq_notifications` | `clinq_notifications` | notifications, notifications migration job |
 
 All three use:
 
@@ -141,50 +141,50 @@ All three use:
 - **Backups:** retention 1 day (the free tier allows at most one day). `skip_final_snapshot = true`, so destroying an
   instance loses its data.
 
-The application's own role passwords (`medigrant_app`, the payments and notifications roles) are set by the migration
+The application's own role passwords (`clinq_app`, the payments and notifications roles) are set by the migration
 jobs or by hand, not by Terraform. See the deployment guide.
 
 ## 7. Container registry (ECR)
 
 Five repositories, one per image the buildspec pushes:
 
-- `medigrant-api`
-- `medigrant-migrate`
-- `medigrant-payments`
-- `medigrant-notifications`
-- `medigrant-notifications-migrate`
+- `clinq-api`
+- `clinq-migrate`
+- `clinq-payments`
+- `clinq-notifications`
+- `clinq-notifications-migrate`
 
 Tags are **immutable**, so a pushed tag can never be overwritten. Every push is scanned for known vulnerabilities. The
 buildspec tags each image with the commit ID.
 
 ## 8. Secrets
 
-- **`medigrant/app`** (Secrets Manager): an empty container for the application secrets (JWT, Stripe, Anthropic, the
+- **`clinq/app`** (Secrets Manager): an empty container for the application secrets (JWT, Stripe, Anthropic, the
   migration passwords). Terraform creates the container only, so the values are set outside Terraform and never appear in
   state. Set them with the AWS CLI or console (see the RUNBOOK, step 4).
 - **RDS master passwords:** created and rotated by RDS, listed in the `db_master_secret_arns` output.
-- **Kubernetes `medigrant-secrets`:** created by hand in the `medigrant` namespace (deployment guide). The manifests read
+- **Kubernetes `clinq-secrets`:** created by hand in the `clinq` namespace (deployment guide). The manifests read
   it through `secretKeyRef`. Nothing in this folder syncs it from Secrets Manager (see section 17).
 
 ## 9. Permissions (IAM)
 
 Each service has its own role. Pods get the role through **EKS Pod Identity**, using `aws_eks_pod_identity_association`.
-The exception is the notifications worker, which still reads static SES keys from `medigrant-secrets` (section 17).
+The exception is the notifications worker, which still reads static SES keys from `clinq-secrets` (section 17).
 
 | Role | Bound to (namespace / service account) | Permissions |
 |---|---|---|
-| `medigrant-api` | `medigrant` / `medigrant-api` | S3 `PutObject`, `GetObject`, `DeleteObject`, `GetBucketLocation` on the uploads bucket. SQS send to the notifications and access queues. SQS receive, delete and attribute reads on the billing queue. Bedrock `InvokeModel` for Titan Text Embeddings V2. |
-| `medigrant-notifications` | `medigrant` / `medigrant-notifications` | SQS receive and delete on the notifications queue. SES `SendEmail` and `SendRawEmail` on the verified identity only. No database or S3 access. **Not used yet:** the pod sends with static SES keys from `medigrant-secrets`, so this role has no effect until those keys are removed (section 17). |
-| `medigrant-payments` | `medigrant` / `medigrant-payments` | SQS send to the notifications and billing queues. SQS receive and delete on the access queue. |
-| `medigrant-lb-controller` | `kube-system` / `aws-load-balancer-controller` | AWS's published load balancer controller policy (`lb-controller-policy.json`). |
-| `medigrant-cloudwatch-agent` | `amazon-cloudwatch` / `cloudwatch-agent` and `fluent-bit` | AWS's managed `CloudWatchAgentServerPolicy`. |
-| `medigrant-backend-codebuild` | Used by CodeBuild | ECR login, push and pull on the five repositories, `eks:DescribeCluster`, CloudWatch Logs, the artifact bucket. Also a cluster admin (section 12). |
-| `medigrant-backend-pipeline` | Used by CodePipeline | Use the GitHub connection, start and read CodeBuild builds, the artifact bucket. |
-| `medigrant-dev` (IAM user) | None. For laptops only. | The same S3 and Bedrock permissions as the API role. Terraform creates no access key; create one by hand if you need it, and rotate it. |
+| `clinq-api` | `clinq` / `clinq-api` | S3 `PutObject`, `GetObject`, `DeleteObject`, `GetBucketLocation` on the uploads bucket. SQS send to the notifications and access queues. SQS receive, delete and attribute reads on the billing queue. Bedrock `InvokeModel` for Titan Text Embeddings V2. |
+| `clinq-notifications` | `clinq` / `clinq-notifications` | SQS receive and delete on the notifications queue. SES `SendEmail` and `SendRawEmail` on the verified identity only. No database or S3 access. **Not used yet:** the pod sends with static SES keys from `clinq-secrets`, so this role has no effect until those keys are removed (section 17). |
+| `clinq-payments` | `clinq` / `clinq-payments` | SQS send to the notifications and billing queues. SQS receive and delete on the access queue. |
+| `clinq-lb-controller` | `kube-system` / `aws-load-balancer-controller` | AWS's published load balancer controller policy (`lb-controller-policy.json`). |
+| `clinq-cloudwatch-agent` | `amazon-cloudwatch` / `cloudwatch-agent` and `fluent-bit` | AWS's managed `CloudWatchAgentServerPolicy`. |
+| `clinq-backend-codebuild` | Used by CodeBuild | ECR login, push and pull on the five repositories, `eks:DescribeCluster`, CloudWatch Logs, the artifact bucket. Also a cluster admin (section 12). |
+| `clinq-backend-pipeline` | Used by CodePipeline | Use the GitHub connection, start and read CodeBuild builds, the artifact bucket. |
+| `clinq-dev` (IAM user) | None. For laptops only. | The same S3 and Bedrock permissions as the API role. Terraform creates no access key; create one by hand if you need it, and rotate it. |
 
 ## 10. Storage
 
-### Uploads bucket (`medigrant-uploads`)
+### Uploads bucket (`clinq-uploads`)
 
 Holds doctor photos, hospital logos and visit attachments. It is private.
 
@@ -213,9 +213,9 @@ from a DLQ automatically, so someone must look at it.
 
 | Queue | Publishes | Reads | Purpose |
 |---|---|---|---|
-| `medigrant-notifications` | api, payments | notifications worker | Email requests |
-| `medigrant-billing` | payments | api | Subscription and payment changes, to keep the API's copy current |
-| `medigrant-access` | api | payments | Access changes: removed people, suspended hospitals |
+| `clinq-notifications` | api, payments | notifications worker | Email requests |
+| `clinq-billing` | payments | api | Subscription and payment changes, to keep the API's copy current |
+| `clinq-access` | api | payments | Access changes: removed people, suspended hospitals |
 
 Settings on every main queue: visibility timeout 60 seconds, retention 4 days (345600 seconds), long polling of 20
 seconds, SQS-managed encryption. The DLQs keep messages for the maximum 14 days.
@@ -228,12 +228,12 @@ Backend releases run through **CodePipeline**, not GitHub Actions. The frontends
 
 ### The flow
 
-1. A tag matching `backend-v*` is pushed to `itsfaheem86/medigrant-platform`.
-2. CodePipeline pipeline `medigrant-backend` starts (pipeline type V2, which supports tag triggers). The trigger is in
+1. A tag matching `backend-v*` is pushed to `itsfaheem86/clinq-platform`.
+2. CodePipeline pipeline `clinq-backend` starts (pipeline type V2, which supports tag triggers). The trigger is in
    `codepipeline.tf`. Branch pushes don't start it.
 3. **Source stage:** pulls the repo at the tagged commit through the GitHub connection and passes it on as a zip.
    `BranchName` is `dev`, but it is not used for tag triggers. `DetectChanges` is off.
-4. **BuildAndDeploy stage:** runs the CodeBuild project `medigrant-backend` on `infra/production/codebuild/buildspec.yml`.
+4. **BuildAndDeploy stage:** runs the CodeBuild project `clinq-backend` on `infra/production/codebuild/buildspec.yml`.
    It builds five images, pushes them to ECR, applies `k8s/base`, runs the migrations, applies `k8s/services`, and waits
    for the rollouts and the health check. See the buildspec for the full steps.
 
@@ -242,12 +242,12 @@ Backend releases run through **CodePipeline**, not GitHub Actions. The frontends
 - Image `aws/codebuild/standard:7.0`, `BUILD_GENERAL1_MEDIUM`, Linux, Docker enabled (`privileged_mode`).
 - Build timeout 60 minutes.
 - Environment variables: `AWS_DEFAULT_REGION`, `CLUSTER_NAME`, `ECR_REGISTRY` (`<account>.dkr.ecr.<region>.amazonaws.com`).
-- Logs go to `/codebuild/medigrant-backend`, kept 30 days.
-- Artifacts go to the artifact bucket `medigrant-pipeline-artifacts-<account>`, which has `force_destroy` set.
+- Logs go to `/codebuild/clinq-backend`, kept 30 days.
+- Artifacts go to the artifact bucket `clinq-pipeline-artifacts-<account>`, which has `force_destroy` set.
 
 ### GitHub connection
 
-`medigrant-github` is created in **PENDING** state. Terraform cannot finish it. Open the AWS console, go to Developer
+`clinq-github` is created in **PENDING** state. Terraform cannot finish it. Open the AWS console, go to Developer
 Tools, then Connections, select the connection, and choose **Update pending connection** to authorize GitHub. The pipeline
 cannot pull code until this is done.
 
@@ -255,14 +255,14 @@ cannot pull code until this is done.
 
 The CodeBuild role has an EKS access entry with the **AmazonEKSClusterAdminPolicy** across the whole cluster. This is
 broad. It is needed because the deploy applies manifests in several namespaces and runs jobs. A narrower policy scoped to
-the `medigrant` namespace would also work (section 17).
+the `clinq` namespace would also work (section 17).
 
 ## 13. Observability
 
 - The **amazon-cloudwatch-observability** add-on runs the CloudWatch agent and Fluent Bit on each node. They ship pod logs
   and metrics to CloudWatch. The add-on is installed at the newest version for the cluster, with conflicts overwritten.
 - Pod Identity bindings are created before the add-on, so its pods get credentials when they start.
-- Four Container Insights log groups, kept **14 days**: `/aws/containerinsights/medigrant/{application,dataplane,host,performance}`.
+- Four Container Insights log groups, kept **14 days**: `/aws/containerinsights/clinq/{application,dataplane,host,performance}`.
 
 ## 14. Outputs
 
@@ -276,9 +276,9 @@ the `medigrant` namespace would also work (section 17).
 | `ecr_repositories` | Image names in the deploy steps |
 | `uploads_bucket` | `S3_BUCKET` in the API config map |
 | `public_base_url` | `S3_PUBLIC_BASE_URL` in the API config map |
-| `api_role_arn` | The `eks.amazonaws.com/role-arn` annotation on `medigrant-api` |
-| `notifications_role_arn` | The annotation on `medigrant-notifications` |
-| `payments_role_arn` | The annotation on `medigrant-payments` |
+| `api_role_arn` | The `eks.amazonaws.com/role-arn` annotation on `clinq-api` |
+| `notifications_role_arn` | The annotation on `clinq-notifications` |
+| `payments_role_arn` | The annotation on `clinq-payments` |
 | `notifications_queue_url` | `SQS_QUEUE_URL` and `NOTIFICATIONS_QUEUE_URL` |
 | `billing_queue_url` | `BILLING_QUEUE_URL` |
 | `access_queue_url` | `ACCESS_QUEUE_URL` |
@@ -295,22 +295,22 @@ are shared. Change both sides together.
 | `ses_region` | `ap-southeast-1` | Where the SES identity is verified |
 | `ses_domain` | `itsfaheem.com` | The verified SES domain in the `from` address |
 | `cors_origins` | Admin, patient, `localhost:5173`, `localhost:4000` | Origins that upload to the bucket |
-| `cluster_name` | `medigrant` | Resource names |
+| `cluster_name` | `clinq` | Resource names |
 | `cluster_version` | `1.33` | The buildspec's `kubectl` version |
-| `db_name` | `medigrant` | The core database name |
-| `db_username` | `medigrant_admin` | The core master user in the migrations |
-| `api_namespace`, `api_service_account` | `medigrant`, `medigrant-api` | `k8s/base/` and `k8s/services/` |
-| `notifications_namespace`, `notifications_service_account` | `medigrant`, `medigrant-notifications` | `k8s/base/` and `k8s/services/notifications-depl.yaml` |
-| `payments_namespace`, `payments_service_account` | `medigrant`, `medigrant-payments` | `k8s/base/` and `k8s/services/payments-depl.yaml` |
+| `db_name` | `clinq` | The core database name |
+| `db_username` | `clinq_admin` | The core master user in the migrations |
+| `api_namespace`, `api_service_account` | `clinq`, `clinq-api` | `k8s/base/` and `k8s/services/` |
+| `notifications_namespace`, `notifications_service_account` | `clinq`, `clinq-notifications` | `k8s/base/` and `k8s/services/notifications-depl.yaml` |
+| `payments_namespace`, `payments_service_account` | `clinq`, `clinq-payments` | `k8s/base/` and `k8s/services/payments-depl.yaml` |
 
 ## 16. Set up by hand (not in Terraform)
 
 These must be done outside Terraform, in order:
 
-1. **GitHub connection:** authorize the pending `medigrant-github` connection in the console (section 12).
-2. **Application secret values:** fill `medigrant/app` in Secrets Manager (JWT, Stripe keys and price ID, Anthropic key,
+1. **GitHub connection:** authorize the pending `clinq-github` connection in the console (section 12).
+2. **Application secret values:** fill `clinq/app` in Secrets Manager (JWT, Stripe keys and price ID, Anthropic key,
    the migration passwords, `NOTIFICATIONS_DATABASE_URL`).
-3. **Kubernetes secret:** create `medigrant-secrets` in the `medigrant` namespace (deployment guide, step 7).
+3. **Kubernetes secret:** create `clinq-secrets` in the `clinq` namespace (deployment guide, step 7).
 4. **RDS CA bundle:** create the `rds-ca` config map from AWS's RDS certificate bundle (deployment guide, step 8).
 5. **AWS Load Balancer Controller:** installed in the cluster. Terraform creates its role and Pod Identity binding, but not
    the controller itself.
@@ -333,7 +333,7 @@ These are known from the code. Fix them before any production use.
   Nothing in Terraform does this. The secret is created by hand (section 8). Either add External Secrets Operator or fix
   the comment.
 - **Static SES keys.** The notifications pod reads `SES_ACCESS_KEY_ID` and `SES_SECRET_ACCESS_KEY` from
-  `medigrant-secrets`, so it does not use its IAM role. Remove the two variables from `notifications-depl.yaml`, check that
+  `clinq-secrets`, so it does not use its IAM role. Remove the two variables from `notifications-depl.yaml`, check that
   the pod still sends email through the role, then rotate and delete the keys.
 - **CodeBuild is a cluster admin.** It can do anything in the cluster (section 12).
 - **Demo sizing and single points of failure:** one NAT gateway, single-AZ databases, one day of backups, no final
@@ -341,7 +341,7 @@ These are known from the code. Fix them before any production use.
   settings.
 - **No DLQ alarms.** Messages can sit in a dead-letter queue unnoticed (section 11).
 - **Public EKS endpoint.** Access is limited by IAM, but the endpoint is reachable from the internet.
-- **Dev IAM user.** `medigrant-dev` has S3 and Bedrock access. Keep its keys out of the repo and rotate them.
+- **Dev IAM user.** `clinq-dev` has S3 and Bedrock access. Keep its keys out of the repo and rotate them.
 - **No deletion protection on RDS.** Only the state bucket has `prevent_destroy`. A `terraform destroy` removes the
   databases, and `skip_final_snapshot` means their data is gone with them.
 - **CodePipeline `BranchName` is `dev`** while the trigger uses tags. Check which commit the first tagged run builds

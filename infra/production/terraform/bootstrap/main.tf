@@ -29,7 +29,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      project    = "medigrant"
+      project    = "clinq"
       managed_by = "terraform"
     }
   }
@@ -39,7 +39,7 @@ data "aws_caller_identity" "current" {}
 
 # The account ID in the name keeps it unique across AWS. The main stack's backend.tf uses this exact name.
 resource "aws_s3_bucket" "tfstate" {
-  bucket = "medigrant-tfstate-${data.aws_caller_identity.current.account_id}"
+  bucket = "clinq-tfstate-${data.aws_caller_identity.current.account_id}"
 
   lifecycle {
     prevent_destroy = true

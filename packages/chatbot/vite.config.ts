@@ -9,9 +9,9 @@ export default defineConfig({
   build: {
     lib: {
       entry: 'src/main.tsx',
-      name: 'MedigrantChat',
+      name: 'ClinqChat',
       formats: ['iife'],
-      fileName: () => 'medigrant-chat.js',
+      fileName: () => 'clinq-chat.js',
     },
     outDir: 'dist',
     cssCodeSplit: false,

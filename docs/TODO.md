@@ -1,4 +1,4 @@
-# Medigrant TODO
+# Clinq TODO
 
 Status after the password-reset and patient-account work. Nothing here is pushed.
 

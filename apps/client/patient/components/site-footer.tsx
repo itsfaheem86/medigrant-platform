@@ -5,7 +5,7 @@ export function SiteFooter() {
     <footer className="mt-16 border-t bg-background">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 md:flex-row md:justify-between">
         <div className="max-w-sm space-y-2">
-          <p className="font-semibold">Medigrant</p>
+          <p className="font-semibold">Clinq</p>
           <p className="text-sm text-muted-foreground">
             Book appointments with doctors across partner hospitals, online or through the booking assistant.
           </p>
@@ -27,7 +27,7 @@ export function SiteFooter() {
         </div>
       </div>
       <p className="border-t py-4 text-center text-xs text-muted-foreground">
-        Medigrant does not give medical advice. In an emergency, call your local emergency number.
+        Clinq does not give medical advice. In an emergency, call your local emergency number.
       </p>
     </footer>
   );

@@ -18,11 +18,11 @@ param([switch]$Stop)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$title = 'medigrant'
+$title = 'clinq'
 
 if ($Stop) {
     Get-CimInstance Win32_Process |
-        Where-Object { $_.Name -eq 'powershell.exe' -and $_.CommandLine -match "medigrant-dev:" } |
+        Where-Object { $_.Name -eq 'powershell.exe' -and $_.CommandLine -match "clinq-dev:" } |
         ForEach-Object { taskkill /PID $_.ProcessId /T /F | Out-Null }
     Write-Host 'Stopped the stack windows.' -ForegroundColor Yellow
     exit 0
@@ -35,7 +35,7 @@ function Start-Service([string]$name, [string]$dir, [string]$command, [string]$e
         $load = "Get-Content '$envFile' | Where-Object { `$_ -match '^\s*[A-Za-z_][A-Za-z0-9_]*=' } | ForEach-Object { " +
                 "`$k, `$v = `$_ -split '=', 2; [Environment]::SetEnvironmentVariable(`$k.Trim(), `$v.Trim().Trim('`"')) }; "
     }
-    $script = "`$host.UI.RawUI.WindowTitle = '$title - $name'; Write-Host 'medigrant-dev: $name' -ForegroundColor Cyan; " +
+    $script = "`$host.UI.RawUI.WindowTitle = '$title - $name'; Write-Host 'clinq-dev: $name' -ForegroundColor Cyan; " +
               "Set-Location '$dir'; $load$command"
     Start-Process powershell -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command', $script | Out-Null
     Write-Host "  started $name"
@@ -46,7 +46,7 @@ docker compose -f "$repo\infra\local\docker-compose.yml" up -d db elasticmq
 
 Write-Host 'Applying migrations...' -ForegroundColor Cyan
 Push-Location $repo
-pnpm --filter @medigrant/api prisma:deploy
+pnpm --filter @clinq/api prisma:deploy
 Pop-Location
 Push-Location "$repo\apps\services\notifications"
 npx prisma migrate deploy
@@ -63,7 +63,7 @@ if (-not (Test-Path $jar)) {
 
 # The chat widget bundle for the clinic demo page.
 Push-Location $repo
-pnpm --filter @medigrant/chatbot build | Out-Null
+pnpm --filter @clinq/chatbot build | Out-Null
 Pop-Location
 
 Write-Host 'Opening a window per service:' -ForegroundColor Cyan

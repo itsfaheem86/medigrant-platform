@@ -5,7 +5,7 @@ import { Prisma, PrismaClient } from '../generated/prisma/client';
 import { TenantContext } from '../tenant/tenant';
 import { withTenant as runWithTenant } from '../tenant/with-tenant';
 
-// Connects as medigrant_app, so RLS applies. Every tenant-scoped query must run
+// Connects as clinq_app, so RLS applies. Every tenant-scoped query must run
 // through withTenant(), which sets app.role and app.hospital_id for the transaction.
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {

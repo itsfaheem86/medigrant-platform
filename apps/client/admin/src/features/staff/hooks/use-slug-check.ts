@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SLUG_PATTERN as SLUG_RE } from '@medigrant/shared';
+import { SLUG_PATTERN as SLUG_RE } from '@clinq/shared';
 import { useSlugAvailableQuery } from '@/services/api';
 
 export { SLUG_RE };

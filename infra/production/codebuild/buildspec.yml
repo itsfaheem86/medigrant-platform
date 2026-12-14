@@ -1,4 +1,4 @@
-# CodeBuild: builds the backend images, pushes them to ECR, then deploys them to the medigrant EKS cluster.
+# CodeBuild: builds the backend images, pushes them to ECR, then deploys them to the clinq EKS cluster.
 # CodeBuild signs in with its IAM role (infra/production/terraform/codepipeline.tf), so no keys are needed here.
 #
 # Phases run in order: install (kubectl), pre_build (tag and ECR login), build (images), post_build (deploy and health check).
@@ -32,11 +32,11 @@ phases:
           docker build -f "$1" --target "$2" -t "$ECR_REGISTRY/$3:$TAG" .
           docker push "$ECR_REGISTRY/$3:$TAG"
         }
-        build infra/production/docker/api.Dockerfile api medigrant-api
-        build infra/production/docker/api.Dockerfile migrate medigrant-migrate
-        build infra/production/docker/payments.Dockerfile payments medigrant-payments
-        build infra/production/docker/notifications.Dockerfile notifications medigrant-notifications
-        build infra/production/docker/notifications.Dockerfile migrate medigrant-notifications-migrate
+        build infra/production/docker/api.Dockerfile api clinq-api
+        build infra/production/docker/api.Dockerfile migrate clinq-migrate
+        build infra/production/docker/payments.Dockerfile payments clinq-payments
+        build infra/production/docker/notifications.Dockerfile notifications clinq-notifications
+        build infra/production/docker/notifications.Dockerfile migrate clinq-notifications-migrate
 
   # Deploy. Order matters:
   #   1. Apply base/ (namespace, config and service accounts).
@@ -52,21 +52,21 @@ phases:
         for d in base migrations services; do
           mkdir -p rendered/$d
           for f in infra/production/k8s/$d/*.yaml; do
-            sed -e "s#${ECR_REGISTRY}/\(medigrant-[a-z-]*\):v[0-9]*#${ECR_REGISTRY}/\1:${TAG}#g" \
+            sed -e "s#${ECR_REGISTRY}/\(clinq-[a-z-]*\):v[0-9]*#${ECR_REGISTRY}/\1:${TAG}#g" \
               "$f" > rendered/$d/$(basename "$f")
           done
         done
         kubectl apply -f rendered/base/
-        kubectl -n medigrant delete job medigrant-migrate medigrant-notifications-migrate --ignore-not-found
+        kubectl -n clinq delete job clinq-migrate clinq-notifications-migrate --ignore-not-found
         kubectl apply -f rendered/migrations/
-        kubectl -n medigrant wait --for=condition=complete job/medigrant-migrate --timeout=600s
-        kubectl -n medigrant wait --for=condition=complete job/medigrant-notifications-migrate --timeout=600s
+        kubectl -n clinq wait --for=condition=complete job/clinq-migrate --timeout=600s
+        kubectl -n clinq wait --for=condition=complete job/clinq-notifications-migrate --timeout=600s
         kubectl apply -f rendered/services/
-        kubectl -n medigrant rollout status deploy/api --timeout=300s
-        kubectl -n medigrant rollout status deploy/payments --timeout=300s
-        kubectl -n medigrant rollout status deploy/notifications --timeout=300s
+        kubectl -n clinq rollout status deploy/api --timeout=300s
+        kubectl -n clinq rollout status deploy/payments --timeout=300s
+        kubectl -n clinq rollout status deploy/notifications --timeout=300s
         for i in $(seq 1 20); do
-          code=$(curl -s -o /dev/null -w "%{http_code}" https://medigrant-api.itsfaheem.com/api/health || true)
+          code=$(curl -s -o /dev/null -w "%{http_code}" https://clinq-api.itsfaheem.com/api/health || true)
           [ "$code" = "200" ] && echo "API healthy" && exit 0
           sleep 15
         done

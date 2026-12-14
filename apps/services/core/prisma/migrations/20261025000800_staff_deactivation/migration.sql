@@ -12,4 +12,4 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   FROM "Staff" s
   WHERE s.email = p_email
 $$;
-GRANT EXECUTE ON FUNCTION staff_login_lookup(text) TO medigrant_app;
+GRANT EXECUTE ON FUNCTION staff_login_lookup(text) TO clinq_app;

@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: payments
-  namespace: medigrant
+  namespace: clinq
 spec:
   replicas: 2
   selector:
@@ -14,19 +14,19 @@ spec:
       labels:
         app: payments
     spec:
-      serviceAccountName: medigrant-payments
+      serviceAccountName: clinq-payments
       securityContext:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
       containers:
       - name: payments
-        image: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/medigrant-payments:v1
+        image: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/clinq-payments:v1
         ports:
         - containerPort: 3003
         envFrom:
         - configMapRef:
-            name: medigrant-config
+            name: clinq-config
         env:
         # "prod" makes the service refuse to start unless Stripe, the internal key and both queues are configured.
         - name: SPRING_PROFILES_ACTIVE
@@ -36,37 +36,37 @@ spec:
         - name: PAYMENTS_DB_URL
           valueFrom:
             secretKeyRef:
-              name: medigrant-secrets
+              name: clinq-secrets
               key: PAYMENTS_DB_URL
         - name: PAYMENTS_DB_USER
           valueFrom:
             secretKeyRef:
-              name: medigrant-secrets
+              name: clinq-secrets
               key: PAYMENTS_DB_USER
         - name: PAYMENTS_DB_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: medigrant-secrets
+              name: clinq-secrets
               key: PAYMENTS_DB_PASSWORD
         - name: STRIPE_SECRET_KEY
           valueFrom:
             secretKeyRef:
-              name: medigrant-secrets
+              name: clinq-secrets
               key: STRIPE_SECRET_KEY
         - name: STRIPE_WEBHOOK_SECRET
           valueFrom:
             secretKeyRef:
-              name: medigrant-secrets
+              name: clinq-secrets
               key: STRIPE_WEBHOOK_SECRET
         - name: STRIPE_PRO_PRICE_ID
           valueFrom:
             secretKeyRef:
-              name: medigrant-secrets
+              name: clinq-secrets
               key: STRIPE_PRO_PRICE_ID
         - name: JWT_SECRET
           valueFrom:
             secretKeyRef:
-              name: medigrant-secrets
+              name: clinq-secrets
               key: JWT_SECRET
         # Spring Boot health endpoint. Liveness waits 40 seconds, because the JVM takes longer to start.
         readinessProbe:
@@ -106,7 +106,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: payments
-  namespace: medigrant
+  namespace: clinq
 spec:
   selector:
     app: payments

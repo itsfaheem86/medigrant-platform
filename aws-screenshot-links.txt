@@ -3,19 +3,19 @@ Region: ap-southeast-2 (Sydney), unless the line says otherwise.
 
 Before you capture:
 - Blur the account ID 622946927887.
-- Do not open Secrets Manager values, or the access keys of the medigrant-dev IAM user.
+- Do not open Secrets Manager values, or the access keys of the clinq-dev IAM user.
 
 Links:
 
 1. EKS cluster
-https://ap-southeast-2.console.aws.amazon.com/eks/home?region=ap-southeast-2#/clusters/medigrant
-# Shows: the medigrant cluster on Kubernetes 1.33, its two nodes, and the Pod Identity add-on.
+https://ap-southeast-2.console.aws.amazon.com/eks/home?region=ap-southeast-2#/clusters/clinq
+# Shows: the clinq cluster on Kubernetes 1.33, its two nodes, and the Pod Identity add-on.
 # Terraform: infra/production/terraform/main.tf (module "eks").
 
 2. Load balancer
 https://ap-southeast-2.console.aws.amazon.com/ec2/home?region=ap-southeast-2#LoadBalancers:
-# Shows: the single internet-facing ALB, k8s-medigrant-4a8e16c0e7. Its DNS name is the Cloudflare CNAME target.
-# Created by: the AWS Load Balancer Controller, from the medigrant ingress.
+# Shows: the single internet-facing ALB, k8s-clinq-4a8e16c0e7. Its DNS name is the Cloudflare CNAME target.
+# Created by: the AWS Load Balancer Controller, from the clinq ingress.
 
 3. Target groups
 https://ap-southeast-2.console.aws.amazon.com/ec2/home?region=ap-southeast-2#TargetGroups:
@@ -38,7 +38,7 @@ https://ap-southeast-2.console.aws.amazon.com/ecr/private-registry/repositories?
 # Tags are immutable and each push is scanned.
 
 7. S3 bucket
-https://s3.console.aws.amazon.com/s3/buckets/medigrant-uploads?region=ap-southeast-2
+https://s3.console.aws.amazon.com/s3/buckets/clinq-uploads?region=ap-southeast-2
 # Shows: the uploads bucket. Public access is blocked, and it's encrypted with AES-256.
 # Holds doctor photos, hospital logos and visit attachments. Public images are served through CloudFront.
 
@@ -49,24 +49,24 @@ https://us-east-1.console.aws.amazon.com/cloudfront/v4/home
 
 9. CodePipeline
 https://ap-southeast-2.console.aws.amazon.com/codesuite/codepipeline/pipelines?region=ap-southeast-2
-# Shows: medigrant-backend, V2 type, triggered by a backend-v* tag. Two stages: Source (GitHub) and BuildAndDeploy.
+# Shows: clinq-backend, V2 type, triggered by a backend-v* tag. Two stages: Source (GitHub) and BuildAndDeploy.
 
 10. CodeBuild
 https://ap-southeast-2.console.aws.amazon.com/codesuite/codebuild/projects?region=ap-southeast-2
-# Shows: the medigrant-backend project and its build history.
+# Shows: the clinq-backend project and its build history.
 # Each build builds the five images, pushes them to ECR, runs the migrations, rolls out the services and checks /api/health.
 
 11. CloudWatch log groups
 https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#logsV2:log-groups
-# Shows: /aws/containerinsights/medigrant/... groups for pod logs, kept 14 days.
-# Also shows the /codebuild/medigrant-backend group, kept 30 days.
+# Shows: /aws/containerinsights/clinq/... groups for pod logs, kept 14 days.
+# Also shows the /codebuild/clinq-backend group, kept 30 days.
 
 12. IAM roles (global, console runs in us-east-1)
 https://us-east-1.console.aws.amazon.com/iam/home#/roles
-# Shows: medigrant-api, medigrant-payments, medigrant-notifications, medigrant-lb-controller and the CodeBuild and pipeline roles.
+# Shows: clinq-api, clinq-payments, clinq-notifications, clinq-lb-controller and the CodeBuild and pipeline roles.
 # Each pod gets its own role through EKS Pod Identity. No access keys are stored.
 
-13. ACM certificate for medigrant-api.itsfaheem.com
+13. ACM certificate for clinq-api.itsfaheem.com
 https://ap-southeast-2.console.aws.amazon.com/acm/home?region=ap-southeast-2#/certificates/list
 # Shows: the certificate ID 7330812f, status Success, and its DNS validation CNAME.
 # The ALB's HTTPS listener uses this certificate. The CNAME must stay in Cloudflare for renewal.

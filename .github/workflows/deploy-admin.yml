@@ -1,4 +1,4 @@
-# Admin portal -> Cloudflare Pages (project medigrant-admin).
+# Admin portal -> Cloudflare Pages (project clinq-admin).
 #   push to dev, when admin files change   -> preview deployment on branch dev
 #   tag admin-v*                           -> production (branch main)
 name: deploy-admin
@@ -26,8 +26,8 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # Baked into the build. The admin portal calls the API on this host.
-      VITE_API_URL: https://medigrant-api.itsfaheem.com/api
-      VITE_PAYMENTS_URL: https://medigrant-api.itsfaheem.com/api/payments
+      VITE_API_URL: https://clinq-api.itsfaheem.com/api
+      VITE_PAYMENTS_URL: https://clinq-api.itsfaheem.com/api/payments
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +39,7 @@ jobs:
           cache: pnpm
 
       - name: Install
-        run: pnpm install --frozen-lockfile --filter @medigrant/admin...
+        run: pnpm install --frozen-lockfile --filter @clinq/admin...
 
       - name: Build
         working-directory: apps/client/admin
@@ -56,4 +56,4 @@ jobs:
 
       - name: Deploy to Cloudflare Pages
         working-directory: apps/client/admin
-        run: npx wrangler pages deploy dist --project-name medigrant-admin --branch "${{ steps.target.outputs.branch }}"
+        run: npx wrangler pages deploy dist --project-name clinq-admin --branch "${{ steps.target.outputs.branch }}"

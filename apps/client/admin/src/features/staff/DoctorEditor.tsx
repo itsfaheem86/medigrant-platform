@@ -194,7 +194,7 @@ export function DoctorEditor({ doctorId }: { doctorId: string }) {
             <Label>Specialties</Label>
             <p className="text-xs text-muted-foreground">Patients and the booking assistant find this doctor under these.</p>
             {catalog.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No specialties are set up yet. Ask Medigrant to add them.</p>
+              <p className="text-sm text-muted-foreground">No specialties are set up yet. Ask Clinq to add them.</p>
             ) : (
               <div className="grid gap-2 sm:grid-cols-2">
                 {catalog.map((s) => (

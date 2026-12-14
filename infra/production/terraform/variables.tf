@@ -21,8 +21,8 @@ variable "cors_origins" {
   description = "Browser origins allowed to upload to the bucket: the admin portal and the patient site"
   type        = list(string)
   default = [
-    "https://medigrant-admin.itsfaheem.com",
-    "https://medigrant-patient.itsfaheem.com",
+    "https://clinq-admin.itsfaheem.com",
+    "https://clinq-patient.itsfaheem.com",
     "http://localhost:5173",
     "http://localhost:4000",
   ]
@@ -32,20 +32,20 @@ variable "cors_origins" {
 variable "api_namespace" {
   description = "Kubernetes namespace of the API. Must match infra/production/k8s/base/namespace.yaml"
   type        = string
-  default     = "medigrant"
+  default     = "clinq"
 }
 
 variable "api_service_account" {
   description = "Kubernetes service account the API pods run as. Must match infra/production/k8s/base/service-accounts.yaml"
   type        = string
-  default     = "medigrant-api"
+  default     = "clinq-api"
 }
 
 # Used to name the cluster and as a prefix for most other resources (queues, roles, buckets).
 variable "cluster_name" {
   description = "EKS cluster name. Also used as a prefix for the other resources"
   type        = string
-  default     = "medigrant"
+  default     = "clinq"
 }
 
 # Kubernetes version. Pick one that is still in standard support, or AWS charges an extra extended-support fee.
@@ -59,13 +59,13 @@ variable "cluster_version" {
 variable "db_name" {
   description = "Database name"
   type        = string
-  default     = "medigrant"
+  default     = "clinq"
 }
 
 variable "db_username" {
-  description = "RDS master user. Migrations use this user. The API uses the medigrant_app role instead"
+  description = "RDS master user. Migrations use this user. The API uses the clinq_app role instead"
   type        = string
-  default     = "medigrant_admin"
+  default     = "clinq_admin"
 }
 
 # SES is in Singapore, outside the Sydney-only org policy. Email calls go to ap-southeast-1.
@@ -79,24 +79,24 @@ variable "ses_region" {
 variable "notifications_namespace" {
   description = "Kubernetes namespace of the notifications worker. Must match infra/production/k8s/services/notifications-depl.yaml"
   type        = string
-  default     = "medigrant"
+  default     = "clinq"
 }
 
 variable "notifications_service_account" {
   description = "Kubernetes service account the notifications worker runs as. Must match infra/production/k8s/base/service-accounts.yaml"
   type        = string
-  default     = "medigrant-notifications"
+  default     = "clinq-notifications"
 }
 
 # The payments service's namespace and service account. The Pod Identity binding is in iam.tf.
 variable "payments_namespace" {
   description = "Kubernetes namespace of the payments service. Must match infra/production/k8s/services/payments-depl.yaml"
   type        = string
-  default     = "medigrant"
+  default     = "clinq"
 }
 
 variable "payments_service_account" {
   description = "Kubernetes service account the payments service runs as. Must match infra/production/k8s/base/service-accounts.yaml"
   type        = string
-  default     = "medigrant-payments"
+  default     = "clinq-payments"
 }

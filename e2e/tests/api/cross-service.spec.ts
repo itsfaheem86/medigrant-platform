@@ -7,7 +7,7 @@ import { pgClient, URLS, withDatabase } from '../../support/stack';
 // password reset email, and the operator alert. They run in order, because they share the seeded hospital.
 
 const ADMIN = { email: 'admin@riverside.test', password: 'Demo-Pass-123' };
-const OWNER = { email: 'owner@medigrant.test', password: 'Demo-Pass-123' };
+const OWNER = { email: 'owner@clinq.test', password: 'Demo-Pass-123' };
 const WEBHOOK_SECRET = 'whsec_e2e';
 
 async function login(email: string, password: string): Promise<{ status: number; cookie: string; body: unknown }> {

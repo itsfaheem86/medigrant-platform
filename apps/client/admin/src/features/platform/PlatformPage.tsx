@@ -33,7 +33,7 @@ export function PlatformPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Hospitals" description="Every hospital on Medigrant, its plan, and whether it can take bookings." />
+      <PageHeader title="Hospitals" description="Every hospital on Clinq, its plan, and whether it can take bookings." />
 
       <div className="grid gap-4 md:grid-cols-3">
         <Stat title="Hospitals" value={String(hospitals.length)} icon={Building2} />

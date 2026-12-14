@@ -37,7 +37,7 @@ output "uploads_bucket" {
 
 # ARN of the API role. Goes into the API service account's role-arn annotation.
 output "api_role_arn" {
-  description = "Set as the eks.amazonaws.com/role-arn annotation on the medigrant-api service account"
+  description = "Set as the eks.amazonaws.com/role-arn annotation on the clinq-api service account"
   value       = aws_iam_role.api.arn
 }
 
@@ -55,7 +55,7 @@ output "notifications_queue_url" {
 
 # ARN of the notifications role. Goes into the notifications service account's role-arn annotation.
 output "notifications_role_arn" {
-  description = "Set as the eks.amazonaws.com/role-arn annotation on the medigrant-notifications service account"
+  description = "Set as the eks.amazonaws.com/role-arn annotation on the clinq-notifications service account"
   value       = aws_iam_role.notifications.arn
 }
 
@@ -67,7 +67,7 @@ output "billing_queue_url" {
 
 # ARN of the payments role. Goes into the payments service account's role-arn annotation.
 output "payments_role_arn" {
-  description = "Set as the eks.amazonaws.com/role-arn annotation on the medigrant-payments service account"
+  description = "Set as the eks.amazonaws.com/role-arn annotation on the clinq-payments service account"
   value       = aws_iam_role.payments.arn
 }
 

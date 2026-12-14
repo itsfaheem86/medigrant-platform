@@ -10,15 +10,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this project is
 
-Medigrant is a multi-hospital appointment booking platform. Hospitals self-register on a Free or Pro plan, manage their own doctors and staff, and accept bookings. Patients book across all hospitals through a web marketplace or an AI chatbot. The chatbot also ships as an embeddable script-tag widget that a hospital adds to its own site. It's built as a demo for a Legacy Health LLC technical interview (Nov 4, 2026), and it is meant to run live on AWS (EKS, RDS) with Cloudflare in front.
+Clinq is a multi-hospital appointment booking platform. Hospitals self-register on a Free or Pro plan, manage their own doctors and staff, and accept bookings. Patients book across all hospitals through a web marketplace or an AI chatbot. The chatbot also ships as an embeddable script-tag widget that a hospital adds to its own site. It's built as a demo for a Legacy Health LLC technical interview (Nov 4, 2026), and it is meant to run live on AWS (EKS, RDS) with Cloudflare in front.
 
 ## Tenancy rules
 
 - The hospital is the tenant. Every tenant table has `hospitalId`. Isolation is enforced by Postgres row-level security (RLS) on top of service-level filters.
 - Policies compare `hospitalId` to `app.hospital_id`, set per transaction. Policies are raw SQL in Prisma migrations.
-- The app connects as `medigrant_app`, a role without `BYPASSRLS` that owns no tables. Migrations run as a separate privileged role.
+- The app connects as `clinq_app`, a role without `BYPASSRLS` that owns no tables. Migrations run as a separate privileged role.
 - Services also filter by `hospitalId` explicitly. Don't rely on RLS alone.
-- Roles: `owner` (Medigrant, no hospital), `hospital_admin`, `manager`, `doctor`, `front_desk`. Nurses are not part of the model.
+- Roles: `owner` (Clinq, no hospital), `hospital_admin`, `manager`, `doctor`, `front_desk`. Nurses are not part of the model.
 - Doctors log in. A doctor may edit only their own schedule and see only their own bookings.
 - Front desk officers see the whole hospital's bookings and Q&A, can change booking status and see the dashboard. They cannot edit schedules, manage staff, or see billing.
 
@@ -27,11 +27,11 @@ Medigrant is a multi-hospital appointment booking platform. Hospitals self-regis
 pnpm workspace. Root `package.json` has scripts only. Install each package's dependencies inside that package (or with `pnpm --filter`), never at the root.
 
 - `apps/services/core`: NestJS 12, REST under `/api`, Prisma 7, class-validator, Anthropic SDK. Holds no Stripe key.
-- `apps/services/payments`: Spring Boot 4 (Java 21), REST under `/api`. Owns Stripe: checkout, the webhook, the billing portal, subscriptions and payments. Its own database (`medigrant_payments`). Holds the Stripe key.
-- `apps/services/notifications`: worker, no HTTP. Reads the SQS notification queue, sends email through SES, and records each email in its own database (`medigrant_notifications`, separate from the API's). Failed sends stay on the queue and move to the dead-letter queue after 5 tries.
+- `apps/services/payments`: Spring Boot 4 (Java 21), REST under `/api`. Owns Stripe: checkout, the webhook, the billing portal, subscriptions and payments. Its own database (`clinq_payments`). Holds the Stripe key.
+- `apps/services/notifications`: worker, no HTTP. Reads the SQS notification queue, sends email through SES, and records each email in its own database (`clinq_notifications`, separate from the API's). Failed sends stay on the queue and move to the dead-letter queue after 5 tries.
 - `apps/client/admin`: React + Vite portal. Hospital staff views and the owner's platform view. Redux Toolkit with RTK Query. Routes are gated by role in `src/App.tsx`, and the API enforces the same rules.
-- `apps/client/patient`: Next.js 16 (App Router) marketplace. Server components fetch from the API. Imports `ChatPanel` from `@medigrant/chatbot/panel`.
-- `packages/chatbot`: React widget. Builds to one IIFE script (`dist/medigrant-chat.js`). Renders in a shadow DOM, with Tailwind compiled into it. `src/main.tsx` is the entry, and `src/Widget.tsx` is the component. Do not create a lowercase `widget.tsx`: Windows treats it as the same file.
+- `apps/client/patient`: Next.js 16 (App Router) marketplace. Server components fetch from the API. Imports `ChatPanel` from `@clinq/chatbot/panel`.
+- `packages/chatbot`: React widget. Builds to one IIFE script (`dist/clinq-chat.js`). Renders in a shadow DOM, with Tailwind compiled into it. `src/main.tsx` is the entry, and `src/Widget.tsx` is the component. Do not create a lowercase `widget.tsx`: Windows treats it as the same file.
 - `packages/shared`: not created yet. Planned for types generated from the OpenAPI spec.
 - `infra/production/`: Dockerfiles (`docker/`), Kubernetes manifests (`k8s/`), and Terraform (`terraform/`).
 - `infra/local/`: local development only. `docker-compose.yml` (Postgres and ElasticMQ), the Postgres init scripts, and the ElasticMQ queues. The compose project name is pinned to `intreview` so the data volume survives the move.
@@ -95,30 +95,30 @@ Rules that span files:
 Run from the repo root unless noted. Copy `apps/services/core/.env.example` to `apps/services/core/.env` first.
 
 - Start Postgres: `pnpm db:up` (Docker Desktop must be running)
-- Apply migrations: `pnpm --filter @medigrant/api prisma:deploy` (`prisma:migrate` creates a new one, but see the Booking note under RLS rules)
-- Seed demo data: `pnpm --filter @medigrant/api prisma:seed`. It resets the tables. The demo password for every seeded login is `Demo-Pass-123`.
-- Regenerate the Prisma client: `pnpm --filter @medigrant/api prisma:generate`
-- API: `pnpm --filter @medigrant/api dev` (port 3001, Swagger at `/api/docs`)
-- API build and tests: `pnpm --filter @medigrant/api build`, `pnpm --filter @medigrant/api test`. The slot, origin, and tool-loop tests are pure. The isolation, booking race, and webhook tests need the database running and seeded.
-- Chat widget: `pnpm --filter @medigrant/chatbot build` (type-checks, then writes `dist/medigrant-chat.js`)
-- Admin portal: `pnpm --filter @medigrant/admin dev` (port 5173), `build` for production
-- Patient site: `pnpm --filter @medigrant/patient dev` (port 4000), `build` for production
+- Apply migrations: `pnpm --filter @clinq/api prisma:deploy` (`prisma:migrate` creates a new one, but see the Booking note under RLS rules)
+- Seed demo data: `pnpm --filter @clinq/api prisma:seed`. It resets the tables. The demo password for every seeded login is `Demo-Pass-123`.
+- Regenerate the Prisma client: `pnpm --filter @clinq/api prisma:generate`
+- API: `pnpm --filter @clinq/api dev` (port 3001, Swagger at `/api/docs`)
+- API build and tests: `pnpm --filter @clinq/api build`, `pnpm --filter @clinq/api test`. The slot, origin, and tool-loop tests are pure. The isolation, booking race, and webhook tests need the database running and seeded.
+- Chat widget: `pnpm --filter @clinq/chatbot build` (type-checks, then writes `dist/clinq-chat.js`)
+- Admin portal: `pnpm --filter @clinq/admin dev` (port 5173), `build` for production
+- Patient site: `pnpm --filter @clinq/patient dev` (port 4000), `build` for production
 
 Health check: `GET /api/health` runs `SELECT 1` as the app role.
 
 End-to-end checks (run after `prisma:seed` and with the API running):
 
 - Start the stand-in model: `node apps/services/core/test/support/fake-anthropic.cjs` (port 4555). It is a script, not Claude.
-- Notification queue (local): `docker compose -f infra/local/docker-compose.yml up -d elasticmq` (SQS API on port 9324). Start the worker with `pnpm --filter @medigrant/notifications dev`. Its database needs `prisma migrate deploy` run from `apps/services/notifications` first. It logs emails unless `EMAIL_TRANSPORT=ses` is set.
+- Notification queue (local): `docker compose -f infra/local/docker-compose.yml up -d elasticmq` (SQS API on port 9324). Start the worker with `pnpm --filter @clinq/notifications dev`. Its database needs `prisma migrate deploy` run from `apps/services/notifications` first. It logs emails unless `EMAIL_TRANSPORT=ses` is set.
 - Start the API with `ANTHROPIC_BASE_URL=http://localhost:4555 ANTHROPIC_API_KEY=anything`.
-- Run: `E2E_API_URL=http://localhost:3001/api pnpm --filter @medigrant/api test -- e2e`
-- Browser pass (manual): patient site on port 4000, admin portal on 5173, sample clinic page `packages/chatbot/demo/index.html` served on port 4100 (`python -m http.server 4100` from `packages/chatbot`, after `pnpm --filter @medigrant/chatbot build`).
+- Run: `E2E_API_URL=http://localhost:3001/api pnpm --filter @clinq/api test -- e2e`
+- Browser pass (manual): patient site on port 4000, admin portal on 5173, sample clinic page `packages/chatbot/demo/index.html` served on port 4100 (`python -m http.server 4100` from `packages/chatbot`, after `pnpm --filter @clinq/chatbot build`).
 
-Two database URLs exist. `DATABASE_URL` is the superuser, for migrations and seeds only, and it bypasses RLS. `DATABASE_APP_URL` is `medigrant_app`, which the API uses and which RLS applies to.
+Two database URLs exist. `DATABASE_URL` is the superuser, for migrations and seeds only, and it bypasses RLS. `DATABASE_APP_URL` is `clinq_app`, which the API uses and which RLS applies to.
 
 Container images (build from the repo root, `.dockerignore` excludes `node_modules`):
 
-- API: `docker build -f infra/production/docker/api.Dockerfile --target api -t medigrant-api .` (`--target migrate` for the migration job)
+- API: `docker build -f infra/production/docker/api.Dockerfile --target api -t clinq-api .` (`--target migrate` for the migration job)
 - Frontends (admin, patient, chat widget) have no container images. They deploy to Cloudflare Pages and Workers from GitHub Actions (`.github/workflows/deploy-*.yml`).
 - pnpm 11 needs `--legacy` on `pnpm deploy`. The Dockerfiles already pass it.
 
@@ -131,7 +131,7 @@ Deploy: CodePipeline applies `infra/production/k8s/` (base, then migrations, the
 - `SECURITY DEFINER` functions are the only narrow exceptions: `doctor_busy_intervals` (busy times, no patient data), `staff_login_lookup` (login by exact email), and `hospital_embed_scope` (embed key check). Keep them narrow.
 - `Booking` has a partial unique index, not a `@@unique`. Prisma cannot express it, so `prisma migrate dev` may try to drop it. Use `prisma migrate deploy` and hand-written SQL for changes to `Booking`.
 - Prisma created the original unique as an index, so drop it with `DROP INDEX`, not `DROP CONSTRAINT`.
-- The migration `20261025000050_app_role` creates `medigrant_app` if it is missing, with no login. The migrate job sets its password from a secret.
+- The migration `20261025000050_app_role` creates `clinq_app` if it is missing, with no login. The migrate job sets its password from a secret.
 - The full migration chain has been run on an empty database. All 11 tenant tables have RLS.
 
 ## Gotchas

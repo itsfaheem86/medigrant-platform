@@ -1,5 +1,5 @@
-# Namespace for everything Medigrant runs on the cluster.
+# Namespace for everything Clinq runs on the cluster.
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: medigrant
+  name: clinq

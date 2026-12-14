@@ -3,13 +3,13 @@ import styles from './styles.css?inline';
 import { Widget } from './Widget';
 
 // Entry point. Reads the hospital key from its own <script> tag:
-//   <script src="https://cdn.example/medigrant-chat.js" data-hospital-key="pk_..." data-api="https://api.example/api"></script>
+//   <script src="https://cdn.example/clinq-chat.js" data-hospital-key="pk_..." data-api="https://api.example/api"></script>
 // The widget renders inside a shadow root, so the host page's CSS cannot restyle it, and its CSS cannot leak out.
 function boot() {
   const script = document.currentScript as HTMLScriptElement | null;
   const hospitalKey = script?.dataset.hospitalKey;
   if (!hospitalKey) {
-    console.error('[medigrant-chat] data-hospital-key is missing from the script tag');
+    console.error('[clinq-chat] data-hospital-key is missing from the script tag');
     return;
   }
   const apiBase = script?.dataset.api ?? `${new URL(script!.src).origin}/api`;
@@ -17,7 +17,7 @@ function boot() {
   const paymentsBase = script?.dataset.payments ?? `${apiBase}/payments`;
 
   const host = document.createElement('div');
-  host.id = 'medigrant-chat-host';
+  host.id = 'clinq-chat-host';
   document.body.appendChild(host);
 
   const shadow = host.attachShadow({ mode: 'open' });

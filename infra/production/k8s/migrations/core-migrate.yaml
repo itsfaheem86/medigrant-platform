@@ -1,10 +1,10 @@
 # Needs the "rds-ca" config map (the RDS CA bundle). It is created by hand, see docs/deployment-guide.md.
-# Core migration job (medigrant_app role plus the Prisma migrations).
+# Core migration job (clinq_app role plus the Prisma migrations).
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: medigrant-migrate
-  namespace: medigrant
+  name: clinq-migrate
+  namespace: clinq
 spec:
   backoffLimit: 1             # Retry once on failure, then give up.
   ttlSecondsAfterFinished: 600 # Finished jobs are deleted after 10 minutes.
@@ -13,20 +13,20 @@ spec:
       restartPolicy: Never
       containers:
       - name: migrate
-        image: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/medigrant-migrate:v2
-        # DATABASE_URL is the migration user. APP_DB_PASSWORD sets the medigrant_app password.
+        image: 622946927887.dkr.ecr.ap-southeast-2.amazonaws.com/clinq-migrate:v2
+        # DATABASE_URL is the migration user. APP_DB_PASSWORD sets the clinq_app password.
         env:
         - name: DATABASE_URL
           valueFrom:
             secretKeyRef:
-              name: medigrant-secrets
+              name: clinq-secrets
               key: DATABASE_URL
         - name: APP_DB_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: medigrant-secrets
+              name: clinq-secrets
               key: APP_DB_PASSWORD
-        # The script below: run the pending migrations, then give medigrant_app its login and password.
+        # The script below: run the pending migrations, then give clinq_app its login and password.
         # (The script text sits inside a YAML string, so its comments are not added here.)
         command:
         - sh
@@ -35,7 +35,7 @@ spec:
 
           pnpm exec prisma migrate deploy
 
-          echo "ALTER ROLE medigrant_app WITH LOGIN PASSWORD ''${APP_DB_PASSWORD}'';"
+          echo "ALTER ROLE clinq_app WITH LOGIN PASSWORD ''${APP_DB_PASSWORD}'';"
           | pnpm exec prisma db execute --stdin
 
           '

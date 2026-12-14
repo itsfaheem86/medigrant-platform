@@ -3,7 +3,7 @@
 # The bucket name cannot come from a variable: backend blocks are read before variables.
 terraform {
   backend "s3" {
-    bucket       = "medigrant-tfstate-622946927887"
+    bucket       = "clinq-tfstate-622946927887"
     key          = "production/terraform.tfstate"
     region       = "ap-southeast-2"
     encrypt      = true

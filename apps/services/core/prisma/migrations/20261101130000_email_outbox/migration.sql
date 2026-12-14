@@ -30,4 +30,4 @@ CREATE POLICY email_outbox_owner ON "EmailOutbox" FOR ALL
 CREATE POLICY email_outbox_tenant_insert ON "EmailOutbox" FOR INSERT
   WITH CHECK ("hospitalId" IS NOT NULL AND "hospitalId" = app_hospital_id());
 
-GRANT SELECT, INSERT, UPDATE ON "EmailOutbox" TO medigrant_app;
+GRANT SELECT, INSERT, UPDATE ON "EmailOutbox" TO clinq_app;

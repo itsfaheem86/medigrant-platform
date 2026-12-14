@@ -75,7 +75,7 @@ export function buildSystemPrompt(input: {
   const qa = input.qa.map((q) => `Q: ${q.question}\nA: ${q.answer}`).join('\n\n') || '(none)';
   const scope = input.hospitalName
     ? `You are the booking assistant for ${input.hospitalName}.`
-    : 'You are the booking assistant for Medigrant, which connects patients with hospitals.';
+    : 'You are the booking assistant for Clinq, which connects patients with hospitals.';
 
   const when = input.patientTimezone
     ? `Patient's timezone: ${input.patientTimezone}. It is now ${patientNow(input.nowUtc, input.patientTimezone)} for the patient.`

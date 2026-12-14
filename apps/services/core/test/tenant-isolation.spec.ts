@@ -1,5 +1,5 @@
-// Runs against the seeded database as the medigrant_app role, so RLS applies.
-// Run `pnpm --filter @medigrant/api prisma:seed` first. Requires DATABASE_APP_URL in .env.
+// Runs against the seeded database as the clinq_app role, so RLS applies.
+// Run `pnpm --filter @clinq/api prisma:seed` first. Requires DATABASE_APP_URL in .env.
 import 'dotenv/config';
 import { randomBytes } from 'crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -12,7 +12,7 @@ const db = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_APP_URL! }),
 });
 
-describe('tenant isolation (RLS as medigrant_app)', () => {
+describe('tenant isolation (RLS as clinq_app)', () => {
   let riversideId: string;
   let northgateId: string;
   let northgateDoctorId: string;

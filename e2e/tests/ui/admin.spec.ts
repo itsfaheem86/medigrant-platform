@@ -4,7 +4,7 @@ import { expect, Page, test } from '@playwright/test';
 // Tests that would call Stripe are skipped: the payments service in this run has no Stripe key, so those paths cannot work.
 
 const ADMIN = { email: 'admin@riverside.test', password: 'Demo-Pass-123' };
-const OWNER = { email: 'owner@medigrant.test', password: 'Demo-Pass-123' };
+const OWNER = { email: 'owner@clinq.test', password: 'Demo-Pass-123' };
 
 async function signIn(page: Page, email: string, password: string, { expectSuccess = true } = {}): Promise<void> {
   await page.goto('/login');

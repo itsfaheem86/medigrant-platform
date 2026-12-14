@@ -26,4 +26,4 @@ CREATE POLICY access_outbox_owner ON "AccessOutbox" FOR ALL
 CREATE POLICY access_outbox_insert ON "AccessOutbox" FOR INSERT
   WITH CHECK (true);
 
-GRANT SELECT, INSERT, UPDATE ON "AccessOutbox" TO medigrant_app;
+GRANT SELECT, INSERT, UPDATE ON "AccessOutbox" TO clinq_app;

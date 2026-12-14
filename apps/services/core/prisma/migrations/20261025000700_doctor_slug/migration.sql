@@ -40,5 +40,5 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   WHERE b.id = p_booking_id AND h.status = 'active'
 $$;
 
-GRANT EXECUTE ON FUNCTION doctor_slug_taken(text, text) TO medigrant_app;
-GRANT EXECUTE ON FUNCTION booking_confirmation(text) TO medigrant_app;
+GRANT EXECUTE ON FUNCTION doctor_slug_taken(text, text) TO clinq_app;
+GRANT EXECUTE ON FUNCTION booking_confirmation(text) TO clinq_app;

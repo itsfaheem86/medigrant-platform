@@ -1,5 +1,5 @@
 -- Patients pay for bookings. Card payments go through Stripe Connect: each hospital has its own Stripe account, the
--- patient pays the hospital, and Stripe moves the platform's fee to Medigrant on the way. Cash is paid at the desk and
+-- patient pays the hospital, and Stripe moves the platform's fee to Clinq on the way. Cash is paid at the desk and
 -- recorded here; the platform's fee on cash bookings is billed to the hospital once a month.
 
 -- One Stripe account per hospital. charges_enabled is Stripe's word that the account can take card payments.

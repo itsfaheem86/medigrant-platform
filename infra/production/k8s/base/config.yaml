@@ -2,26 +2,26 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: medigrant-config
-  namespace: medigrant
+  name: clinq-config
+  namespace: clinq
 data:
   PORT: '3001'
   # Browser origins allowed by the API's CORS check.
-  CORS_ORIGINS: https://medigrant-admin.itsfaheem.com,https://medigrant-patient.itsfaheem.com
-  APP_PUBLIC_URL: https://medigrant-admin.itsfaheem.com
+  CORS_ORIGINS: https://clinq-admin.itsfaheem.com,https://clinq-patient.itsfaheem.com
+  APP_PUBLIC_URL: https://clinq-admin.itsfaheem.com
   ANTHROPIC_MODEL: claude-haiku-5-5
   # Upload bucket, and the public CloudFront domain that serves its doctors/ and hospitals/ prefixes.
-  S3_BUCKET: medigrant-uploads
+  S3_BUCKET: clinq-uploads
   S3_REGION: ap-southeast-2
   S3_PUBLIC_BASE_URL: https://d3sx3l6m4tb9t2.cloudfront.net
   SES_REGION: ap-southeast-1
-  SES_FROM_EMAIL: Medigrant <no-reply@itsfaheem.com>
+  SES_FROM_EMAIL: Clinq <no-reply@itsfaheem.com>
   SQS_REGION: ap-southeast-2
   # Queue URLs. SQS_QUEUE_URL and NOTIFICATIONS_QUEUE_URL both point at the notifications queue.
-  SQS_QUEUE_URL: https://sqs.ap-southeast-2.amazonaws.com/622946927887/medigrant-notifications
-  NOTIFICATIONS_QUEUE_URL: https://sqs.ap-southeast-2.amazonaws.com/622946927887/medigrant-notifications
-  BILLING_QUEUE_URL: https://sqs.ap-southeast-2.amazonaws.com/622946927887/medigrant-billing
-  ACCESS_QUEUE_URL: https://sqs.ap-southeast-2.amazonaws.com/622946927887/medigrant-access
+  SQS_QUEUE_URL: https://sqs.ap-southeast-2.amazonaws.com/622946927887/clinq-notifications
+  NOTIFICATIONS_QUEUE_URL: https://sqs.ap-southeast-2.amazonaws.com/622946927887/clinq-notifications
+  BILLING_QUEUE_URL: https://sqs.ap-southeast-2.amazonaws.com/622946927887/clinq-billing
+  ACCESS_QUEUE_URL: https://sqs.ap-southeast-2.amazonaws.com/622946927887/clinq-access
   OPS_ALERT_EMAIL: itsfaheem86@gmail.com
-  API_PUBLIC_URL: https://medigrant-api.itsfaheem.com/api
-  PATIENT_SITE_URL: https://medigrant-patient.itsfaheem.com
+  API_PUBLIC_URL: https://clinq-api.itsfaheem.com/api
+  PATIENT_SITE_URL: https://clinq-patient.itsfaheem.com

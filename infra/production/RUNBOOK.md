@@ -18,7 +18,7 @@ The Terraform state lives in S3. The bucket is created by its own small stack in
     terraform init
     terraform plan -out=tfplan
 
-Review the plan. Terraform state is in the S3 bucket `medigrant-tfstate-<account ID>`, locked while a run is active. Do not apply until the plan matches what you expect.
+Review the plan. Terraform state is in the S3 bucket `clinq-tfstate-<account ID>`, locked while a run is active. Do not apply until the plan matches what you expect.
 
 ## 2. Apply the infrastructure
 
@@ -29,9 +29,9 @@ Record these outputs for the next steps: `uploads_bucket`, `api_role_arn`, `noti
 
 ## 3. Create the databases (once)
 
-The payments service has its own database as well: `medigrant_payments`, with its own role. Its Flyway migrations run when the service starts.
+The payments service has its own database as well: `clinq_payments`, with its own role. Its Flyway migrations run when the service starts.
 
-The API uses `medigrant` (roles `medigrant_app` and the RDS master). The worker uses its own `medigrant_notifications`
+The API uses `clinq` (roles `clinq_app` and the RDS master). The worker uses its own `clinq_notifications`
 database and role. Create the role with a password from Secrets Manager, and never write the password into a file.
 
 ## 4. Fill the secrets
@@ -41,10 +41,10 @@ Store in Secrets Manager (`app_secret_name`): `DATABASE_URL`, `DATABASE_APP_URL`
 
 ## 5. Build and push the images
 
-    docker build -f infra/production/docker/api.Dockerfile --target api -t $ECR/medigrant-api:$TAG .
-    docker build -f infra/production/docker/api.Dockerfile --target migrate -t $ECR/medigrant-migrate:$TAG .
-    docker build -f infra/production/docker/notifications.Dockerfile --target notifications -t $ECR/medigrant-notifications:$TAG .
-    docker build -f infra/production/docker/notifications.Dockerfile --target migrate -t $ECR/medigrant-notifications-migrate:$TAG .
+    docker build -f infra/production/docker/api.Dockerfile --target api -t $ECR/clinq-api:$TAG .
+    docker build -f infra/production/docker/api.Dockerfile --target migrate -t $ECR/clinq-migrate:$TAG .
+    docker build -f infra/production/docker/notifications.Dockerfile --target notifications -t $ECR/clinq-notifications:$TAG .
+    docker build -f infra/production/docker/notifications.Dockerfile --target migrate -t $ECR/clinq-notifications-migrate:$TAG .
 
 The images must not contain `.env` files. `.dockerignore` excludes them, and you can confirm with
 `docker run --rm --entrypoint sh <image> -c 'find /app -name ".env*"'`.
@@ -59,7 +59,7 @@ in order: `base/`, then `migrations/` (waits for both migrations), then `service
 
 - `GET https://<api>/api/health` returns `{"status":"ok"}`.
 - A password reset sends an email, and the `EmailOutbox` row goes to `sent`.
-- The `Notification` table in `medigrant_notifications` shows the same id as `sent`.
+- The `Notification` table in `clinq_notifications` shows the same id as `sent`.
 
 ## Payments split: order of steps
 
@@ -78,7 +78,7 @@ Otherwise their later Stripe events are ignored. Run this once, after the paymen
 before the Stripe webhook is switched to the payments service. It is safe to run again.
 
     cd apps/services/core
-    API_DATABASE_URL=<api database, owner or superuser>     PAYMENTS_DATABASE_URL=<payments database, medigrant_payments role>     node scripts/backfill-billing.js
+    API_DATABASE_URL=<api database, owner or superuser>     PAYMENTS_DATABASE_URL=<payments database, clinq_payments role>     node scripts/backfill-billing.js
 
 ## Stripe webhook endpoint
 

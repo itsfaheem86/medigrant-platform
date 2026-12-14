@@ -23,7 +23,7 @@ const ROLE_LABEL: Record<Me['role'], string> = {
   manager: 'Manager',
   front_desk: 'Front desk',
   doctor: 'Doctor',
-  owner: 'Medigrant owner',
+  owner: 'Clinq owner',
 };
 
 export function AppSidebar({ me }: { me: Me }) {
@@ -49,7 +49,7 @@ export function AppSidebar({ me }: { me: Me }) {
                 <Stethoscope className="size-4" />
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold">Medigrant</span>
+                <span className="truncate font-semibold">Clinq</span>
                 <span className="truncate text-xs text-muted-foreground">{ROLE_LABEL[me.role]}</span>
               </div>
             </SidebarMenuButton>

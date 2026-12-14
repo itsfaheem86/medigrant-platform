@@ -1,4 +1,4 @@
-# Chat widget -> Cloudflare Pages (project medigrant-chat). The widget is one script file, medigrant-chat.js.
+# Chat widget -> Cloudflare Pages (project clinq-chat). The widget is one script file, clinq-chat.js.
 #   push to dev, when widget files change  -> preview deployment on branch dev
 #   tag chat-v*                            -> production (branch main)
 name: deploy-chat
@@ -35,7 +35,7 @@ jobs:
           cache: pnpm
 
       - name: Install
-        run: pnpm install --frozen-lockfile --filter @medigrant/chatbot...
+        run: pnpm install --frozen-lockfile --filter @clinq/chatbot...
 
       - name: Build
         working-directory: packages/chatbot
@@ -52,4 +52,4 @@ jobs:
 
       - name: Deploy to Cloudflare Pages
         working-directory: packages/chatbot
-        run: npx wrangler pages deploy dist --project-name medigrant-chat --branch "${{ steps.target.outputs.branch }}"
+        run: npx wrangler pages deploy dist --project-name clinq-chat --branch "${{ steps.target.outputs.branch }}"

@@ -143,12 +143,12 @@ CREATE TRIGGER payment_history_trig BEFORE INSERT OR UPDATE OR DELETE ON "Paymen
 
 -- Privileges. The app role can read and insert history, and nothing else. Default privileges granted it more, so revoke first.
 REVOKE ALL ON SCHEMA audit FROM PUBLIC;
-GRANT USAGE ON SCHEMA audit TO medigrant_app;
+GRANT USAGE ON SCHEMA audit TO clinq_app;
 
-REVOKE ALL ON audit.subscription_history FROM medigrant_app;
-REVOKE ALL ON audit.payment_history FROM medigrant_app;
-GRANT SELECT, INSERT ON audit.subscription_history TO medigrant_app;
-GRANT SELECT, INSERT ON audit.payment_history TO medigrant_app;
+REVOKE ALL ON audit.subscription_history FROM clinq_app;
+REVOKE ALL ON audit.payment_history FROM clinq_app;
+GRANT SELECT, INSERT ON audit.subscription_history TO clinq_app;
+GRANT SELECT, INSERT ON audit.payment_history TO clinq_app;
 
 -- Row-level security, the same hospital rule as the other tenant tables.
 ALTER TABLE audit.subscription_history ENABLE ROW LEVEL SECURITY;

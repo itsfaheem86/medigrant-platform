@@ -4,19 +4,19 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: medigrant
-  namespace: medigrant
+  name: clinq
+  namespace: clinq
   annotations:
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
     alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:ap-southeast-2:622946927887:certificate/7330812f-de36-4da7-8af1-fffb5073986f
     alb.ingress.kubernetes.io/healthcheck-path: /api/health
-    alb.ingress.kubernetes.io/group.name: medigrant
+    alb.ingress.kubernetes.io/group.name: clinq
 spec:
   ingressClassName: alb
   rules:
-  - host: medigrant-api.itsfaheem.com
+  - host: clinq-api.itsfaheem.com
     http:
       paths:
       # Payments: the admin app's payment reads, and the Stripe webhook (exact path).

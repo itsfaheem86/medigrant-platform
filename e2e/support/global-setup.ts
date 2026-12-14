@@ -10,10 +10,10 @@ const JAR = path.join(PAYMENTS, 'target/payments-0.0.1-SNAPSHOT.jar');
 const CORE_ENV = readEnvFile(path.join(CORE, '.env'));
 const NOTIF_ENV = readEnvFile(path.join(NOTIFICATIONS, '.env'));
 
-const CORE_DB = withDatabase(CORE_ENV.DATABASE_URL, 'medigrant_e2e');
-const CORE_APP_DB = withDatabase(CORE_ENV.DATABASE_APP_URL, 'medigrant_e2e');
-const PAYMENTS_DB = 'medigrant_payments_e2e';
-const NOTIF_DB = withDatabase(NOTIF_ENV.DATABASE_URL, 'medigrant_notifications_e2e');
+const CORE_DB = withDatabase(CORE_ENV.DATABASE_URL, 'clinq_e2e');
+const CORE_APP_DB = withDatabase(CORE_ENV.DATABASE_APP_URL, 'clinq_e2e');
+const PAYMENTS_DB = 'clinq_payments_e2e';
+const NOTIF_DB = withDatabase(NOTIF_ENV.DATABASE_URL, 'clinq_notifications_e2e');
 
 const ELASTICMQ = URLS.sqs;
 
@@ -26,9 +26,9 @@ export default async function globalSetup(): Promise<void> {
   }
 
   // 1. Databases. Each service gets its own, as in production.
-  await ensureDatabase('medigrant_e2e', null);
-  await ensureDatabase(PAYMENTS_DB, 'medigrant_payments');
-  await ensureDatabase('medigrant_notifications_e2e', 'medigrant_notifications');
+  await ensureDatabase('clinq_e2e', null);
+  await ensureDatabase(PAYMENTS_DB, 'clinq_payments');
+  await ensureDatabase('clinq_notifications_e2e', 'clinq_notifications');
 
   // 2. The API: migrate and reseed. The seed resets the tables, which is what the e2e data expects.
   run('core-migrate', 'npx prisma migrate deploy', CORE, { DATABASE_URL: CORE_DB, DATABASE_APP_URL: CORE_APP_DB });
@@ -41,9 +41,9 @@ export default async function globalSetup(): Promise<void> {
   if (!existsSync(JAR)) run('payments-build', './mvnw -q -DskipTests package', PAYMENTS, {});
 
   const queues = {
-    NOTIFICATIONS_QUEUE_URL: `${ELASTICMQ}/000000000000/medigrant-e2e-notifications`,
-    BILLING_QUEUE_URL: `${ELASTICMQ}/000000000000/medigrant-e2e-billing`,
-    ACCESS_QUEUE_URL: `${ELASTICMQ}/000000000000/medigrant-e2e-access`,
+    NOTIFICATIONS_QUEUE_URL: `${ELASTICMQ}/000000000000/clinq-e2e-notifications`,
+    BILLING_QUEUE_URL: `${ELASTICMQ}/000000000000/clinq-e2e-billing`,
+    ACCESS_QUEUE_URL: `${ELASTICMQ}/000000000000/clinq-e2e-access`,
   };
   const jwtSecret = CORE_ENV.JWT_SECRET;
 
@@ -56,8 +56,8 @@ export default async function globalSetup(): Promise<void> {
     {
       PORT: '3003',
       PAYMENTS_DB_URL: `jdbc:postgresql://localhost:5432/${PAYMENTS_DB}`,
-      PAYMENTS_DB_USER: 'medigrant_payments',
-      PAYMENTS_DB_PASSWORD: 'medigrant_payments_dev',
+      PAYMENTS_DB_USER: 'clinq_payments',
+      PAYMENTS_DB_PASSWORD: 'clinq_payments_dev',
       STRIPE_SECRET_KEY: '',
       STRIPE_WEBHOOK_SECRET: 'whsec_e2e',
       STRIPE_PRO_PRICE_ID: 'price_e2e',
@@ -95,10 +95,10 @@ export default async function globalSetup(): Promise<void> {
   });
   await waitForLog('notifications', /Notifications worker started/);
 
-  start('admin', 'pnpm --filter @medigrant/admin exec vite --host 0.0.0.0 --port 5173 --strictPort', REPO, { VITE_PAYMENTS_URL: `${URLS.payments}/api/payments` });
+  start('admin', 'pnpm --filter @clinq/admin exec vite --host 0.0.0.0 --port 5173 --strictPort', REPO, { VITE_PAYMENTS_URL: `${URLS.payments}/api/payments` });
   await waitForHttp(URLS.admin);
 
-  start('patient', 'pnpm --filter @medigrant/patient exec next dev --port 4000 -H 0.0.0.0', REPO, { NEXT_PUBLIC_API_URL: URLS.api, NEXT_PUBLIC_PAYMENTS_URL: `${URLS.payments}/api/payments` });
+  start('patient', 'pnpm --filter @clinq/patient exec next dev --port 4000 -H 0.0.0.0', REPO, { NEXT_PUBLIC_API_URL: URLS.api, NEXT_PUBLIC_PAYMENTS_URL: `${URLS.payments}/api/payments` });
   await waitForHttp(URLS.patient, 300_000);
 
   // 6. Records the tests depend on. Riverside is a Pro hospital in both the API and the payments service, with paid invoices.

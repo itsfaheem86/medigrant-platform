@@ -1,6 +1,6 @@
 # Deploy from scratch: start to finish
 
-How to deploy Medigrant to an AWS account that has none of its infrastructure, with the frontends on Cloudflare.
+How to deploy Clinq to an AWS account that has none of its infrastructure, with the frontends on Cloudflare.
 For the reasoning behind each part, see `docs/deployment-guide.md`.
 
 Account `622946927887`, region `ap-southeast-2` (Sydney). Domain `itsfaheem.com`.
@@ -44,10 +44,10 @@ aws sesv2 list-email-identities --region ap-southeast-1 --query "EmailIdentities
 aws sesv2 get-account --region ap-southeast-1 --query ProductionAccessEnabled
 ```
 
-- **`medigrant-dev` user listed:** Terraform will fail with `EntityAlreadyExists`, because it creates that user.
+- **`clinq-dev` user listed:** Terraform will fail with `EntityAlreadyExists`, because it creates that user.
   Bring it under Terraform after the `terraform init` in part 4:
-  `terraform import aws_iam_user.dev_s3 medigrant-dev`
-- **Certificate for `medigrant-api.itsfaheem.com` listed as `ISSUED`:** keep its ARN and skip the request in part 5.
+  `terraform import aws_iam_user.dev_s3 clinq-dev`
+- **Certificate for `clinq-api.itsfaheem.com` listed as `ISSUED`:** keep its ARN and skip the request in part 5.
 - **`itsfaheem.com` not verified in SES:** email will not send until it is. The rest of the deploy still works.
 - **`ProductionAccessEnabled` is false:** email only reaches verified addresses.
 
@@ -87,7 +87,7 @@ CodeBuild and CodePipeline. It costs about $300 a month from this point on.
 keys as they expire. Add this to `~/.aws/config` once:
 
 ```ini
-[profile medigrant-tf]
+[profile clinq-tf]
 credential_process = aws configure export-credentials --profile default --format process
 region = ap-southeast-2
 ```
@@ -97,7 +97,7 @@ Then, in the terminal that runs the apply:
 ```powershell
 aws login --region ap-southeast-2
 Remove-Item Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY, Env:AWS_SESSION_TOKEN -ErrorAction SilentlyContinue
-$env:AWS_PROFILE = "medigrant-tf"
+$env:AWS_PROFILE = "clinq-tf"
 aws sts get-caller-identity
 terraform apply tfplan
 ```
@@ -115,7 +115,7 @@ terraform output db_endpoints
 CodePipeline may show a failed first run, because the GitHub connection is not approved yet. Ignore it.
 
 **Approve the GitHub connection.** In the AWS console, go to Developer Tools, Settings, Connections, and open
-`medigrant-github`. Choose **Update pending connection** and authorize GitHub for `itsfaheem86/medigrant-platform`.
+`clinq-github`. Choose **Update pending connection** and authorize GitHub for `itsfaheem86/clinq-platform`.
 It should show `Available`.
 
 ## 5. Certificate and repository settings
@@ -123,7 +123,7 @@ It should show `Available`.
 **Certificate.** Skip the request if part 2 found an issued one.
 
 ```powershell
-aws acm request-certificate --region ap-southeast-2 --domain-name medigrant-api.itsfaheem.com --validation-method DNS
+aws acm request-certificate --region ap-southeast-2 --domain-name clinq-api.itsfaheem.com --validation-method DNS
 aws acm describe-certificate --region ap-southeast-2 --certificate-arn <ARN> --query "Certificate.DomainValidationOptions[0].ResourceRecord"
 ```
 
@@ -148,7 +148,7 @@ These are one-time steps, and the pipeline does none of them.
 
 ```powershell
 cd <repository root>
-aws eks update-kubeconfig --region ap-southeast-2 --name medigrant
+aws eks update-kubeconfig --region ap-southeast-2 --name clinq
 kubectl get nodes                    # two nodes, Ready
 ```
 
@@ -157,9 +157,9 @@ kubectl get nodes                    # two nodes, Ready
 ```powershell
 helm repo add eks https://aws.github.io/eks-charts
 helm repo update eks
-$vpc = aws ec2 describe-vpcs --filters Name=tag:Name,Values=medigrant-vpc --query "Vpcs[0].VpcId" --output text
+$vpc = aws ec2 describe-vpcs --filters Name=tag:Name,Values=clinq-vpc --query "Vpcs[0].VpcId" --output text
 helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller -n kube-system `
-  --set clusterName=medigrant --set serviceAccount.create=true `
+  --set clusterName=clinq --set serviceAccount.create=true `
   --set serviceAccount.name=aws-load-balancer-controller `
   --set region=ap-southeast-2 --set vpcId=$vpc
 kubectl -n kube-system rollout status deploy/aws-load-balancer-controller
@@ -171,11 +171,11 @@ kubectl -n kube-system rollout status deploy/aws-load-balancer-controller
 ```powershell
 kubectl apply -f infra\production\k8s\base\namespace.yaml
 curl.exe -sSL -o rds-ca.pem https://truststore.pki.rds.amazonaws.com/ap-southeast-2/ap-southeast-2-bundle.pem
-kubectl -n medigrant create configmap rds-ca --from-file=global-bundle.pem=rds-ca.pem
+kubectl -n clinq create configmap rds-ca --from-file=global-bundle.pem=rds-ca.pem
 Remove-Item rds-ca.pem
 ```
 
-**Application secret.** The manifests read 14 keys from the Kubernetes secret `medigrant-secrets`. A missing key stops
+**Application secret.** The manifests read 14 keys from the Kubernetes secret `clinq-secrets`. A missing key stops
 that pod from starting. This block reads the generated database passwords from AWS and prompts for the rest, so no
 value lands in a file. Do not paste your keys into a script you save.
 
@@ -213,16 +213,16 @@ $stripePro = Read-Host 'STRIPE_PRO_PRICE_ID'
 $sesId     = Read-Host 'SES_ACCESS_KEY_ID'
 $sesKey    = Read-Host 'SES_SECRET_ACCESS_KEY'
 
-kubectl -n medigrant create secret generic medigrant-secrets `
-  --from-literal=DATABASE_URL="postgresql://medigrant_admin:$core@$($db.core):5432/medigrant?$ssl" `
-  --from-literal=DATABASE_APP_URL="postgresql://medigrant_app:$appPw@$($db.core):5432/medigrant?$ssl" `
+kubectl -n clinq create secret generic clinq-secrets `
+  --from-literal=DATABASE_URL="postgresql://clinq_admin:$core@$($db.core):5432/clinq?$ssl" `
+  --from-literal=DATABASE_APP_URL="postgresql://clinq_app:$appPw@$($db.core):5432/clinq?$ssl" `
   --from-literal=APP_DB_PASSWORD="$appPw" `
   --from-literal=JWT_SECRET="$jwt" `
   --from-literal=ANTHROPIC_API_KEY="$anthropic" `
-  --from-literal=PAYMENTS_DB_URL="jdbc:postgresql://$($db.payments):5432/medigrant_payments?sslmode=require" `
-  --from-literal=PAYMENTS_DB_USER="medigrant_payments" `
+  --from-literal=PAYMENTS_DB_URL="jdbc:postgresql://$($db.payments):5432/clinq_payments?sslmode=require" `
+  --from-literal=PAYMENTS_DB_USER="clinq_payments" `
   --from-literal=PAYMENTS_DB_PASSWORD="$payRaw" `
-  --from-literal=NOTIFICATIONS_DATABASE_URL="postgresql://medigrant_notifications:$notif@$($db.notifications):5432/medigrant_notifications?$ssl" `
+  --from-literal=NOTIFICATIONS_DATABASE_URL="postgresql://clinq_notifications:$notif@$($db.notifications):5432/clinq_notifications?$ssl" `
   --from-literal=STRIPE_SECRET_KEY="$stripeKey" `
   --from-literal=STRIPE_WEBHOOK_SECRET="$stripeWh" `
   --from-literal=STRIPE_PRO_PRICE_ID="$stripePro" `
@@ -233,7 +233,7 @@ kubectl -n medigrant create secret generic medigrant-secrets `
 Check it without printing values. It should show 14:
 
 ```powershell
-(kubectl -n medigrant get secret medigrant-secrets -o json | ConvertFrom-Json).data.PSObject.Properties.Name.Count
+(kubectl -n clinq get secret clinq-secrets -o json | ConvertFrom-Json).data.PSObject.Properties.Name.Count
 ```
 
 ## 7. Release the backend
@@ -247,7 +247,7 @@ git tag backend-v1.0.5
 git push origin backend-v1.0.5
 ```
 
-Watch `medigrant-backend` in the CodePipeline console. The build pushes five images to ECR, runs both migrations,
+Watch `clinq-backend` in the CodePipeline console. The build pushes five images to ECR, runs both migrations,
 applies the services and ingress, waits for the rollouts, and then polls the public health URL for five minutes.
 
 **On a first deploy, the health check needs part 8 done while the build is running.** The load balancer only exists
@@ -258,14 +258,14 @@ once the build reaches the ingress, so keep part 8 ready.
 As soon as the address appears:
 
 ```powershell
-kubectl -n medigrant get ingress medigrant -w
+kubectl -n clinq get ingress clinq -w
 ```
 
-In Cloudflare, add or update `CNAME medigrant-api` to that address, as **DNS only**. An older record may still point at
+In Cloudflare, add or update `CNAME clinq-api` to that address, as **DNS only**. An older record may still point at
 the deleted load balancer, so check it.
 
 If the build fails only at the final health check, the services are already running. Check
-`https://medigrant-api.itsfaheem.com/api/health` by hand. Do not press Retry on the same commit: the image tag is the
+`https://clinq-api.itsfaheem.com/api/health` by hand. Do not press Retry on the same commit: the image tag is the
 commit ID and ECR tags are immutable, so a rebuild will probably fail at `docker push`.
 
 ## 9. Release the frontends
@@ -274,7 +274,7 @@ The API address is baked into each build and has not changed, so the frontends o
 is back. Tag them to ship the latest code:
 
 ```powershell
-npx wrangler pages project list      # expect medigrant-admin and medigrant-chat
+npx wrangler pages project list      # expect clinq-admin and clinq-chat
 git tag admin-v0.1.9;   git push origin admin-v0.1.9
 git tag patient-v0.1.1; git push origin patient-v0.1.1
 git tag chat-v0.1.1;    git push origin chat-v0.1.1
@@ -288,7 +288,7 @@ The repository needs the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_
 Cash bookings work without this.
 
 1. In the Stripe dashboard, under Developers, Webhooks, make sure there is an endpoint for
-   `https://medigrant-api.itsfaheem.com/api/billing/webhook` with these events: `checkout.session.completed`,
+   `https://clinq-api.itsfaheem.com/api/billing/webhook` with these events: `checkout.session.completed`,
    `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `customer.subscription.updated`,
    `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `account.updated`.
 2. Put its signing secret in the Kubernetes secret, then restart payments:
@@ -297,20 +297,20 @@ Cash bookings work without this.
    $wh = Read-Host 'Signing secret'
    $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($wh))
    '{"data":{"STRIPE_WEBHOOK_SECRET":"' + $b64 + '"}}' | Set-Content patch.json -Encoding ascii
-   kubectl -n medigrant patch secret medigrant-secrets --patch-file patch.json
+   kubectl -n clinq patch secret clinq-secrets --patch-file patch.json
    Remove-Item patch.json
-   kubectl -n medigrant rollout restart deploy/payments
+   kubectl -n clinq rollout restart deploy/payments
    ```
 3. Each hospital connects Stripe in the admin portal: Billing, Patient payments, Connect Stripe.
 
 ## 11. Verify and recreate the data
 
 ```powershell
-curl.exe https://medigrant-api.itsfaheem.com/api/health              # {"status":"ok"}
-curl.exe https://medigrant-api.itsfaheem.com/api/patient/doctors
-curl.exe -s -o NUL -w "%{http_code}`n" https://medigrant-patient.itsfaheem.com/doctors
-curl.exe -s -o NUL -w "%{http_code}`n" https://medigrant-admin.itsfaheem.com/login
-kubectl -n medigrant get pods
+curl.exe https://clinq-api.itsfaheem.com/api/health              # {"status":"ok"}
+curl.exe https://clinq-api.itsfaheem.com/api/patient/doctors
+curl.exe -s -o NUL -w "%{http_code}`n" https://clinq-patient.itsfaheem.com/doctors
+curl.exe -s -o NUL -w "%{http_code}`n" https://clinq-admin.itsfaheem.com/login
+kubectl -n clinq get pods
 ```
 
 The databases are new and empty, so the doctors list starts empty, and old logins and hospitals are gone. Migrations

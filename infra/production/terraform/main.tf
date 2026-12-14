@@ -1,4 +1,4 @@
-# Medigrant AWS infrastructure: VPC, EKS, RDS PostgreSQL, ECR, and an application secret.
+# Clinq AWS infrastructure: VPC, EKS, RDS PostgreSQL, ECR, and an application secret.
 # Validated with `terraform validate` and `terraform plan` against the sandbox account (ap-southeast-2).
 # Run `terraform plan` before any apply. The EKS and VPC resources are not applied yet. Target storage, cloudfront
 # and iam resources to change only those.
@@ -26,7 +26,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      project    = "medigrant"
+      project    = "clinq"
       managed_by = "terraform"
     }
   }
@@ -136,8 +136,8 @@ resource "aws_db_subnet_group" "db" {
 locals {
   databases = {
     core          = { name = var.db_name, user = var.db_username }
-    payments      = { name = "medigrant_payments", user = "medigrant_payments" }
-    notifications = { name = "medigrant_notifications", user = "medigrant_notifications" }
+    payments      = { name = "clinq_payments", user = "clinq_payments" }
+    notifications = { name = "clinq_notifications", user = "clinq_notifications" }
   }
 }
 
@@ -172,7 +172,7 @@ resource "aws_db_instance" "service" {
 # ---- Registry: one ECR repository per image ----
 # Image tags are immutable, so a tag can never be pushed over. Each push is scanned for known vulnerabilities.
 resource "aws_ecr_repository" "images" {
-  for_each = toset(["medigrant-api", "medigrant-migrate", "medigrant-notifications", "medigrant-notifications-migrate", "medigrant-payments"])
+  for_each = toset(["clinq-api", "clinq-migrate", "clinq-notifications", "clinq-notifications-migrate", "clinq-payments"])
 
   name                 = each.key
   image_tag_mutability = "IMMUTABLE"
@@ -187,5 +187,5 @@ resource "aws_ecr_repository" "images" {
 # so they never appear in state. The Kubernetes secret is synced from this one.
 resource "aws_secretsmanager_secret" "app" {
   name        = "${var.cluster_name}/app"
-  description = "Medigrant application secrets. Set the values with the AWS console or CLI."
+  description = "Clinq application secrets. Set the values with the AWS console or CLI."
 }

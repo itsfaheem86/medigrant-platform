@@ -25,7 +25,7 @@ import { SlugHint, type SlugStatus } from '@/features/auth/components/slug-hint'
 
 // Drafts survive a refresh. They are kept in sessionStorage, which clears when the tab closes.
 // The password is never stored. Once the account exists, the setup token is stored so the plan step can finish.
-const DRAFT_KEY = 'medigrant.register-draft';
+const DRAFT_KEY = 'clinq.register-draft';
 
 type Setup = { hospitalId: string; setupToken: string };
 type Draft = { step: number; values: Partial<Omit<FormValues, 'password'>>; setup?: Setup };

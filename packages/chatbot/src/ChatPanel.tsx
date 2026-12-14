@@ -17,7 +17,7 @@ type Saved = { display: Display[]; history: ChatMessage[]; proposal: Proposal | 
 const freshState = (): Saved => ({ display: [{ role: 'assistant', content: GREETING }], history: [], proposal: null });
 
 // One saved conversation per chat widget, so a hospital's embed and the patient site never share a chat.
-const storageKey = (apiBase: string, hospitalKey?: string) => `medigrant-chat:${apiBase}:${hospitalKey ?? 'marketplace'}`;
+const storageKey = (apiBase: string, hospitalKey?: string) => `clinq-chat:${apiBase}:${hospitalKey ?? 'marketplace'}`;
 
 // Storage can be blocked or full. The chat still works then, it just does not remember.
 function loadState(key: string): Saved | null {

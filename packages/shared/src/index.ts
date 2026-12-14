@@ -1,4 +1,4 @@
-// Values the admin portal and the patient site both use. Import from '@medigrant/shared'.
+// Values the admin portal and the patient site both use. Import from '@clinq/shared'.
 // The API builds to CommonJS with Nest and keeps its own copy of the slug rule (src/doctors/slug.ts). If you change
 // a rule here, change it there too.
 

@@ -1,5 +1,5 @@
 {
-  "name": "@medigrant/e2e",
+  "name": "@clinq/e2e",
   "private": true,
   "description": "End-to-end tests for the whole platform: the API, the payments service, the notifications worker, the admin app, and the patient site.",
   "scripts": {

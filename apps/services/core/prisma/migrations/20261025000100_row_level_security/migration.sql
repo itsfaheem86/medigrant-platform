@@ -4,7 +4,7 @@
 --   app.role         owner | staff | public | registration | booking
 --   app.hospital_id the hospital the request is acting for (staff, registration, booking)
 --
--- The app connects as medigrant_app, which owns no tables and lacks BYPASSRLS,
+-- The app connects as clinq_app, which owns no tables and lacks BYPASSRLS,
 -- so these policies apply. Migrations and seeds run as the table owner, which bypasses RLS.
 
 CREATE OR REPLACE FUNCTION app_role() RETURNS text
@@ -141,8 +141,8 @@ CREATE POLICY subscription_registration ON "Subscription" FOR INSERT
   WITH CHECK (app_role() = 'registration' AND "hospitalId" = app_hospital_id());
 
 -- Grants for the application role
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO medigrant_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO clinq_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO medigrant_app;
-GRANT EXECUTE ON FUNCTION doctor_busy_intervals(text, timestamptz, timestamptz) TO medigrant_app;
-GRANT EXECUTE ON FUNCTION staff_login_lookup(text) TO medigrant_app;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO clinq_app;
+GRANT EXECUTE ON FUNCTION doctor_busy_intervals(text, timestamptz, timestamptz) TO clinq_app;
+GRANT EXECUTE ON FUNCTION staff_login_lookup(text) TO clinq_app;

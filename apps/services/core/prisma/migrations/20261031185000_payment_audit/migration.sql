@@ -41,4 +41,4 @@ CREATE POLICY payment_audit_insert ON "PaymentAudit" FOR INSERT
   WITH CHECK (app_role() = 'owner' OR (app_role() = 'staff' AND "hospitalId" = app_hospital_id()));
 
 -- No UPDATE or DELETE policy exists, so RLS refuses both. The revoke makes the rule explicit even if a policy is added later.
-REVOKE UPDATE, DELETE ON "PaymentAudit" FROM medigrant_app;
+REVOKE UPDATE, DELETE ON "PaymentAudit" FROM clinq_app;

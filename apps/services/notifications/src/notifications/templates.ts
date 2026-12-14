@@ -50,7 +50,7 @@ export function renderHtml(layout: Layout): string {
     <tr><td align="center">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden;">
         <tr><td style="background:linear-gradient(135deg,#0f766e,#0e7490);padding:26px 32px;">
-          <div style="font-size:20px;font-weight:700;color:#ffffff;letter-spacing:-.01em;">Medigrant</div>
+          <div style="font-size:20px;font-weight:700;color:#ffffff;letter-spacing:-.01em;">Clinq</div>
         </td></tr>
         <tr><td style="padding:32px;">
           <h1 style="margin:0 0 18px;font-size:22px;line-height:1.3;color:#0f172a;">${escape(layout.title)}</h1>
@@ -60,7 +60,7 @@ export function renderHtml(layout: Layout): string {
           ${footnote}
         </td></tr>
         <tr><td style="padding:20px 32px;background:#f8fafc;border-top:1px solid #e2e8f0;">
-          <p style="margin:0;font-size:12px;line-height:1.6;color:#94a3b8;">You are receiving this because of an appointment or account action on Medigrant. Please do not reply to this email.</p>
+          <p style="margin:0;font-size:12px;line-height:1.6;color:#94a3b8;">You are receiving this because of an appointment or account action on Clinq. Please do not reply to this email.</p>
         </td></tr>
       </table>
     </td></tr>
@@ -76,7 +76,7 @@ export function renderText(layout: Layout): string {
   if (layout.details) lines.push('');
   if (layout.button) lines.push(`${layout.button.label}: ${layout.button.url}`, '');
   if (layout.footnote) lines.push(layout.footnote, '');
-  lines.push('Medigrant. Please do not reply to this email.');
+  lines.push('Clinq. Please do not reply to this email.');
   return lines.join('\n');
 }
 
@@ -95,7 +95,7 @@ export type BookingData = {
 
 export function passwordResetLayout(data: { link: string }): Layout {
   return {
-    subject: "Reset your Medigrant password",
+    subject: "Reset your Clinq password",
     preheader: "Choose a new password. The link works once and expires in one hour.",
     title: "Reset your password",
     paragraphs: ["We received a request to reset your password. Use the button below to choose a new one."],

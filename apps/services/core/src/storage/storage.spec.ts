@@ -17,7 +17,7 @@ const config = (values: Record<string, string>) => ({
 });
 
 const env = {
-  S3_BUCKET: 'medigrant-public',
+  S3_BUCKET: 'clinq-public',
   S3_REGION: 'us-east-1',
   S3_ACCESS_KEY_ID: 'AKIATESTONLY',
   S3_SECRET_ACCESS_KEY: 'test-secret-only',
@@ -34,7 +34,7 @@ describe('StorageService presigned photo uploads', () => {
     expect(presigned.key.startsWith(`doctors/${doctorId}/`)).toBe(true);
     expect(presigned.key.endsWith('.png')).toBe(true);
     expect(presigned.maxBytes).toBe(PHOTO_MAX_BYTES);
-    expect(presigned.url).toContain('medigrant-public');
+    expect(presigned.url).toContain('clinq-public');
 
     const policy = JSON.parse(Buffer.from(presigned.fields.Policy, 'base64').toString('utf8'));
     expect(policy.conditions).toEqual(

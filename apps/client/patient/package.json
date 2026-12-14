@@ -1,5 +1,5 @@
 {
-  "name": "@medigrant/patient",
+  "name": "@clinq/patient",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^6.0.0",
-    "@medigrant/chatbot": "workspace:*",
+    "@clinq/chatbot": "workspace:*",
     "@tanstack/react-query": "^5.104.5",
     "agora-rtc-sdk-ng": "4.24.9",
     "class-variance-authority": "^0.7.1",

@@ -24,7 +24,7 @@ async function bootstrap() {
 
   const document = SwaggerModule.createDocument(
     app,
-    new DocumentBuilder().setTitle('Medigrant API').setVersion('0.1.0').build(),
+    new DocumentBuilder().setTitle('Clinq API').setVersion('0.1.0').build(),
   );
   SwaggerModule.setup('api/docs', app, document);
 

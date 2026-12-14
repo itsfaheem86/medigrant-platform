@@ -5,7 +5,7 @@
 // Every login gets its own random password. The passwords are appended to the gitignored owner-credentials.txt at the
 // repo root. Local development only. Never run this against a deployed database.
 //
-// Run: pnpm --filter @medigrant/api exec tsx prisma/seed-free-hospitals.ts
+// Run: pnpm --filter @clinq/api exec tsx prisma/seed-free-hospitals.ts
 import 'dotenv/config';
 import { randomBytes } from 'crypto';
 import { appendFileSync } from 'fs';

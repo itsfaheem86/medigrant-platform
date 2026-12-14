@@ -81,7 +81,7 @@ export class AuthService {
         });
       }
       if (hospital?.status === 'suspended') {
-        throw new ForbiddenException('This hospital has been suspended. Contact Medigrant.');
+        throw new ForbiddenException('This hospital has been suspended. Contact Clinq.');
       }
       if (!hospital || hospital.status !== 'active') {
         throw new ForbiddenException('This hospital is waiting for payment. Finish checkout to activate it.');

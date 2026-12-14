@@ -86,5 +86,5 @@ export function navItemForPath(pathname: string): NavItem | undefined {
 export function titleForPath(pathname: string): string {
   // Pages reached from a list rather than the sidebar, such as a single visit.
   if (pathname.startsWith('/visits/')) return 'Visit';
-  return navItemForPath(pathname)?.title ?? 'Medigrant';
+  return navItemForPath(pathname)?.title ?? 'Clinq';
 }

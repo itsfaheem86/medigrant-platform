@@ -1,5 +1,5 @@
-# Build from the repo root:  docker build -f infra/production/docker/api.Dockerfile --target api -t medigrant-api .
-# Migrations:                docker build -f infra/production/docker/api.Dockerfile --target migrate -t medigrant-migrate .
+# Build from the repo root:  docker build -f infra/production/docker/api.Dockerfile --target api -t clinq-api .
+# Migrations:                docker build -f infra/production/docker/api.Dockerfile --target migrate -t clinq-migrate .
 #
 # Stages: base (Node + pnpm) -> deps (install) -> build (compile, prune) -> api (runtime image), and deps -> migrate.
 # Only the api and migrate targets are used. The CodeBuild project builds both.
@@ -18,9 +18,9 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS build
 # Prisma reads these to generate the client, which does not connect. Placeholders only; the real values come from Kubernetes.
 ENV DATABASE_URL=postgresql://build:build@localhost:5432/build DATABASE_APP_URL=postgresql://build:build@localhost:5432/build
-RUN pnpm --filter @medigrant/api exec prisma generate \
- && pnpm --filter @medigrant/api build \
- && pnpm --filter @medigrant/api deploy --prod --legacy /out
+RUN pnpm --filter @clinq/api exec prisma generate \
+ && pnpm --filter @clinq/api build \
+ && pnpm --filter @clinq/api deploy --prod --legacy /out
 
 # Runtime image: compiled API plus production dependencies only. No dev tools, and no source code.
 FROM node:22-alpine AS api

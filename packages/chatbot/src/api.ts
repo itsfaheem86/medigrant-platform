@@ -1,4 +1,4 @@
-// Shapes returned by the Medigrant API. Kept by hand here; the generated shared types come later.
+// Shapes returned by the Clinq API. Kept by hand here; the generated shared types come later.
 export type ChatRole = 'user' | 'assistant';
 
 export type ChatMessage = { role: ChatRole; content: string };

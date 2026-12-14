@@ -163,9 +163,9 @@ export function HospitalProfilePage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">{`<script src="https://medigrant-chat.pages.dev/medigrant-chat.js"
+          <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">{`<script src="https://clinq-chat.pages.dev/clinq-chat.js"
   data-hospital-key="${hospital.publicKey}"
-  data-api="https://medigrant-api.itsfaheem.com/api"></script>`}</pre>
+  data-api="https://clinq-api.itsfaheem.com/api"></script>`}</pre>
 
           <div className="space-y-2">
             <Label htmlFor="origins">Websites allowed to show the assistant (one per line)</Label>

@@ -32,7 +32,7 @@ export function LoginPage() {
           <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-white/15 shadow-lg ring-1 ring-white/30">
             <Globe2 className="size-6" />
           </div>
-          <h1 className="text-3xl font-semibold tracking-tight">Medigrant</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">Clinq</h1>
           <p className="mt-2 text-white/85">Sign in to run your clinic</p>
         </div>
       </header>
@@ -94,7 +94,7 @@ export function LoginPage() {
         </div>
 
         <p className="mt-6 text-center text-sm text-muted-foreground">
-          New to Medigrant?{' '}
+          New to Clinq?{' '}
           <Link to="/register" className="font-medium text-foreground underline-offset-4 hover:underline">
             Register your hospital
           </Link>

@@ -4,7 +4,7 @@
 // subscription or payment in the API database are then known to the payments service, so their later Stripe events
 // are applied and not ignored. Running it again is safe: rows that already exist are left as they are.
 //
-//   API_DATABASE_URL=postgresql://...medigrant  PAYMENTS_DATABASE_URL=postgresql://...medigrant_payments \
+//   API_DATABASE_URL=postgresql://...clinq  PAYMENTS_DATABASE_URL=postgresql://...clinq_payments \
 //     node scripts/backfill-billing.js
 //
 // Use the superuser (or owner) URL for the API database, which can read every row. The payments URL must belong to the

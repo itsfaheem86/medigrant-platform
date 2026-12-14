@@ -10,10 +10,10 @@ services:
     # Postgres 16 with pgvector, for the Q&A retrieval. Same major version, so the existing data volume is kept.
     image: pgvector/pgvector:pg16
     environment:
-      # Superuser for local development. The API connects as medigrant_app, created by the init script.
-      POSTGRES_USER: medigrant
-      POSTGRES_PASSWORD: medigrant_dev
-      POSTGRES_DB: medigrant
+      # Superuser for local development. The API connects as clinq_app, created by the init script.
+      POSTGRES_USER: clinq
+      POSTGRES_PASSWORD: clinq_dev
+      POSTGRES_DB: clinq
     ports:
       - "5432:5432"
     volumes:

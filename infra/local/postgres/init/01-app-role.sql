@@ -3,9 +3,9 @@
 
 -- Application role. It owns no tables and does not bypass RLS, so row-level
 -- security applies to every query the API runs. Migrations and seeds use the
--- `medigrant` superuser from docker-compose.
+-- `clinq` superuser from docker-compose.
 -- The password is a development value. The real one lives in Secrets Manager (see docs/deployment-guide.md).
-CREATE ROLE medigrant_app LOGIN PASSWORD 'medigrant_app_dev' NOBYPASSRLS;
--- Lets the role connect to the medigrant database and use the public schema. It gets no table rights here; migrations grant those.
-GRANT CONNECT ON DATABASE medigrant TO medigrant_app;
-GRANT USAGE ON SCHEMA public TO medigrant_app;
+CREATE ROLE clinq_app LOGIN PASSWORD 'clinq_app_dev' NOBYPASSRLS;
+-- Lets the role connect to the clinq database and use the public schema. It gets no table rights here; migrations grant those.
+GRANT CONNECT ON DATABASE clinq TO clinq_app;
+GRANT USAGE ON SCHEMA public TO clinq_app;

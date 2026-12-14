@@ -1,5 +1,5 @@
 // End-to-end checks against a running API with the seeded database.
-// Run with:  E2E_API_URL=http://localhost:3001/api pnpm --filter @medigrant/api test -- e2e
+// Run with:  E2E_API_URL=http://localhost:3001/api pnpm --filter @clinq/api test -- e2e
 // Chat steps need the stand-in model: ANTHROPIC_BASE_URL pointing at a server that follows the
 // script used by the test suite (see docs in CLAUDE.md). Without E2E_API_URL the suite is skipped.
 const BASE = process.env.E2E_API_URL;
@@ -54,7 +54,7 @@ async function login(email: string): Promise<string> {
   return res.cookie;
 }
 
-describeLive('Medigrant end to end (live API)', () => {
+describeLive('Clinq end to end (live API)', () => {
   let doctorId: string;
   let doctorSlug: string;
   let riversideDoctorId: string;
@@ -295,7 +295,7 @@ describeLive('Medigrant end to end (live API)', () => {
 
   describe('owner platform', () => {
     it('suspends a hospital so its staff cannot sign in, then reactivates it', async () => {
-      const owner = await login('owner@medigrant.test');
+      const owner = await login('owner@clinq.test');
       const hospitals = await call('GET', '/platform/hospitals', { cookie: owner });
       const riverside = hospitals.body.find((h: any) => h.slug === 'riverside-medical');
 

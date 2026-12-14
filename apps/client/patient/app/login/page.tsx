@@ -35,7 +35,7 @@ export default function PatientLoginPage() {
       subtitle="See your appointments and manage them in one place."
       footer={
         <>
-          New to Medigrant? <TextLink href="/register">Create an account</TextLink>
+          New to Clinq? <TextLink href="/register">Create an account</TextLink>
         </>
       }
     >

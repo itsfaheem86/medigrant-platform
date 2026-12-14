@@ -123,7 +123,7 @@ export class BookingsService {
             patientId,
             visitType,
             // An unguessable room name. The patient joins through the account, once the doctor accepts.
-            videoRoom: visitType === 'video' ? `medigrant-${randomBytes(12).toString('hex')}` : null,
+            videoRoom: visitType === 'video' ? `clinq-${randomBytes(12).toString('hex')}` : null,
             // A guest has no account to join from, so the join link in the email is the way in. It opens without a
             // doctor's approval, within the join window. Account bookings still wait for the doctor.
             videoAcceptedAt: visitType === 'video' && !patientId ? new Date() : null,

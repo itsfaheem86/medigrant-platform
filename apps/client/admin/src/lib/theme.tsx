@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 type Theme = 'light' | 'dark';
 
-const STORAGE_KEY = 'medigrant-theme';
+const STORAGE_KEY = 'clinq-theme';
 
 // Reads the saved choice. Falls back to the OS setting when storage is blocked.
 function initialTheme(): Theme {

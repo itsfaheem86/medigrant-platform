@@ -1,4 +1,4 @@
-# Build from the repo root:  docker build -f infra/production/docker/payments.Dockerfile --target payments -t medigrant-payments .
+# Build from the repo root:  docker build -f infra/production/docker/payments.Dockerfile --target payments -t clinq-payments .
 #
 # Two stages: a JDK build stage that makes the jar, then a smaller JRE runtime stage. This is a Java service, so it does not
 # use the Node base images the other Dockerfiles use.

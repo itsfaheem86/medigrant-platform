@@ -1,6 +1,6 @@
 import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, Length, Matches } from 'class-validator';
 
-// Currencies a hospital can charge in. All are ones Stripe settles in the regions Medigrant serves.
+// Currencies a hospital can charge in. All are ones Stripe settles in the regions Clinq serves.
 export const HOSPITAL_CURRENCIES = ['usd', 'aud', 'nzd', 'cad', 'gbp', 'eur', 'sgd', 'inr'] as const;
 
 // The hospital's name, address and timezone. The timezone is checked in the service against the IANA list.

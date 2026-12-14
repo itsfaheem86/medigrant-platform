@@ -1,5 +1,5 @@
 // Development seed. Resets the tables, then loads two active hospitals (Free and Pro),
-// one pending hospital, the Medigrant owner, staff logins, doctors and working hours.
+// one pending hospital, the Clinq owner, staff logins, doctors and working hours.
 // Runs as the superuser (DATABASE_URL), so RLS does not apply.
 //
 // Demo password for every seeded login: Demo-Pass-123 (local only, never deploy this).
@@ -58,8 +58,8 @@ async function main() {
   await prisma.staff.create({
     data: {
       role: 'owner',
-      name: 'Medigrant Owner',
-      email: 'owner@medigrant.test',
+      name: 'Clinq Owner',
+      email: 'owner@clinq.test',
       passwordHash,
       hospitalId: null,
     },
@@ -168,8 +168,8 @@ async function main() {
   await prisma.qaEntry.create({
     data: {
       hospitalId: null,
-      question: 'What is Medigrant?',
-      answer: 'Medigrant is a platform where hospitals list their doctors and patients book appointments online.',
+      question: 'What is Clinq?',
+      answer: 'Clinq is a platform where hospitals list their doctors and patients book appointments online.',
     },
   });
   await prisma.qaEntry.create({

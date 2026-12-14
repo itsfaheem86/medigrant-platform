@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 const geist = Geist({ subsets: ['latin'], variable: '--font-sans' });
 
 export const metadata: Metadata = {
-  title: 'Medigrant | Book a doctor',
+  title: 'Clinq | Book a doctor',
   description: 'Find a doctor across partner hospitals and book an appointment online.',
 };
 

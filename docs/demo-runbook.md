@@ -1,30 +1,30 @@
-# Medigrant demo runbook
+# Clinq demo runbook
 
 Use this on the day. The script is about 30 minutes. Times are a guide.
 
 ## 1. Before the demo (15 minutes, the morning of)
 
-- [ ] Sign in to AWS (`aws login`) and check the cluster: `kubectl -n medigrant get pods` (all `Running`, `1/1`).
-- [ ] Check the API: `https://medigrant-api.itsfaheem.com/api/health` returns `{"status":"ok"}`.
-- [ ] Check the sites: the patient site `https://medigrant-patient.itsfaheem.com/doctors`, the admin portal
-      `https://medigrant-admin.itsfaheem.com/login`, and the clinic page with the chat widget (below) all load.
+- [ ] Sign in to AWS (`aws login`) and check the cluster: `kubectl -n clinq get pods` (all `Running`, `1/1`).
+- [ ] Check the API: `https://clinq-api.itsfaheem.com/api/health` returns `{"status":"ok"}`.
+- [ ] Check the sites: the patient site `https://clinq-patient.itsfaheem.com/doctors`, the admin portal
+      `https://clinq-admin.itsfaheem.com/login`, and the clinic page with the chat widget (below) all load.
 - [ ] Sign in to the admin portal and to the patient site once. A cold start can take a few seconds.
 - [ ] If Stripe is part of the demo: Connect is finished for Riverside, and the webhook is set. Otherwise say
       card payment is in test mode and show "pay at the hospital" instead.
 - [ ] Have a backup: the local stack starts with `scripts\dev-stack.ps1` (needs Docker Desktop). Use it if the
       cloud is down.
-- [ ] Open these tabs: the patient site, the admin portal, the Stripe test dashboard, `docs/medigrant-architecture.html`
-      (or the shared page), and the API docs at `https://medigrant-api.itsfaheem.com/api/docs` if it is enabled.
+- [ ] Open these tabs: the patient site, the admin portal, the Stripe test dashboard, `docs/clinq-architecture.html`
+      (or the shared page), and the API docs at `https://clinq-api.itsfaheem.com/api/docs` if it is enabled.
 
 ## 2. Addresses and logins
 
 | What | Address |
 |---|---|
-| Patient site | `https://medigrant-patient.itsfaheem.com` |
-| Admin portal | `https://medigrant-admin.itsfaheem.com` |
-| API health | `https://medigrant-api.itsfaheem.com/api/health` |
-| Chat widget script | `https://medigrant-chat.itsfaheem.com/medigrant-chat.js` |
-| Architecture diagram | `docs/medigrant-architecture.html` in the repo, or the shared artifact link |
+| Patient site | `https://clinq-patient.itsfaheem.com` |
+| Admin portal | `https://clinq-admin.itsfaheem.com` |
+| API health | `https://clinq-api.itsfaheem.com/api/health` |
+| Chat widget script | `https://clinq-chat.itsfaheem.com/clinq-chat.js` |
+| Architecture diagram | `docs/clinq-architecture.html` in the repo, or the shared artifact link |
 
 Demo accounts (password for all: `Demo-Pass-123`):
 
@@ -68,7 +68,7 @@ one database per service.
 3. Say: the payment is recorded once. A second attempt is refused.
 
 ### Part 5: The chat assistant (5 minutes)
-1. Open the clinic page: `https://medigrant-chat.itsfaheem.com/medigrant-chat.js` is the script. For the demo, open
+1. Open the clinic page: `https://clinq-chat.itsfaheem.com/clinq-chat.js` is the script. For the demo, open
    the clinic demo page (`packages/chatbot/demo/index.html`, or the local stack at `http://localhost:4100/demo/`).
 2. Ask: "I have a stomach ache, who can I see?" It finds doctors and proposes a time.
 3. Confirm the booking in the card. Say: Claude only proposes a slot. The booking happens only when the patient presses
@@ -78,13 +78,13 @@ one database per service.
 1. Patient site → Dr. Lee → **Pay now by card** → **Book and pay $40.00**.
 2. Stripe's test checkout: `4242 4242 4242 4242`, any future date, any CVC, any postcode.
 3. The confirmation page shows **$40.00 paid by card** within a few seconds. Say: the slot is held for 30 minutes while
-   the patient pays. The payment goes to the hospital's own Stripe account, and Medigrant keeps its fee.
+   the patient pays. The payment goes to the hospital's own Stripe account, and Clinq keeps its fee.
 4. Admin → Billing → Patient payments: the payment shows the platform fee ($2.30 on the Free plan: 5% + 30 cents).
 
 If Stripe is not ready, skip this and say so plainly.
 
 ### Part 7: The owner's view (2 minutes)
-1. Sign in as `owner@medigrant.test` → Payments → **Booking fees**: the fees per hospital, card and cash.
+1. Sign in as `owner@clinq.test` → Payments → **Booking fees**: the fees per hospital, card and cash.
 2. Say: cash fees are invoiced to the hospital monthly through Stripe.
 
 ### Part 8: How it is built (5 minutes)
@@ -102,7 +102,7 @@ See `docs/presentation-notes.md`, section "Questions and answers".
 
 | Symptom | What to do |
 |---|---|
-| Patient site shows an error on the doctors page | Refresh once. Check `https://medigrant-api.itsfaheem.com/api/health`. If it fails, switch to the local stack. |
+| Patient site shows an error on the doctors page | Refresh once. Check `https://clinq-api.itsfaheem.com/api/health`. If it fails, switch to the local stack. |
 | A booking fails with "slot not available" | Pick another time. The slots are real. |
 | Stripe checkout does not open | Say card payments are in test mode, and show the cash option. |
 | Login fails | The seeded password is `Demo-Pass-123`. Check the account email is spelled exactly. |

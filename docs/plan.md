@@ -1,17 +1,17 @@
-# Medigrant: Multi-Hospital Appointment Booking with AI Chatbot
+# Clinq: Multi-Hospital Appointment Booking with AI Chatbot
 
 Demo project for the Technical Lead, AI & Application Development interview at Legacy Health LLC.
 Interview: November 4, 2026, 5:00 to 5:30 PM.
 
 ## Goal
 
-Medigrant is a platform where hospitals register, manage their own doctors and staff, and accept bookings. Patients book across all hospitals on Medigrant, either through a normal UI or through an AI chatbot that books by conversation. The chatbot also ships as an embeddable widget that a hospital adds to its own website.
+Clinq is a platform where hospitals register, manage their own doctors and staff, and accept bookings. Patients book across all hospitals on Clinq, either through a normal UI or through an AI chatbot that books by conversation. The chatbot also ships as an embeddable widget that a hospital adds to its own website.
 
 Example flow: patient says "I have stomach pain", the AI finds a matching doctor across hospitals and their open slots, asks the patient to confirm a slot, and books it without the patient clicking through the app.
 
 ## Tenants and Roles
 
-- **Medigrant owner**: runs the platform. Sees all hospitals, plans, and revenue. Not tied to a hospital.
+- **Clinq owner**: runs the platform. Sees all hospitals, plans, and revenue. Not tied to a hospital.
 - **Hospital**: the tenant. Self-registers, picks a plan, and manages its own data.
 - Within a hospital: `hospital_admin`, `manager`, `doctor`, `front_desk` (front desk officer). Every one of them logs in with their own account.
 
@@ -26,7 +26,7 @@ Monorepo (pnpm workspaces) with four packages and one shared types package:
 ```
 /packages
   /api        NestJS (REST), Prisma, class-validator. Serves all frontends.
-  /admin      React (Vite). Hospital staff portal and Medigrant owner portal.
+  /admin      React (Vite). Hospital staff portal and Clinq owner portal.
   /patient    Next.js (App Router). Public marketplace for patients.
   /chatbot    React widget (Vite library mode), one JS bundle loaded by script tag.
   /shared     TypeScript types generated from the API's OpenAPI spec.
@@ -37,7 +37,7 @@ Database: one PostgreSQL instance, shared schema, tenant isolation with row-leve
 ### Multi-tenancy and RLS
 
 - Every tenant table carries `hospital_id`: staff, working hours, date overrides, bookings, Q&A, subscriptions.
-- `Specialty` is a global catalog owned by Medigrant. `QaEntry.hospital_id` is nullable: null means platform-wide Q&A used by the marketplace chatbot.
+- `Specialty` is a global catalog owned by Clinq. `QaEntry.hospital_id` is nullable: null means platform-wide Q&A used by the marketplace chatbot.
 - RLS policies compare `hospital_id` to a per-transaction setting (`app.hospital_id`). Policies are raw SQL in Prisma migrations.
 - The application connects as a normal database role without `BYPASSRLS` and is not the table owner. Migrations use a separate privileged role.
 - A request context (AsyncLocalStorage via `nestjs-cls`) holds `hospitalId` and `role` from the JWT. A Prisma client extension sets them with `set_config` at the start of each transaction.
@@ -228,10 +228,10 @@ Tests come first for tenant isolation, slot generation, booking creation, and ch
 
 ## Demo Script (30 minutes, to re-balance)
 
-1. Hospital registers on Medigrant (Free), then upgrades to Pro (3 min)
+1. Hospital registers on Clinq (Free), then upgrades to Pro (3 min)
 2. Hospital admin adds a doctor with a specialty and sets slots (3 min)
 3. Hospital admin adds a Q&A entry and shows the bookings dashboard (2 min)
-4. Medigrant owner view: all hospitals, plans, revenue (2 min)
+4. Clinq owner view: all hospitals, plans, revenue (2 min)
 5. Patient browses across hospitals and books manually (4 min)
 6. Patient opens the chatbot, describes stomach pain, confirms a slot (6 min)
 7. Embed script on a sample hospital website (3 min)
@@ -244,7 +244,7 @@ Stack stays as designed (NestJS, Prisma, Postgres, React, Next.js). Hosting is A
 - **Compute**: Amazon EKS (Kubernetes). One Deployment each for `api`, `admin`, and `patient`. `chatbot` is a static bundle, not a service.
 - **Ingress**: AWS Load Balancer Controller creates an ALB per ingress. Cloudflare sits in front for DNS, TLS, WAF, and caching.
 - **Scaling**: HorizontalPodAutoscaler on the API and patient pods (CPU and request rate). Cluster Autoscaler or Karpenter for nodes.
-- **Database**: Amazon RDS for PostgreSQL in private subnets, Multi-AZ for production. Migrations run as a Kubernetes Job using the master user. The `medigrant_app` role is created by the same Job, equivalent to `infra/local/postgres/init/01-app-role.sql`.
+- **Database**: Amazon RDS for PostgreSQL in private subnets, Multi-AZ for production. Migrations run as a Kubernetes Job using the master user. The `clinq_app` role is created by the same Job, equivalent to `infra/local/postgres/init/01-app-role.sql`.
 - **Images**: Amazon ECR, built by CI on push. Images are scanned on push.
 - **Secrets**: AWS Secrets Manager, synced into pods with the Secrets Store CSI driver. Nothing in images or in the repo.
 - **Identity for pods**: EKS Pod Identity or IRSA, least privilege per service.

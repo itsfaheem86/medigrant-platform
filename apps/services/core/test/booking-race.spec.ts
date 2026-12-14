@@ -1,5 +1,5 @@
-// Concurrency checks for the active-slot unique index. Runs as medigrant_app against the seeded database.
-// Run `pnpm --filter @medigrant/api prisma:seed` first. Requires DATABASE_APP_URL in .env.
+// Concurrency checks for the active-slot unique index. Runs as clinq_app against the seeded database.
+// Run `pnpm --filter @clinq/api prisma:seed` first. Requires DATABASE_APP_URL in .env.
 import 'dotenv/config';
 import { randomBytes } from 'crypto';
 import { PrismaPg } from '@prisma/adapter-pg';

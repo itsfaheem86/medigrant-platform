@@ -26,7 +26,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem>
-                <BreadcrumbPage className="text-muted-foreground">Medigrant</BreadcrumbPage>
+                <BreadcrumbPage className="text-muted-foreground">Clinq</BreadcrumbPage>
               </BreadcrumbItem>
               <BreadcrumbSeparator />
               <BreadcrumbItem>

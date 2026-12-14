@@ -1,5 +1,5 @@
 {
-  "name": "@medigrant/shared",
+  "name": "@clinq/shared",
   "version": "0.0.0",
   "private": true,
   "description": "Constants and types shared by the admin portal and the patient site",

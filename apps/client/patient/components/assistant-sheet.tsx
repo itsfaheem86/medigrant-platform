@@ -1,6 +1,6 @@
 'use client';
 
-import { ChatPanel } from '@medigrant/chatbot/panel';
+import { ChatPanel } from '@clinq/chatbot/panel';
 import { Bot } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
